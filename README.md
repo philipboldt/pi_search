@@ -90,6 +90,19 @@ npm run typecheck
 - **Consent nur einmal**: Das Cookie-Banner wird wie bei einem normalen Besucher
   bestätigt; das Profil persistiert die Entscheidung.
 
+## Troubleshooting
+
+**`CaptchaError` / „ungewöhnlicher Datenverkehr“ (google.com/sorry/…):**
+Google blockiert temporär auf IP-Ebene (häufig bei VPN,共享/ mobiler IP oder
+instabiler Verbindung). Das Programm bricht dann bewusst ab.
+Options:
+1. Später erneut versuchen – die Sperre ist meist temporär.
+2. Netzwerk wechseln (z. B. Mobile-Hotspot statt VPN/öffentliches WLAN).
+3. Auf die offiziellen APIs ausweichen (Custom Search JSON API / Gemini API).
+
+Bei jedem Suchfehler legt das Tool einen Screenshot + URL in `test-artifacts/`
+ab (nur Diagnose, gitignored).
+
 ## Hinweis zu den Nutzungsbedingungen
 
 Automatisierter Zugriff auf Google kann gegen die Terms of Service verstoßen.
