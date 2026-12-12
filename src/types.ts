@@ -1,0 +1,27 @@
+/** Ein einzelner Suchtreffer aus den Google-Ergebnissen. */
+export interface SearchResult {
+	/** Position in der Ergebnisliste, beginnend bei 1. */
+	position: number;
+	title: string;
+	url: string;
+	snippet: string;
+}
+
+/** Vollständige Antwort einer Websuche. */
+export interface SearchResponse {
+	query: string;
+	/** Die besten Treffer (Standard: 5). */
+	results: SearchResult[];
+	/** Zusammenfassung aus der Google-KI-Suche (AI Overview), null wenn nicht gefunden. */
+	aiSummary: string | null;
+	/** ISO-8601-Zeitstempel der Suche. */
+	searchedAt: string;
+	source: "google";
+}
+
+export interface SearchOptions {
+	/** Maximale Anzahl Treffer (1–10, Standard 5). */
+	numResults?: number;
+	/** Sprachparameter für Google (z. B. "de", "en"). Standard "de". */
+	language?: string;
+}
