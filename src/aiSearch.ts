@@ -1,6 +1,7 @@
 import { newPage, handleConsentPage, scheduleIdleClose } from "./browser.js";
 import { extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
+import { humanScroll, humanPause } from "./human.js";
 import { assertNoCaptcha } from "./search.js";
 import { GoogleSearchError } from "./errors.js";
 
@@ -28,6 +29,9 @@ export async function googleAiSearch(
 
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// AI Overview lädt verzögert; etwas Geduld und erneuter Versuch.
+		// Menschliche Lese-Phase: natürlich scrollen mit zufälligen Pausen.
+		await humanScroll(page);
+		await humanPause();
 		await page.waitForTimeout(4_000);
 
 		let summary = await page.evaluate(extractAiOverviewFromDom);

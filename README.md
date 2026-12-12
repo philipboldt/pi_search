@@ -27,9 +27,12 @@ src/
   parser.ts     typsichere Oberfläche der DOM-Extraktion
   parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber serialisiert)
   rateLimit.ts  min. 5 s Abstand zwischen Suchen
+  human.ts      menschliche Anmutung (zufällige Viewports, natürliches
+                Scrollen, Pausen, Maus-Approach)
   errors.ts     CaptchaError / GoogleSearchError
 test/
   parser.test.ts   Unit-Tests gegen HTML-Fixtures (headless)
+  human.test.ts    Unit-Tests der menschlichen Anmutung (headless)
   live.ts          Live-Smoke-Test gegen echtes google.com
 ```
 
@@ -85,7 +88,10 @@ npm run typecheck
 ## Design-Grenzen (bewusst)
 
 - **Kein Umgehen der Bot-Erkennung**: Bei Captcha (`CaptchaError`) wird abgebrochen.
-- **Kein Fingerprint-Spoofing**: Es läuft ein normaler, erkennbarer Chrome.
+- **Menschliche Anmutung, kein aggressives Spoofing**: Zufällige, stabile
+  Viewport-Größen, natürliches Scrollen mit Pausen und menschliche
+  Maus-Approach – ein normaler, erkennbarer Chrome, der wie ein
+  menschlicher Besucher wirkt.
 - **Rate-Limit**: mindestens 5 Sekunden Abstand zwischen zwei Suchen.
 - **Consent nur einmal**: Das Cookie-Banner wird wie bei einem normalen Besucher
   bestätigt; das Profil persistiert die Entscheidung.

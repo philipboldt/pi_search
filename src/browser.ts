@@ -1,5 +1,6 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
 import * as path from "node:path";
+import { pickHumanViewport, humanApproachAndClick } from "./human.js";
 
 /**
  * Browser-Verwaltung: ein sichtbarer (nicht headless) Chrome mit eigenem
@@ -15,17 +16,19 @@ let idleTimer: NodeJS.Timeout | null = null;
 
 async function launchContext(): Promise<BrowserContext> {
 	// Echter Chrome, nicht headless, eigenes Profil für persistente Cookies/Consent.
+	// Zufällige, menschliche Viewport-Größe statt null (starr 1280x720).
+	const viewport = pickHumanViewport();
 	try {
 		return await chromium.launchPersistentContext(PROFILE_DIR, {
 			channel: "chrome",
 			headless: false,
-			viewport: null,
+			viewport,
 		});
 	} catch {
 		// Fallback auf Playwright-Chromium, falls kein echtes Chrome installiert ist.
 		return await chromium.launchPersistentContext(PROFILE_DIR, {
 			headless: false,
-			viewport: null,
+			viewport,
 		});
 	}
 }
@@ -92,7 +95,8 @@ export async function handleConsentPage(page: Page): Promise<void> {
 	for (const sel of selectors) {
 		const btn = page.locator(sel).first();
 		if (await btn.isVisible().catch(() => false)) {
-			await btn.click();
+			// Menschliche Maus-Approach: zufällige Steps, Pause, dann Klick.
+			await humanApproachAndClick(page, sel);
 			await page.waitForLoadState("domcontentloaded").catch(() => {});
 			return;
 		}

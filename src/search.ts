@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { newPage, handleConsentPage, scheduleIdleClose, closeBrowser } from "./browser.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
+import { humanScroll, humanPause } from "./human.js";
 import { CaptchaError, GoogleSearchError } from "./errors.js";
 import type { SearchOptions, SearchResponse, SearchResult } from "./types.js";
 
@@ -31,6 +32,9 @@ export async function googleSearch(
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
 		await page.waitForTimeout(2_500);
+		// Menschliche Lese-Phase: natürlich scrollen mit zufälligen Pausen.
+		await humanScroll(page);
+		await humanPause();
 
 		const rawResults = await page.evaluate(extractResultsFromDom);
 		const results: SearchResult[] = rawResults.slice(0, numResults).map((r, i) => ({

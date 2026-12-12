@@ -51,7 +51,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		label: "Google AI Search",
 		description:
 			"Fragt nur die Google-KI-Suche (AI Overview / KI-Übersicht) zu einem Prompt ab " +
-			und gibt deren Zusammenfassung als Text zurück.",
+			"und gibt deren Zusammenfassung als Text zurück.",
 		parameters: Type.Object({
 			prompt: Type.String({ description: "Die Frage oder der Prompt für die KI-Suche." }),
 			language: Type.Optional(
