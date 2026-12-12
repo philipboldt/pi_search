@@ -1,0 +1,20 @@
+{
+  "name": "googlesearch",
+  "version": "0.1.0",
+  "description": "Google-Websuche (Top-Treffer + AI-Zusammenfassung) als Pi-Tool, gesteuert über einen sichtbaren echten Chrome",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "test:live": "tsx test/live.ts"
+  },
+  "dependencies": {
+    "playwright": "^1.58.2"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
