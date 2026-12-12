@@ -1,3 +1,4 @@
+import * as path from "node:path";
 import { newPage, handleConsentPage, scheduleIdleClose, closeBrowser } from "./browser.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
@@ -52,6 +53,20 @@ export async function googleSearch(
 			searchedAt: new Date().toISOString(),
 			source: "google",
 		};
+	} catch (err) {
+		// Diagnose: Screenshot + URL bei Fehler speichern (kein Bypass, nur Analyse).
+		try {
+			const fs = await import("node:fs");
+			const dir = path.resolve(process.cwd(), "test-artifacts");
+			fs.mkdirSync(dir, { recursive: true });
+			const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+			await page.screenshot({ path: path.join(dir, `error-${stamp}.png`), fullPage: false });
+			fs.writeFileSync(path.join(dir, `error-${stamp}.txt`), `URL: ${page.url()}\nFehler: ${err instanceof Error ? err.message : String(err)}`);
+			console.error(`[diagnose] Screenshot + URL in test-artifacts/ gespeichert (error-${stamp}.png)`);
+		} catch {
+			// Diagnose darf den Originalfehler nie verdecken
+		}
+		throw err;
 	} finally {
 		await page.close().catch(() => {});
 		scheduleIdleClose();
