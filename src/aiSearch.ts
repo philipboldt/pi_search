@@ -4,6 +4,8 @@ import {
 	warmUpProfile,
 	scheduleIdleClose,
 	withBrowserLock,
+	getBrowserContext,
+	brokerWasCold,
 } from "./browser.js";
 import { extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
@@ -51,8 +53,13 @@ async function googleAiSearchUnlocked(
 		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
 	};
 
-	step("Rate-Limit…");
-	await throttleSearch();
+	// Rate-Limit nur bei Cold-Start (S3): wie in search.ts – Verbindung
+	// zuerst aufbauen, dann throttleSearch() nur wenn der Browser frisch ist.
+	await getBrowserContext();
+	if (brokerWasCold()) {
+		step("Rate-Limit…");
+		await throttleSearch();
+	}
 	step("Profil aufwarmsen…");
 	await warmUpProfile();
 	step("Seite laden & Query eintippen…");

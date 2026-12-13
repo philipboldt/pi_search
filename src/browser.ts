@@ -51,6 +51,24 @@ let connectedBrowser: Browser | null = null;
  */
 let connecting: Promise<BrowserContext> | null = null;
 let idleTimer: NodeJS.Timeout | null = null;
+/**
+ * Cold-Start-Flag (S3): true, wenn der aktuelle Browser frisch aufgesetzt
+ * wurde – der Daemon wurde von ensureBroker() gerade erst gespawned
+ * (cold:true) oder es griff der Local-Launch-Fallback. Warm = der Broker
+ * lief schon, als die Verbindung aufgebaut wurde. Steuert in search.ts /
+ * aiSearch.ts, ob throttleSearch() (8–25 s) überhaupt noch läuft: das
+ * Rate-Limit schützt nur noch den Cold-Start, nicht jede einzelne Suche.
+ */
+let coldStart = false;
+
+/**
+ * War der aktuelle Browser ein Cold-Start (Broker-Spawn oder Local-
+ * Launch-Fallback)? Nach closeBrowser() gilt der Wert als unbekannt
+ * (false), bis wieder verbunden/gespawned wurde.
+ */
+export function brokerWasCold(): boolean {
+	return coldStart;
+}
 
 /**
  * Fallback-Pfad (alter Codepfad): lokaler launchPersistentContext, wenn der
@@ -107,9 +125,12 @@ async function launchContext(): Promise<BrowserContext> {
  */
 async function acquireContext(): Promise<BrowserContext> {
 	try {
-		const { url } = await ensureBroker();
+		const { url, cold } = await ensureBroker();
 		const { browser, context: ctx } = await connectToBrokerBrowser(url);
 		connectedBrowser = browser;
+		// Cold-Information aus ensureBroker() hier verankern: die Suchaufrufe
+		// fragen sie per brokerWasCold() ab, um throttleSearch() zu steuern.
+		coldStart = cold;
 		return ctx;
 	} catch (err) {
 		// Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt,…):
@@ -119,6 +140,8 @@ async function acquireContext(): Promise<BrowserContext> {
 			`[browser] CDP-Broker nicht verfügbar – Fallback auf lokalen Launch ` +
 				`(${err instanceof Error ? err.message : String(err)})`,
 		);
+		// Local-Launch = eigener, frischer Browser = ebenfalls Cold-Start.
+		coldStart = true;
 		return await launchContext();
 	}
 }
@@ -272,6 +295,7 @@ export async function closeBrowser(): Promise<void> {
 	const ctx = context;
 	context = null;
 	connectedBrowser = null;
+	coldStart = false; // Beim nächsten Aufbau wird neu bewertet.
 	if (browser) {
 		try {
 			await browser.close(); // Disconnect – Daemon bleibt laufen

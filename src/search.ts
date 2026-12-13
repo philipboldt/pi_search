@@ -6,6 +6,8 @@ import {
 	scheduleIdleClose,
 	closeBrowser,
 	withBrowserLock,
+	getBrowserContext,
+	brokerWasCold,
 } from "./browser.js";
 import { ARTIFACT_DIR } from "./paths.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
@@ -67,8 +69,15 @@ async function googleSearchUnlocked(
 		return { ...cached, results: cached.results.slice(0, numResults) };
 	}
 
-	step("Rate-Limit…");
-	await throttleSearch();
+	// Rate-Limit nur bei Cold-Start (S3): Broker-Spawn oder Local-Launch-
+	// Fallback = frischer Browser. Warm (Broker lief schon) = kein Throttle,
+	// den Stagger übernimmt der Parallel-Runner (S7). Deshalb zuerst die
+	// Verbindung aufbauen – erst dann liefert brokerWasCold() die Antwort.
+	await getBrowserContext();
+	if (brokerWasCold()) {
+		step("Rate-Limit…");
+		await throttleSearch();
+	}
 	// Cold-Profil? Erst die Startseite „anfahren", dann suchen.
 	step("Profil aufwarmsen…");
 	await warmUpProfile();
