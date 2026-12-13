@@ -4,7 +4,7 @@
  * (connect/warmup/navigate/…) mit min/p50/p95 aus — Messbasis für den
  * Latency-Plan (plan-latency.md, Ziel: p50 ≤ 10 s warm, p95 ≤ 15 s).
  *
- *   npm run bench:latency [--samples N] [--query <q>] [--cold] [--parallel]
+ *   npm run bench:latency [--samples N] [--query <q>] [--cold] [--parallel] [--deadline MS]
  *
  * Optionen:
  *  --samples N    Anzahl Samples (Default 5)
@@ -15,6 +15,10 @@
  *  --parallel     Samples gestaggert parallel (Stagger wie der
  *                 Parallel-Runner, 1,5 s); Default: serial
  *  --serial       explizit serial (Default — ein Sample nach dem anderen)
+ *  --deadline MS  Hard-Deadline-Budget je Suche (L4; Standard: der
+ *                 Default aus src/search.ts = 15 s). Kleine Werte (z. B.
+ *                 3000) erzwingen das Teilergebnis-Cap und liefern
+ *                 Status-Notes statt eines Wurfs.
  *
  * Alle Samples laufen mit cacheTtlMs: 0 (immer frisch suchen, kein
  * Cache-Hit als-sample). Ausgabe: Zeile pro Sample (total + je Phase),
@@ -55,6 +59,7 @@ let samples = 5;
 let cold = false;
 let parallel = false; // Default: serial
 let fixedQuery: string | null = null;
+let deadlineMs: number | undefined;
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
 	if (arg === "--samples") {
@@ -72,6 +77,13 @@ for (let i = 2; i < process.argv.length; i++) {
 		parallel = false; // Default, aber explizit erlaubt
 	} else if (arg === "--query") {
 		fixedQuery = process.argv[++i];
+	} else if (arg === "--deadline") {
+		const parsed = Number(process.argv[++i]);
+		if (Number.isFinite(parsed) && parsed > 0) deadlineMs = Math.floor(parsed);
+	} else if (arg.startsWith("--deadline=")) {
+		// --deadline=N
+		const parsed = Number(arg.slice("--deadline=".length));
+		if (Number.isFinite(parsed) && parsed > 0) deadlineMs = Math.floor(parsed);
 	}
 }
 
@@ -94,6 +106,7 @@ async function runSample(index: number, query: string): Promise<Sample> {
 		const response = await googleSearch(query, {
 			cacheTtlMs: 0, // immer frisch suchen
 			numResults: 3,
+			...(deadlineMs !== undefined ? { deadlineMs } : {}),
 		});
 		// Wall-Time: bevorzugt die vom Lauf selbst gemessene (L1), Fallback
 		// extern gemessen (z. B. Cache-Formate ohne wallTimeMs).
@@ -105,7 +118,9 @@ async function runSample(index: number, query: string): Promise<Sample> {
 		console.log(
 			`[bench]   ${fmt(wallMs)} total | ${phaseLine(phases)} | ` +
 				`${response.results.length} Treffer` +
-				(response.status?.level === "degraded" ? " (degraded)" : ""),
+				(response.status?.level === "degraded"
+					? ` (degraded: ${(response.status.notes ?? []).join("; ")})`
+					: ""),
 		);
 		return { index, query, ok: true, wallMs, phases };
 	} catch (err) {

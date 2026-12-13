@@ -50,6 +50,11 @@ export interface PhaseTiming {
 	name: string;
 	/** Dauer der Phase in Millisekunden. */
 	ms: number;
+	/**
+	 * Phase wurde durch das Deadline-Budget (L4) gestutzt oder abgeschnitten
+	 * (optional — fehlt bei unbegrenzten Läufen).
+	 */
+	capped?: boolean;
 }
 
 /** Vollständige Antwort einer Websuche. */
@@ -102,6 +107,15 @@ export interface SearchOptions {
 	 *  - "human": wie bisher — Startseite laden, Query menschlich eintippen.
 	 */
 	stealth?: StealthMode;
+	/**
+	 * Gesamt-Budget der Suche in Millisekunden (L4, Hard Deadline): ab
+	 * Such-Start (nach Cache-Check) bis zum Antwort-Objekt. Phasen-Caps
+	 * (SERP-Wait, Readiness-Poll, Scroll, Extraction-Retry, Goto-Phase-1)
+	 * werden auf das Rest-Budget geklemmt; läuft die Deadline in einer
+	 * Phase über, wird sie übersprungen/abgebrochen und die Suche liefert
+	 * ein Teilergebnis mit Status-Note statt zu werfen. Standard: 15_000.
+	 */
+	deadlineMs?: number;
 	/** Fortschritts-Callback für die Tool-UI (Browser startet, tippt, scrollt…). */
 	onProgress?: (message: string) => void;
 }

@@ -96,8 +96,15 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			stealth: Type.Optional(
 				Type.Union([Type.Literal("balanced"), Type.Literal("human")], {
 					description:
-						"Navigations-Modus: balanced = Direkt-URL /search?q=… als Primärpfad (Standard), " +
-						"human = wie bisher Startseite laden + Query eintippen.",
+					"Navigations-Modus: balanced = Direkt-URL /search?q=… als Primärpfad (Standard), " +
+					"human = wie bisher Startseite laden + Query eintippen.",
+				}),
+			),
+			deadlineMs: Type.Optional(
+				Type.Number({
+					description:
+						"Gesamt-Budget der Suche in ms (inkl. Deferred-Start): Phasen werden auf das Rest-" +
+						"Budget geklemmt; bei Überschreitung kommt ein Teilergebnis mit Status-Note. Standard 15000.",
 				}),
 			),
 		}),
@@ -115,6 +122,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 					language: params.language,
 					cacheTtlMs: params.cacheTtlMs,
 					stealth: params.stealth,
+					deadlineMs: params.deadlineMs,
 					signal,
 					onProgress: progress,
 				});

@@ -53,11 +53,22 @@ import { getBrowserContext } from "./browser.js";
  * Split (S4): resolveGotoTargets() ist nur noch Phase 1 (sofort-Fragen,
  * < 10 s); gehaltene Tokens wandern als pending-Liste in resolveDeferred()
  * (Runden-/Slack-/Mop-Up-Logik unverändert). S6 hängt resolveDeferred
- * non-blocking dahinter (Job-Registry in search.ts).
+ * non-blocking dahinter (Job-Registry in search.ts). L4: Phase 1 ist
+ * abortfähig (signal wird per AbortSignal.any in search.ts mit dem
+ * Deadline-Signal verkettet); abgebrochene Tokens zählen als pending.
  */
 
 const MAX_PARALLEL = 4;
 const TIMEOUT_MS = 8_000;
+/**
+ * Fallback-Reifezeit für /goto-Tokens, deren Phase-1-Fragi per Abort-
+ * Signal abgebrochen wurde (L4: Deadline-Cap der Goto-Phase). Der
+ * Interstitial nennt die Haltedauer nicht (Ask starb vor der Antwort) —
+ * frische Tokens werden typischerweise 42–87 s gehalten (Diagnose 10),
+ * also ein mittlerer Wert angesetzt; die Runden-Logik von resolveDeferred()
+ * fragt nach und korrigiert via deklariertem Delay.
+ */
+export const ABORTED_HELD_FALLBACK_MS = 60_000;
 /**
  * Längstes Delay, das der Interstitial nennt und wir noch abwarten.
  * Diagnose 10 (frische Tokens): delayMillis liefen 42–87 s — serpmavens
@@ -121,6 +132,12 @@ interface GotoAnswer {
 	link?: string;
 	/** Vom Interstitial deklarierte Wartezeit in ms (gehalten). */
 	heldDelayMs?: number;
+	/**
+	 * Ask wurde per Signal abgebrochen (L4: Deadline-Cap der Goto-Phase
+	 * oder Esc) — kein Refusal und kein Hold, sondern „später wieder
+	 * fragen" (zählt als pending in den Deferred-Job).
+	 */
+	aborted?: boolean;
 }
 
 /** Refusal-Zustand über den gesamten Lauf (serpmaven: disables resolver). */
@@ -171,16 +188,25 @@ function logAnswer(href: string, outcome: string): void {
 }
 
 /**
- * Ein /goto fragen (redirect=manual). Liefert link, heldDelayMs oder leer.
- * Refusal (Exit blockiert) wird im geteilten `state` vermerkt: Location
- * zeigt auf /sorry, oder der Body nennt weder Ziel noch Interstitial.
- * `tag` steht im Outcome-Log (z.B. p1 / p2#2) und macht den Lauf lesbar.
+/**
+ * Ein /goto fragen (redirect=manual). Liefert link, heldDelayMs, aborted
+ * oder leer. Refusal (Exit blockiert) wird im geteilten `state` vermerkt:
+ * Location zeigt auf /sorry, oder der Body nennt weder Ziel noch
+ * Interstitial. `tag` steht im Outcome-Log (z.B. p1 / p2#2) und macht den
+ * Lauf lesbar.
+ *
+ * Abort (L4): `signal` wird per AbortSignal.any() mit dem ask-internen
+ * TIMEOUT_MS verkettet — bricht das äußere Signal (Deadline-Cap oder Esc),
+ * stirbt der Ask als `{ aborted: true }` statt als Fehler/Refusal. Der
+ * Aufrufer zählt abgebrochene Tokens als pending (Deferred-Job), nie als
+ * „nicht auflösbar".
  */
 async function askGoto(
 	href: string,
 	cookie: string,
 	state: ResolveState,
 	tag = "p1",
+	signal?: AbortSignal,
 ): Promise<GotoAnswer> {
 	if (state.refused) {
 		logAnswer(href, `${tag} skip(refused)`);
@@ -189,7 +215,9 @@ async function askGoto(
 	try {
 		const res = await fetch(href, {
 			redirect: "manual",
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: signal
+				? AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), signal])
+				: AbortSignal.timeout(TIMEOUT_MS),
 			headers: {
 				...(cookie ? { cookie } : {}),
 				"accept": "text/html",
@@ -267,6 +295,12 @@ async function askGoto(
 		logAnswer(href, `${tag} empty(${body.length}B)`);
 		return {};
 	} catch (err) {
+		// Abbruch (Deadline/Esc) ist kein Fehler-Outcome: der Aufrufer
+		// stuft den Token als pending ein (Deferred-Job fragt nach).
+		if (signal?.aborted) {
+			logAnswer(href, `${tag} aborted`);
+			return { aborted: true };
+		}
 		logAnswer(href, `${tag} error(${err instanceof Error ? err.message : "?"})`);
 		return {};
 	}
@@ -325,15 +359,20 @@ export interface DeferredOptions {
  * deklarierten Reifezeit (Margin/Slack kommen erst in resolveDeferred).
  * Refusal (Exit blockiert) -> pending bleibt leer.
  * Am Ende: Outcome-Summary auf stderr.
- * @param signal Vorbehalt (API-Kompatibilität; Phase 1 bricht nicht ab —
- *               Esc wirkt erst ab resolveDeferred).
+ *
+ * Abort (L4): `signal` ist ab Phase 1 SCHARF — search.ts verkettet das
+ * Such-Signal mit dem Deadline-Signal (AbortSignal.any) und cappt Phase 1
+ * damit. Abgebrochene Asks zählen als pending mit der Fallback-Reifezeit
+ * (ABORTED_HELD_FALLBACK_MS) in den Deferred-Job, NIEMALS als
+ * „nicht auflösbar" — der cite-Fallback soll sie nicht verdrängen.
+ * @param signal Abbruch-/Deadline-Signal (Esc oder Phase-1-Cap).
  * @returns { map, pending } — map: href -> Ziel (nur Erfolge; der Rest
  *          fällt in search.ts auf den cite-Fallback zurück), pending:
- *          gehaltene Tokens für resolveDeferred().
+ *          gehaltene + abgebrochene Tokens für resolveDeferred().
  */
 export async function resolveGotoTargets(
 	hrefs: string[],
-	_signal?: AbortSignal,
+	signal?: AbortSignal,
 ): Promise<{ map: Map<string, string>; pending: PendingGoto[] }> {
 	const unique = [...new Set(hrefs)];
 	if (unique.length === 0) return { map: new Map(), pending: [] };
@@ -342,13 +381,20 @@ export async function resolveGotoTargets(
 	const resolved = new Map<string, string>();
 	const state: ResolveState = { refused: false };
 
-	// Phase 1: alle Tokens sofort fragen.
-	const first = await mapLimit(unique, MAX_PARALLEL, (href) => askGoto(href, cookie, state));
+	// Phase 1: alle Tokens sofort fragen (abortfähig via signal).
+	const first = await mapLimit(unique, MAX_PARALLEL, (href) =>
+		askGoto(href, cookie, state, "p1", signal),
+	);
 	const pending: PendingGoto[] = [];
 	unique.forEach((href, i) => {
 		const ans = first[i];
 		if (ans?.link) resolved.set(href, ans.link);
 		else if (ans?.heldDelayMs) pending.push({ href, dueAt: Date.now() + ans.heldDelayMs });
+		else if (ans?.aborted) {
+			// Deadline/Esc hat den Ask gekillt: als pending treaten
+				// (Deferred-Job), nicht als Refusal/nicht auflösbar.
+			pending.push({ href, dueAt: Date.now() + ABORTED_HELD_FALLBACK_MS });
+		}
 	});
 
 	console.error(
