@@ -104,13 +104,14 @@ async function googleSearchUnlocked(
 		// /goto-Auflösung (node-seitig, src/resolveGoto.ts): der In-Page-Fetch
 		// starb am CORS-Sieg des Cross-Origin-Redirects bzw. am Interstitial
 		// ohne Session-Cookie. Node-fetch kennt kein CORS und bekommt die
-		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel.
+		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel. Phase 2
+		// pollt unreife Tokens (CAES-Reifezeit ~60 s) und respektiert Esc.
 		const gotoHrefs = parsed.results
 			.filter((r) => r.gotoHref)
 			.map((r) => r.gotoHref as string);
 		const gotoMap =
 			gotoHrefs.length > 0
-				? await resolveGotoTargets(gotoHrefs)
+				? await resolveGotoTargets(gotoHrefs, options.signal)
 				: new Map<string, string>();
 
 		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => {
