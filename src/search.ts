@@ -44,7 +44,13 @@ const DEFAULT_DEADLINE_MS = 15_000;
 const SERP_SELECTOR_CAP_MS = 20_000;
 /** Wartezeit zwischen Extraktions-Versuchen bei leerem Parse (L2/L4). */
 const EXTRACT_RETRY_MS = 2_500;
-/** Cap der Goto-Phase 1 (L4): was nicht in ~3 s fragt, deferred. */
+/**
+ * Cap der Goto-Phase 1 (L4, greift gegen das Rest-Deadline-Budget):
+ * min. GOTO_PHASE1_CAP_MS oder Rest-Budget. Der innere Gesamt-Cap der
+ * Phase (L6: PHASE1_DEADLINE_MS in resolveGoto.ts, ~2,5 s) sitzt IM
+ * resolveGotoTargets selbst — hier wird zusätzlich aufs Deadline-
+ * Rest-Budget geklemmt.
+ */
 const GOTO_PHASE1_CAP_MS = 3_000;
 
 /**
@@ -239,10 +245,11 @@ export async function googleSearch(
 		// starb am CORS-Sieg des Cross-Origin-Redirects bzw. am Interstitial
 		// ohne Session-Cookie. Node-fetch kennt kein CORS und bekommt die
 		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel.
-		// S6: nur noch Phase 1 läuft hier blocking (sofort-Fragen, < 10 s).
-		// Gehaltene Tokens (CAES-Reifezeit ~60 s) wandern non-blocking in den
-		// Deferred-Job unten (resolveDeferred-Runden-Logik im Hintergrund);
-		// die Antwort liefert inzwischen den cite-Fallback für Unresolved.
+		// L6: Phase 1 ist reines Sofort-Fragen (intern gecappt auf ~2,5 s,
+		// ~2-s-Fetch-Timeout pro Ask) — 302er werden gefangen, alles andere
+		// (gehaltene Tokens mit heldDelayMs, Timeout, Abbruch) wandert
+		// SOFORT non-blocking in den Deferred-Job unten; die Antwort
+		// liefert inzwischen den cite-Fallback für Unresolved.
 		const gotoHrefs = parsed.results
 			.filter((r) => r.gotoHref)
 			.map((r) => r.gotoHref as string);
@@ -299,7 +306,9 @@ export async function googleSearch(
 		// mit Status-Note statt Wurf (status.level wird aus notes degrad).
 		if (deadlineCut) notes.push(`Deadline erreicht: ${deadlineCut} abgeschnitten`);
 		// Dedupliziert rechnen: Phase 1 meldet held-Delays pro eindeutigem
-		// Token; "nicht auflösbar" = alles außer sofort-302 und Deferred.
+		// Token; "nicht auflösbar" = alles außer sofort-302 und Deferred
+		// (L6: held = pending, auch Timeout/Abbruch zählen als pending —
+		// die Rechnung bleibt uniqueGoto − map − pending konsistent).
 		const uniqueGoto = new Set(gotoHrefs);
 		const gotoFailed = uniqueGoto.size - gotoMap.size - gotoResolved.pending.length;
 		if (gotoResolved.pending.length > 0) {

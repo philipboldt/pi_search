@@ -35,6 +35,7 @@ import {
 	googleSearch,
 	registerShutdownHooks,
 	waitForDeferredResolutions,
+	getDeferredStats,
 } from "../src/search.js";
 import { latestResponseJson } from "../src/persist.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
@@ -174,6 +175,11 @@ async function searchTeam(team: string, wallStart: number): Promise<TeamRun> {
 
 registerShutdownHooks();
 
+// Deferred-Zähler (S8/L6): Snapshot VOR den Suchen — deferredStats.deferred
+// zählt bei Job-Start (während googleSearch() läuft), erst der Nachher-
+// Snapshot nach waitForDeferredResolutions() ergibt die Differenz.
+const deferredBefore = getDeferredStats();
+
 const wallStart = Date.now();
 const runs: TeamRun[] = [];
 if (serial) {
@@ -208,11 +214,19 @@ const passed = checks.filter((c) => c.ok).length;
 // ── Deferred-Jobs abwarten (S7), BEVOR der Report finalisiert wird ────
 // Held-Tokens reifen erst nach ~60 s; upgradeSnapshot() schreibt die
 // Deep-Links dann in die Cache-JSONs. Danach wird post-deferred gelesen.
+// Differenz zum Vorher-Snapshot (oben, vor den Suchen) statt Reset.
 const deferredStart = Date.now();
 console.log(`\nDeferred-Jobs abwarten (waitForDeferredResolutions) …`);
 await waitForDeferredResolutions();
 const deferredMs = Date.now() - deferredStart;
-console.log(`Deferred-Jobs fertig (${(deferredMs / 1000).toFixed(1)} s Wartezeit).`);
+const deferredAfter = getDeferredStats();
+const deferredDelta = {
+	deferred: deferredAfter.deferred - deferredBefore.deferred,
+	resolved: deferredAfter.resolved - deferredBefore.resolved,
+};
+console.log(
+	`Deferred-Jobs fertig (${(deferredMs / 1000).toFixed(1)} s Wartezeit): ${deferredDelta.deferred} deferred, ${deferredDelta.resolved} post-deferred aufgelöst.`,
+);
 
 // ── resolvedVia-Verteilung: first-pass vs. post-deferred ──────────────
 // first-pass:  direkt aus den Response-Results der laufenden Suche.
@@ -241,6 +255,9 @@ console.log(
 	`Wall-Time: ${(wallMs / 1000).toFixed(1)} s gesamt (Modus ${mode}, Stagger ${staggerMs} ms) — pro Suche: min ${(minMs / 1000).toFixed(1)} / median ${(medianMs / 1000).toFixed(1)} / max ${(maxMs / 1000).toFixed(1)} s`,
 );
 console.log(`Deferred-Wartezeit nach letzter Suche: ${(deferredMs / 1000).toFixed(1)} s`);
+console.log(
+	`Deferred-Zähler: ${deferredDelta.deferred} Tokens deferred, ${deferredDelta.resolved} davon post-deferred aufgelöst`,
+);
 console.log(`URL-Auflösung first-pass:  ${viaLine(firstPass)}`);
 console.log(`URL-Auflösung post-deferred: ${viaLine(postDeferred)}`);
 
@@ -272,6 +289,7 @@ fs.writeFileSync(
 				minMs,
 				medianMs,
 				maxMs,
+				deferred: deferredDelta,
 				perSearch: runs.map((r) => ({
 					team: r.team,
 					startOffsetMs: r.startMs - wallStart,
