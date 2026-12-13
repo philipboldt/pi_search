@@ -100,13 +100,17 @@ Websuche ist projektübergreifend nützlich → **globale Extension**:
 
 ## Reihenfolge & Aufwand
 
-| Phase | Inhalt | Aufwand |
-|-------|--------|---------|
-| 0 ✅ | Race-Härtung (sequential + Mutex + Retry) | erledigt |
-| 1 | promptSnippet/Guidelines, structuredContent, isError, signal/onUpdate | ~1 h |
-| 2 | Globale Installation + Pfad-Anker (Extension-Wurzel) | ~1–2 h |
-| 3 | Shutdown-Handler, Profil-Lock, hasUI-Guards | ~30 min |
-| 4 | Regressionstest + README | ~30 min |
+| Phase | Inhalt | Aufwand | Status |
+|-------|--------|---------|--------|
+| 0 ✅ | Race-Härtung (sequential + Mutex + Retry) | erledigt | ✅ `05f6054` |
+| 1 ✅ | promptSnippet/Guidelines, structuredContent, isError, signal/onUpdate, Renderer | ~1 h | ✅ `1a37ba4` |
+| 2 ✅ | Globale Installation + Pfad-Anker (Extension-Wurzel) | ~1–2 h | ✅ Pfad + install:extension |
+| 3 ✅ | Shutdown-Handler, Profil-Lock, hasUI-Guards | ~30 min | ✅ |
+| 4 ✅ | Regressionstest + README | ~30 min | ✅ test:parallel live grün |
+
+**Alle Phasen umgesetzt.** Live-Regression `npm run test:parallel`: beide
+parallelen Suchen („pi coding agent“ + „playwright stealth“) liefen über den
+Mutex seriell durch und parsten beide Treffer (Snapshots 06:57).
 
 **Empfehlung:** Phase 1 sofort (reiner Datei-Umbau in
 `.pi/extensions/google-search.ts`), Phase 2 als nächster größerer Schritt
