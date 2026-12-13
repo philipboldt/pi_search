@@ -5,9 +5,11 @@ Websuche für [Pi](https://github.com/earendil-works/pi-coding-agent): Google-Su
 (AI Overview) – gesteuert über einen **sichtbaren, echten Chrome** (nicht headless)
 mit eigenem persistentem Profil.
 
-**Status:** Pipeline läuft end-to-end durch – Warmup → Consent-Modal → menschliches
-Tippen → SERP → Parser → Snapshot, **ohne Captcha**. SERP-Snapshots ermöglichen
-Parser-/DOM-Analyse komplett offline.
+**Status:** Pipeline läuft end-to-end durch – Broker-Daemon (warmer Chrome) →
+Warmup → Consent-Modal → menschliches Tippen → SERP → Parser → Snapshot,
+**ohne Captcha**. Sub-30-s-Suchen (~13–30 s warm) und **18 parallele Suchen**
+im selben Browser (Bundesliga-Validierung: 18/18 in ~52 s). SERP-Snapshots
+ermöglichen Parser-/DOM-Analyse komplett offline.
 
 **Workflow-Regeln:** Vor jedem Commit `npm run lint`, `npm run typecheck` und
 `npm test` laufen lassen (alles muss grün sein); DOM-/Parser-Änderungen zuerst
@@ -26,8 +28,9 @@ einen Live-Besuch gegen Google verbrauchen.
 Beide Tools stehen in Pi als Custom Tools zur Verfügung und können vom Agenten
 autonom aufgerufen werden. Pi-native Integration (docs/extensions.md):
 
-- `executionMode: "sequential"` + interner Browser-Mutex – parallele
-  Tool-Calls teilen sich denselben Chrome-Context (sonst: leeres SERP-Parsing)
+- Broker-first-Architektur: jede Suche bekommt eine **eigene Page** im warmen
+  Broker-Context (CDP) – parallele Tool-Calls stören sich nicht mehr
+  (früher: globaler Browser-Mutex gegen leeres SERP-Parsing)
 - `outputSchema`/`structuredContent` – strukturiertes `SearchResponse` für Skripte
 - Fehler kommen als `isError: true` + Grund zurück (Captcha/Parser), nicht als throw
 - `signal`/`onProgress` – Esc-Abbruch + Fortschritt („SERP scrollen…“) in der Tool-UI
@@ -42,9 +45,17 @@ Der Einbau-/Ausbau-Plan liegt in [`PLAN.md`](PLAN.md).
 src/
   paths.ts      Pfad-Anker (Paket-Wurzel statt cwd): Profil, Cache, Artefakte –
                 überlebt die globale Installation in ~/.pi/agent/extensions/
-  browser.ts    Chrome-Verwaltung (sichtbar, persistentes Profil, Idle-Close,
-                Consent-Modal/Redirect, Profil-Warmup, Lock-Retry, Browser-Mutex)
-  search.ts     Google-Websuche: Query → Treffer + KI-Zusammenfassung
+  broker.ts     CDP-Broker-Library: ensureBroker() (Spawn + Health-Poll),
+                connectToBroker() (connectOverCDP + Stealth pro Client),
+                Port-File .profile/cdp.json, stopBroker()
+  browser.ts    Chrome-Verwaltung: broker-first (Connect-Singleton),
+                Local-Launch als Fallback, Idle-Disconnect, Consent-Modal,
+                Profil-Warmup (mit Browser-Mutex nur noch für aiSearch)
+  search.ts     Google-Websuche: Query → Treffer + KI-Zusammenfassung;
+                /goto-Phase 1 im Vordergrund, gehaltene Tokens als
+                Deferred-Hintergrund-Job (upgradeSnapshot → Cache-Deep-Links)
+  resolveGoto.ts  /goto-CAES-Auflösung node-seitig: Phase 1
+                (resolveGotoTargets) + Runden-/Mop-Up-Logik (resolveDeferred)
   aiSearch.ts   nur die KI-Zusammenfassung
   parser.ts     typsichere Oberfläche der DOM-Extraktion
   parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber
@@ -54,7 +65,8 @@ src/
                 /url?q= → /goto-CAES-Blob (fetch mit Timeout/Retry, parallel
                 begrenzt) → cite-Brotkrume (…-Segmente) → Domain
   persist.ts    SERP-Snapshots (.cache/google/) + Response-Cache (LRU 100)
-  rateLimit.ts  zufälliger Abstand zwischen Suchen (8–25 s)
+                + upgradeSnapshot() (Deferred-Upgrade des Cache-JSON)
+  rateLimit.ts  8–25 s-Abstand, NUR bei Cold-Start (Broker-Spawn/Fallback)
   human.ts      menschliche Anmutung (zufällige Viewports, Scroll-Kurven,
                 Pausen, Maus-Approach, Tippen Zeichen für Zeichen)
   stealth.ts    Init-Script + Launch-Args (navigator.webdriver, chrome-APIs,
@@ -62,17 +74,23 @@ src/
   captcha.ts    Captcha-Erkennung + menschliche Checkbox-Lösung
   errors.ts     CaptchaError / GoogleSearchError
 tools/
+  broker.ts         CDP-Broker-Daemon (npm run broker): hält den Chrome
   cache.ts          npm run cache:list / cache:clear
   install-extension.ts  globale Installation (Eintrag in ~/.pi/agent/settings.json)
   test-parallel.ts  Live-Regression: zwei parallele Suchen (npm run test:parallel)
-  validate-bundesliga.ts  Live-Validierung: 1 News-Suche pro Bundesliga-Team
-                (npm run validate:bundesliga → 18/18 geprüft)
+  validate-bundesliga.ts  Live-Validierung: 1 News-Suche pro Bundesliga-Team –
+                Parallel-Default (18 staggered à 1,5 s, --stagger <ms>),
+                --serial für Legacy; Wall-Time + via-Verteilung first-pass
+                vs. post-deferred (npm run validate:bundesliga)
 test/
   parser.test.ts    Unit-Tests gegen HTML-Fixtures (headless)
-  lock.test.ts      Browser-Mutex-Serialisierung (Regression des Parallel-Race)
+  broker.test.ts    Broker-Unit-Tests (Port-Env, Port-File, Health) (headless)
+  persist-upgrade.test.ts  upgradeSnapshot: URL-Upgrade + Note-Korrektur (headless)
+  lock.test.ts      Browser-Mutex-Serialisierung (mit aiSearch)
   human.test.ts     Unit-Tests der menschlichen Anmutung (headless)
   stealth.test.ts   Fingerprint-Verifikation (webdriver, plugins, chrome-APIs)
-  live.ts           Live-Smoke-Test gegen echtes google.com
+  live.ts           Live-Smoke-Test gegen echtes google.com (+ Wall-Time,
+                Deferred-Count)
   offline.ts        Parser gegen gespeicherte Snapshots (ohne Google)
   debug-dom.ts      DOM-Struktur-Diagnose (offline-first, --live erzwingt)
 ```
@@ -104,9 +122,28 @@ oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` auf.
 npm run test:live                 # feste Demo-Suche (sichtbarer Chrome)
 npm run test:live "Deine Anfrage"
 npm run test:offline              # Parser gegen gespeicherten Snapshot (headless)
-npm run validate:bundesliga       # Live: 1 News-Suche pro Bundesliga-Team (18 Suchen)
+npm run validate:bundesliga       # Live: 18 Team-Suchen parallel (--serial, --stagger <ms>)
+npm run broker                    # CDP-Broker-Daemon manuell starten (:9333)
 npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 ```
+
+## CDP-Broker (warmer Chrome für alle Suchen)
+
+Ein Daemon (`tools/broker.ts`, `npm run broker`) hält den Chrome
+(`launchPersistentContext` + `--remote-debugging-port`, Default **9333**).
+Suchen verbinden sich per `connectOverCDP()` heran – **jede Suche bekommt
+eine eigene Page** im selben warmen Browser (18 parallele Suchen möglich).
+
+- Port-File: `.profile/cdp.json` (`{port, pid, startedAt}`);
+  Health: `GET http://127.0.0.1:9333/json/version`
+- `ensureBroker()`: alive → URL (`cold:false`) : Spawn (detached) + Poll (`cold:true`)
+- Port-Override: `GOOGLESEARCH_CDP_PORT`
+- Idle-Close: 5 min ohne offene Client-Pages → Daemon schließt + Exit
+- Client-seitig ist `closeBrowser()` ein **Disconnect** – der Daemon bleibt warm
+- Fallback: ohne Broker (Chrome fehlt/Port belegt) launcht der eigene Prozess
+  den Chrome lokal (alter Codepfad); Rate-Limit greift dann wieder
+- Cold-Start = Daemon neu gespawned → `throttleSearch()` (8–25 s) nur dann;
+  im Parallel-Runner ersetzt ein Stagger (1,5 s/Suche) das Limit
 
 ## SERP-Snapshots & Cache (`.cache/google/`)
 
@@ -121,6 +158,11 @@ gesamt – LRU nach letztem Zugriff/Speichern). Dadurch:
   eine gespeicherte Response ≤ 24 h alt direkt aus, **ohne Google-Besuch**.
   Überschreibbar per `cacheTtlMs` (ms); `0` = immer frisch suchen.
   Das Tool `google_search` nimmt `cacheTtlMs` ebenfalls direkt an.
+- **Deferred-Upgrade**: waren bei einer Suche /goto-Tokens „gehalten“
+  (Reifezeit ~60 s), löst ein Hintergrund-Job sie nach und schreibt die
+  Deep-Links per `upgradeSnapshot()` ins Cache-JSON – der nächste Cache-Hit
+  liefert die aufgelösten URLs (Best-effort: Jobs sterben bei Prozess-Exit,
+  Runner awaiten `waitForDeferredResolutions()`).
 
 Cache-Befehle:
 
@@ -170,7 +212,9 @@ Ergebnis (JSON-Struktur):
 npm run lint        # ESLint (Flat-Config: JS + TypeScript, tsx-Quellen)
 npm run lint:fix    # ESLint mit Auto-Fix
 npm run typecheck   # tsc --noEmit
-npm test            # Unit-Tests: Parser, menschliche Anmutung, Stealth-Fingerprints
+npm test            # 22 Unit-Tests: Parser, Broker, Cache-Upgrade, menschliche
+                    # Anmutung, Stealth-Fingerprints (alle headless)
+npm run check       # lint + typecheck + test + test:offline in einem
 ```
 
 Domänen-Reihenfolge vor einem Commit:
@@ -197,7 +241,9 @@ playwright-stealth, adaptiert für Playwright + Google:
 4. **Menschliche Anmutung**: zufällige Viewports, Scroll-Kurven mit
    Abbremsen, Maus-Approach mit Jitter + RoH-Klicks (down/up),
    Consent-Modal wird wie von einem Besucher weggeklickt.
-5. **Rate-Limit**: zufälliger Abstand 8–25 s zwischen Suchen.
+5. **Rate-Limit**: 8–25 s-Abstand nur bei Cold-Start (Broker-Spawn oder
+   Local-Launch-Fallback); Warm-Suchen laufen ohne Throttle, parallele
+   Suchen mit menschlichem Stagger (1,5 s Versatz pro Suche).
 6. **Captcha-Recovery-Ladder**: bei Prüfaufforderung menschlicher
    Checkbox-Klick → ein Neustart → erst dann `CaptchaError`.
 7. **Kein aggressives Spoofing**: WebGL/GPU/Media-Codecs bleiben echt
