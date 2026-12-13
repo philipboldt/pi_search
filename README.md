@@ -24,15 +24,26 @@ einen Live-Besuch gegen Google verbrauchen.
 - **`/cache list | clear`** – Such-Cache ansehen oder zurücksetzen
 
 Beide Tools stehen in Pi als Custom Tools zur Verfügung und können vom Agenten
-autonom aufgerufen werden.
+autonom aufgerufen werden. Pi-native Integration (docs/extensions.md):
+
+- `executionMode: "sequential"` + interner Browser-Mutex – parallele
+  Tool-Calls teilen sich denselben Chrome-Context (sonst: leeres SERP-Parsing)
+- `outputSchema`/`structuredContent` – strukturiertes `SearchResponse` für Skripte
+- Fehler kommen als `isError: true` + Grund zurück (Captcha/Parser), nicht als throw
+- `signal`/`onProgress` – Esc-Abbruch + Fortschritt („SERP scrollen…“) in der Tool-UI
+- `renderCall`/`renderResult` – kompakte TUI-Anzeige mit KI-Zusammenfassungs-Badge
+
+Der Einbau-/Ausbau-Plan liegt in [`PLAN.md`](PLAN.md).
 
 ## Architektur
 
 ```
 .pi/extensions/google-search.ts   Pi-Extension: registriert die Tools
 src/
+  paths.ts      Pfad-Anker (Paket-Wurzel statt cwd): Profil, Cache, Artefakte –
+                überlebt die globale Installation in ~/.pi/agent/extensions/
   browser.ts    Chrome-Verwaltung (sichtbar, persistentes Profil, Idle-Close,
-                Consent-Modal/Redirect, Profil-Warmup über die Startseite)
+                Consent-Modal/Redirect, Profil-Warmup, Lock-Retry, Browser-Mutex)
   search.ts     Google-Websuche: Query → Treffer + KI-Zusammenfassung
   aiSearch.ts   nur die KI-Zusammenfassung
   parser.ts     typsichere Oberfläche der DOM-Extraktion
@@ -46,8 +57,13 @@ src/
                 plugins, languages, vendor, permissions, Accept-Language)
   captcha.ts    Captcha-Erkennung + menschliche Checkbox-Lösung
   errors.ts     CaptchaError / GoogleSearchError
+tools/
+  cache.ts          npm run cache:list / cache:clear
+  install-extension.ts  globale Installation (Verlinkung nach ~/.pi/agent/extensions)
+  test-parallel.ts  Live-Regression: zwei parallele Suchen (npm run test:parallel)
 test/
   parser.test.ts    Unit-Tests gegen HTML-Fixtures (headless)
+  lock.test.ts      Browser-Mutex-Serialisierung (Regression des Parallel-Race)
   human.test.ts     Unit-Tests der menschlichen Anmutung (headless)
   stealth.test.ts   Fingerprint-Verifikation (webdriver, plugins, chrome-APIs)
   live.ts           Live-Smoke-Test gegen echtes google.com
@@ -112,6 +128,19 @@ In Pi zusätzlich als Command:
 /cache list     # Stats der gecachten Queries
 /cache clear    # Cache zurücksetzen
 ```
+
+## Installation in Pi (global)
+
+```bash
+npm run install:extension   # schreibt ~/.pi/agent/extensions/googlesearch.ts
+```
+
+Die geschriebene Datei verlinkt nur auf den Entwicklungspfad
+(`.pi/extensions/google-search.ts`) – kein Kopieren, kein Drift: Änderungen
+im Repo wirken nach `pi -e`-Neustart bzw. `/reload`. Profil (`.profile/`)
+und Cache (`.cache/`) liegen paket-verankert an der Repo-Wurzel
+(`src/paths.ts`), nicht am Projekt-cwd – überschreibbar per
+`GOOGLESEARCH_HOME`. Deinstallation: die verlinkte Datei löschen.
 
 Ergebnis (JSON-Struktur):
 

@@ -1,6 +1,7 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { pickHumanViewport, humanApproachAndClick, humanScroll, humanPause } from "./human.js";
 import { PROFILE_DIR } from "./paths.js";
+import { GoogleSearchError } from "./errors.js";
 import { stealthInitScript, stealthLaunchOptions } from "./stealth.js";
 import { isCaptchaUrl } from "./captcha.js";
 import { CaptchaError } from "./errors.js";
@@ -33,16 +34,40 @@ async function launchContext(): Promise<BrowserContext> {
 		locale: "de-DE",
 		...stealthLaunchOptions(),
 	};
-	let ctx: BrowserContext;
-	try {
-		ctx = await chromium.launchPersistentContext(PROFILE_DIR, { ...base, channel: "chrome" });
-	} catch {
-		// Fallback auf Playwright-Chromium, falls kein echtes Chrome installiert ist.
-		ctx = await chromium.launchPersistentContext(PROFILE_DIR, base);
+
+	/** Init-Script + Context fertig stellen. */
+	async function finish(ctx: BrowserContext): Promise<BrowserContext> {
+		// Stealth-Init-Script gilt für alle (zukünftigen) Seiten.
+		await ctx.addInitScript(stealthInitScript);
+		return ctx;
 	}
-	// Stealth-Init-Script gilt für alle (zukünftigen) Seiten.
-	await ctx.addInitScript(stealthInitScript);
-	return ctx;
+
+	// Profil-Lock: hält ein anderes Chrome dieselbe .profile (z. B. ein
+	// CLI-Start während der Extension-Chrome läuft), scheitert der Launch
+	// sofort („Wird in einer aktuellen Browsersitzung geöffnet") –
+	// einmal kurz warten und erneut versuchen.
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await finish(
+				await chromium.launchPersistentContext(PROFILE_DIR, { ...base, channel: "chrome" }),
+			);
+		} catch {
+			if (attempt === 0) {
+				await new Promise((resolve) => setTimeout(resolve, 5_000));
+				continue;
+			}
+			// Fallback auf Playwright-Chromium, falls kein echtes Chrome installiert ist
+			// oder es weiterhin gesperrt ist.
+			try {
+				return await finish(await chromium.launchPersistentContext(PROFILE_DIR, base));
+			} catch {
+				throw new GoogleSearchError(
+					`Chrome konnte nicht gestartet werden – Profil vermutlich gesperrt ` +
+						`(${PROFILE_DIR}). Läuft noch ein Chrome mit diesem Profil?`,
+				);
+			}
+		}
+	}
 }
 
 /** Holt (oder erzeugt) die Browser-Context-Singleton. */
