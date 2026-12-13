@@ -6,6 +6,7 @@ import {
 	withBrowserLock,
 	getBrowserContext,
 	brokerWasCold,
+	profileHasHistory,
 } from "./browser.js";
 import { extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
@@ -53,12 +54,19 @@ async function googleAiSearchUnlocked(
 		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
 	};
 
-	// Rate-Limit nur bei Cold-Start (S3): wie in search.ts – Verbindung
-	// zuerst aufbauen, dann throttleSearch() nur wenn der Browser frisch ist.
+	// Rate-Limit nur bei Cold-Start UND Frischprofil (S3/L9): wie in
+	// search.ts – Verbindung zuerst aufbauen, dann Profil-Gate,
+	// und throttleSearch() nur wenn das Profil wirklich frisch ist.
 	await getBrowserContext();
 	if (brokerWasCold()) {
-		step("Rate-Limit…");
-		await throttleSearch();
+		const fresh = !(await profileHasHistory());
+		if (fresh) {
+			step("Rate-Limit…");
+			console.error("[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s");
+			await throttleSearch();
+		} else {
+			console.error("[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen");
+		}
 	}
 	step("Profil aufwarmsen…");
 	await warmUpProfile();

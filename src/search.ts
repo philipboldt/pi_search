@@ -7,6 +7,7 @@ import {
 	closeBrowser,
 	getBrowserContext,
 	brokerWasCold,
+	profileHasHistory,
 } from "./browser.js";
 import { ARTIFACT_DIR } from "./paths.js";
 import { extractSerpFromDom } from "./parser.js";
@@ -156,15 +157,25 @@ export async function googleSearch(
 		if (deadlineCut === null && remainingMs() <= 0) deadlineCut = name;
 	};
 
-	// Rate-Limit nur bei Cold-Start (S3): Broker-Spawn oder Local-Launch-
-	// Fallback = frischer Browser. Warm (Broker lief schon) = kein Throttle,
-	// den Stagger übernimmt der Parallel-Runner (S7). Deshalb zuerst die
-	// Verbindung aufbauen – erst dann liefert brokerWasCold() die Antwort.
+	// Rate-Limit nur bei Cold-Start UND Frischprofil (S3/L9): Broker-Spawn
+	// oder Local-Launch-Fallback heißt noch nicht frisches Risiko – kommt
+	// der Broker nach seinem Idle-Close im selben persistenten Profil
+	// wieder, liegen die Historie-Cookies (NID/ENID/SOCS) schon da. Deshalb
+	// Profil-Gate: throttleSearch() (8–25 s) nur, wenn das Profil wirklich
+	// frisch ist. Warm (Broker lief schon) = kein Throttle, den Stagger
+	// übernimmt der Parallel-Runner (S7). Zuerst die Verbindung aufbauen –
+	// erst dann liefern brokerWasCold()/profileHasHistory() die Antwort.
 	phaseStart = Date.now();
 	await getBrowserContext();
 	if (brokerWasCold()) {
-		step("Rate-Limit…");
-		await throttleSearch();
+		const fresh = !(await profileHasHistory());
+		if (fresh) {
+			step("Rate-Limit…");
+			console.error("[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s");
+			await throttleSearch();
+		} else {
+			console.error("[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen");
+		}
 	}
 	endPhase("connect", phaseStart);
 

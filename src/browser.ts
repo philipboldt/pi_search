@@ -185,18 +185,41 @@ export async function newPage(): Promise<Page> {
 }
 
 /**
- * Warmup: Frisches Profil (kein NID-Cookie) zuerst auf der google-Startseite
- * vorbeibringen – Homepage laden, kurz lesen, Consent bestätigen, Fenster zu.
- * Erst danach beginnt die erste echte Suche. Ein direkter Sprung auf
- * /search mit Cold-Profil ist das stärkste Bot-Signal; ein Homepage-
- * Besuch vorher ist es nicht.
+ * Historie-Cookies (L9): Belege, dass das Profil Google schon kennt.
+ * NID = das klassische Google-Session-Cookie; seit ca. 2025 wird es nach
+ * „Alle ablehnen" (unser Consent-Weg) häufig NICHT mehr gesetzt – dann
+ * übernimmt __Secure-ENID (ENID = verschlüsseltes NID) diese Rolle. SOCS
+ * (gespeicherte Consent-Auswahl) und AEC gehören ebenfalls dazu: alle drei
+ * überleben Jahre im persistenten Profil. Ein komplett frisches Profil hat
+ * KEINES davon, ein gebrauchtes mindestens eines (NID/ENID sind die
+ * eigentlichen Identitäts-Cookies; SOCS/AEC nur als Zusatz-Belege).
+ */
+const PROFILE_HISTORY_COOKIES = ["NID", "__Secure-ENID", "SOCS", "AEC"];
+
+/**
+ * Hat das Profil schon Google-Historie? Cookie-Check gegen google.com
+ * (profileHasHistory(), s. o.): vorhanden ⇒ das Profil wurde schon benutzt,
+ * fehlt ALLES ⇒ Frischprofil. Aus warmUpProfile() extrahiert (DRY, L9),
+ * damit search.ts den Cold-Throttle am Profil-Zustand gaten kann, ohne das
+ * ganze Warmup-Ritual auszulösen. Braucht eine laufende Verbindung
+ * (getBrowserContext()).
+ */
+export async function profileHasHistory(): Promise<boolean> {
+	const ctx = await getBrowserContext();
+	const cookies = await ctx.cookies("https://www.google.com");
+	return cookies.some((c) => PROFILE_HISTORY_COOKIES.includes(c.name));
+}
+
+/**
+ * Warmup: Frisches Profil (keine Historie-Cookies, s. o.) zuerst auf der
+ * google-Startseite vorbeibringen – Homepage laden, kurz lesen, Consent
+ * bestätigen, Fenster zu. Erst danach beginnt die erste echte Suche. Ein
+ * direkter Sprung auf /search mit Cold-Profil ist das stärkste Bot-Signal;
+ * ein Homepage-Besuch vorher ist es nicht.
  */
 export async function warmUpProfile(): Promise<void> {
-	const ctx = await getBrowserContext();
-
-	// Cookie-Check: NID = Google-Session-Cookie. Fehlt es, sind wir „frisch".
-	const hasNid = (await ctx.cookies("https://www.google.com")).some((c) => c.name === "NID");
-	if (hasNid) return;
+	// Cookie-Check (L9): Historie-Cookie vorhanden ⇒ Profil hat Historie.
+	if (await profileHasHistory()) return;
 
 	const page = await newPage();
 	try {
