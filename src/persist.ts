@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
-import type { SearchResponse } from "./types.js";
+import type { SearchResponse, SearchResult } from "./types.js";
 import { CACHE_DIR } from "./paths.js";
 
 /**
@@ -170,21 +170,121 @@ export async function loadCachedResponse(
 ): Promise<SearchResponse | null> {
 	if (maxAgeMs <= 0) return null;
 	try {
-		const dir = dirFor(query);
-		const stamps = await listStamps(dir);
-		for (let i = stamps.length - 1; i >= 0; i--) {
-			const raw = await fs.readFile(path.join(dir, `${stamps[i]}.json`), "utf8");
-			const response = JSON.parse(raw) as SearchResponse;
-			const age = Date.now() - Date.parse(response.searchedAt);
-			if (Number.isFinite(age) && age >= 0 && age <= maxAgeMs) {
-				void touchDir(dir); // LRU-Touch bei Cache-Treffer
-				return response;
-			}
-			return null; // Neuester ist zu alt → nichts Älteres mehr frischer.
+		// Neuester Stamp zuerst; ist er zu alt, ist nichts Älteres frischer.
+		const jsonPath = await latestResponseJson(query);
+		if (!jsonPath) return null;
+		const dir = path.dirname(jsonPath);
+		const raw = await fs.readFile(jsonPath, "utf8");
+		const response = JSON.parse(raw) as SearchResponse;
+		const age = Date.now() - Date.parse(response.searchedAt);
+		if (Number.isFinite(age) && age >= 0 && age <= maxAgeMs) {
+			void touchDir(dir); // LRU-Touch bei Cache-Treffer
+			return response;
 		}
 		return null;
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Neuestes Response-JSON für eine Query finden (Pfad, nicht Inhalt).
+ * null, wenn kein Snapshot existiert. loadCachedResponse nutzt dasselbe
+ * Schema (dirFor + listStamps, jüngster Stamp zuerst).
+ */
+async function latestResponseJson(query: string): Promise<string | null> {
+	try {
+		const dir = dirFor(query);
+		const stamps = await listStamps(dir);
+		for (let i = stamps.length - 1; i >= 0; i--) {
+			const p = path.join(dir, `${stamps[i]}.json`);
+			if (await fs
+				.stat(p)
+				.then(
+					() => true,
+					() => false,
+				))
+				{
+				return p;
+			}
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+/** Status-Notes, die von (nicht/aufgelöst-en) /goto-Tokens handeln. */
+const GOTO_NOTE_RE = /\/goto|deferred/i;
+
+/**
+ * Cacheden Snapshot nach der /goto-Auflösung nachrüsten (Deferred-Upgrade):
+ *  - hat ein Result ein `gotoHref`, das in `resolutions` (href → Ziel-URL)
+ *    vorkommt → `url` auf die Ziel-URL setzen, `resolvedVia = "goto"`
+ *  - Status-Notes korrigieren: /goto-Notes ("N /goto-URL(s) nicht
+ *    auflösbar" / "deferred") entfernen bzw. mit der restlichen
+ *    Unresolved-Anzahl neu schreiben; `status.level` von "degraded"
+ *    zurück auf "ok", wenn keine Notes mehr übrig sind
+ *  - mit 2-Space-JSON zurückschreiben (wie saveSnapshot)
+ *
+ * Darf nie kippen: Leseparse-/Schreibfehler werden geschluckt (null).
+ *
+ * @param jsonPath    Pfad zum Snapshot-Response-JSON
+ * @param resolutions href → aufgelöste Ziel-URL (Map oder Record)
+ * @param options     `touch`: LRU-Touch des Slug-Verzeichnisses (Standard true)
+ * @returns Anzahl upgegradeter Results (null bei Lesefehler)
+ */
+export async function upgradeSnapshot(
+	jsonPath: string,
+	resolutions: Map<string, string> | Record<string, string>,
+	options: { touch?: boolean } = {},
+): Promise<{ upgraded: number } | null> {
+	try {
+		const map =
+			resolutions instanceof Map
+				? resolutions
+				: new Map(Object.entries(resolutions));
+		const raw = await fs.readFile(jsonPath, "utf8");
+		const response = JSON.parse(raw) as SearchResponse;
+
+		// 1) Results aufrüsten: gotoHref → Ziel-URL + resolvedVia "goto".
+		let upgraded = 0;
+		for (const r of response.results as SearchResult[]) {
+			const target = r.gotoHref ? map.get(r.gotoHref) : undefined;
+			if (target) {
+				r.url = target;
+				r.resolvedVia = "goto";
+				upgraded++;
+			}
+		}
+
+		// 2) Status-Notes korrigieren.
+		const status = response.status;
+		if (status && Array.isArray(status.notes)) {
+			const hadGotoNotes = status.notes.some((n) => GOTO_NOTE_RE.test(n));
+			if (hadGotoNotes) {
+				// Restlich unverlösbare /goto-Hrefs: gotoHref gesetzt, aber
+				// nicht in der Auflösungs-Map.
+				const unresolved = (response.results as SearchResult[]).filter(
+					(r) => r.gotoHref && !map.has(r.gotoHref),
+				).length;
+				status.notes = status.notes.filter((n) => !GOTO_NOTE_RE.test(n));
+				if (unresolved > 0) {
+					status.notes.unshift(
+						`${unresolved} /goto-URL(s) nicht auflösbar (cite-Fallback)`,
+					);
+				}
+			}
+			// "degraded" zurück auf "ok", wenn keine Notes mehr übrig sind.
+			if (status.notes.length === 0) status.level = "ok";
+		}
+
+		// 3) Zurückschreiben (2-Space-JSON wie saveSnapshot).
+		await fs.writeFile(jsonPath, JSON.stringify(response, null, 2), "utf8");
+		if (options.touch !== false) void touchDir(path.dirname(jsonPath));
+		return { upgraded };
+	} catch {
+		return null; // Upgrade darf nie kippen
 	}
 }
 

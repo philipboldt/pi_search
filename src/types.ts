@@ -14,6 +14,13 @@ export interface SearchResult {
 	 *  - "cite":   <cite>-Brotkrume als Fallback (goto fehlgeschlagen)
 	 */
 	resolvedVia?: ResolvedVia;
+	/**
+	 * Der /goto-CAES-Href des Treffers (falls vorhanden) — vom Parser
+	 * (RawResult) schon mitgeliefert. Dient der Diagnostik und dem
+	 * Deferred-Upgrade: persist.upgradeSnapshot() setzt damit in alten
+	 * Cache-Snapshots nachträglich die aufgelöste Ziel-URL ein.
+	 */
+	gotoHref?: string;
 }
 
 /** Auflösungs-Pfad einer Ergebnis-URL. */
