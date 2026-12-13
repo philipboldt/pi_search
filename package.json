@@ -18,6 +18,7 @@
     "cache:clear": "tsx tools/cache.ts clear",
     "install:extension": "tsx tools/install-extension.ts",
     "test:parallel": "tsx tools/test-parallel.ts",
+    "bench:latency": "tsx tools/bench-latency.ts",
     "validate:bundesliga": "tsx tools/validate-bundesliga.ts"
   },
   "dependencies": {

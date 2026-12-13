@@ -38,6 +38,20 @@ export interface SearchStatus {
 	notes: string[];
 }
 
+/**
+ * Eine gemessene Phase eines Suchlaufs (L1-Latency-Profiling):
+ * googleSearch() steckt pro Phase (connect, warmup, navigate, …) die
+ * gemessene Dauer hier ab — Messbasis für tools/bench-latency.ts und
+ * den Latency-Plan (plan-latency.md). Optional, damit alte Cache-
+ * Snapshots und Tests nicht brechen.
+ */
+export interface PhaseTiming {
+	/** Phasen-Name (z. B. "connect", "warmup", "navigate", "serp-wait", "scroll", "extract", "goto-phase1", "ai", "snapshot", "cache"). */
+	name: string;
+	/** Dauer der Phase in Millisekunden. */
+	ms: number;
+}
+
 /** Vollständige Antwort einer Websuche. */
 export interface SearchResponse {
 	query: string;
@@ -50,6 +64,13 @@ export interface SearchResponse {
 	source: "google";
 	/** Qualitäts-Status (feHLT in alten Cache-Snapshots → als "ok" behandeln). */
 	status?: SearchStatus;
+	/**
+	 * Phasen-Breakdown des Suchlaufs (L1-Profiling; fehlt in alten Cache-
+	 * Snapshots und bei Suchen ohne Timing → nicht verpflichtend).
+	 */
+	phaseTimings?: PhaseTiming[];
+	/** Wall-Time der Suche in Millisekunden (L1-Profiling; optional). */
+	wallTimeMs?: number;
 }
 
 export interface SearchOptions {

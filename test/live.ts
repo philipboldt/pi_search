@@ -47,6 +47,17 @@ try {
 	}
 	console.log(`Suchdauer: ${formatDuration(wallMs)}`);
 
+	// Phasen-Breakdown (L1-Profiling): nur ausgeben, wenn die Suche
+	// Timings mitgeliefert hat (cacheTtlMs-Default-Läufe: ja; alte Cache-
+	// Snapshots: nein → dann schweigt dieser Block).
+	if (response.phaseTimings && response.phaseTimings.length > 0) {
+		console.log(
+			`Phasen: ${response.phaseTimings
+				.map((p) => `${p.name} ${formatDuration(p.ms)}`)
+				.join(", ")}`,
+		);
+	}
+
 	if (!response.aiSummary) {
 		console.error("\nHINWEIS: Keine KI-Zusammenfassung gefunden.");
 	}

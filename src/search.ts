@@ -22,7 +22,12 @@ import {
 	DEFAULT_CACHE_TTL_MS,
 } from "./persist.js";
 import type { Page } from "playwright";
-import type { SearchOptions, SearchResponse, SearchResult } from "./types.js";
+import type {
+	SearchOptions,
+	SearchResponse,
+	SearchResult,
+	PhaseTiming,
+} from "./types.js";
 
 const GOOGLE_HOME = "https://www.google.com/";
 const SEARCH_BOX = 'textarea[name="q"]';
@@ -45,6 +50,11 @@ const SEARCH_BOX = 'textarea[name="q"]';
  * launch) schützt der Connect-Singleton in browser.ts; den Throttle
  * übernimmt der Runner per Stagger. Der Suchlauf hält bewusst keine
  * seiteneits globalen Zustände – alle Lauf-Zustände sind lokale Variablen.
+ *
+ * Latency-Profiling (L1): pro Phase wird die Dauer gemessen und am
+ * Response-Objekt mitgeliefert (phaseTimings/wallTimeMs, optional –
+ * Messbasis für tools/bench-latency.ts). Die step()-Labels bleiben
+ * Parallel-Log; das Timing ist zusätzlich.
  */
 export async function googleSearch(
 	query: string,
@@ -61,6 +71,16 @@ export async function googleSearch(
 		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
 	};
 
+	// Latency-Profiling (L1): Such-Startzeitpunkt + Phasen-Array. Jeder
+	// Abschnitt setzt phaseStart und meldet seine Dauer per endPhase().
+	const startedAt = Date.now();
+	const phaseTimings: PhaseTiming[] = [];
+	let phaseStart: number;
+	/** Phase beenden: gemessene Dauer seit phaseStart einsammeln. */
+	const endPhase = (name: string, start: number) => {
+		phaseTimings.push({ name, ms: Date.now() - start });
+	};
+
 	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern,
 	// damit Google nicht unnötig oft kontaktiert wird. Standard: 24 h TTL,
 	// per cacheTtlMs überschätzbar (0 = immer frisch suchen).
@@ -70,49 +90,70 @@ export async function googleSearch(
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		step("Aus dem Cache…");
-		return { ...cached, results: cached.results.slice(0, numResults) };
+		// Cache-Treffer (L1): eigene Wall-Time + Einzel-Phase "cache".
+		const wallMs = Date.now() - startedAt;
+		return {
+			...cached,
+			results: cached.results.slice(0, numResults),
+			wallTimeMs: wallMs,
+			phaseTimings: [{ name: "cache", ms: wallMs }],
+		};
 	}
 
 	// Rate-Limit nur bei Cold-Start (S3): Broker-Spawn oder Local-Launch-
 	// Fallback = frischer Browser. Warm (Broker lief schon) = kein Throttle,
 	// den Stagger übernimmt der Parallel-Runner (S7). Deshalb zuerst die
 	// Verbindung aufbauen – erst dann liefert brokerWasCold() die Antwort.
+	phaseStart = Date.now();
 	await getBrowserContext();
 	if (brokerWasCold()) {
 		step("Rate-Limit…");
 		await throttleSearch();
 	}
+	endPhase("connect", phaseStart);
+
 	// Cold-Profil? Erst die Startseite „anfahren", dann suchen.
 	step("Profil aufwarmsen…");
+	phaseStart = Date.now();
 	await warmUpProfile();
+	endPhase("warmup", phaseStart);
 
 	step("Browser öffnen…");
 	const page = await newPage();
 	try {
 		step("Startseite laden & Query eintippen…");
+		phaseStart = Date.now();
 		await goToResultsPage(page, trimmed, hl);
 		assertNoCaptchaPage(page);
+		endPhase("navigate", phaseStart);
 
 		step("Ergebnisse abwarten…");
+		phaseStart = Date.now();
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
 		await page.waitForTimeout(2_500);
+		endPhase("serp-wait", phaseStart);
+
 		// Lazy-Loading: Google lädt weitere Treffer erst beim Scrollen nach.
 		// Also so lange wie ein Mensch lesen würde weiterscrollen, bis keine
 		// neuen Treffer mehr nachkommen (max. 6 Runden, 2 stabile Runden genügen).
 		step("SERP scrollen…");
+		phaseStart = Date.now();
 		await scrollUntilResultsStabilize(page);
 		await humanPause();
+		endPhase("scroll", phaseStart);
 
 		// Extraktion mit Retry: ein halb gerendertes SERP (Lazy-Loading,
 		// Consent-Overlay) kann h3-Treffer ohne auflösbare URLs enthalten –
 		// dann kurz warten und erneut parsen (mind. 3 Anläufe).
 		step("Treffer extrahieren…");
+		phaseStart = Date.now();
 		let parsed = await page.evaluate(extractResultsFromDom);
 		for (let attempt = 0; parsed.results.length === 0 && attempt < 2; attempt++) {
 			await page.waitForTimeout(2_500);
 			parsed = await page.evaluate(extractResultsFromDom);
 		}
+		endPhase("extract", phaseStart);
 
 		// /goto-Auflösung (node-seitig, src/resolveGoto.ts): der In-Page-Fetch
 		// starb am CORS-Sieg des Cross-Origin-Redirects bzw. am Interstitial
@@ -125,11 +166,13 @@ export async function googleSearch(
 		const gotoHrefs = parsed.results
 			.filter((r) => r.gotoHref)
 			.map((r) => r.gotoHref as string);
+		phaseStart = Date.now();
 		const gotoResolved =
 			gotoHrefs.length > 0
 				? await resolveGotoTargets(gotoHrefs, options.signal)
 				: { map: new Map<string, string>(), pending: [] as PendingGoto[] };
 		const gotoMap = gotoResolved.map;
+		endPhase("goto-phase1", phaseStart);
 
 		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => {
 			const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
@@ -182,7 +225,9 @@ export async function googleSearch(
 			}
 		}
 
+		phaseStart = Date.now();
 		const aiSummary = await page.evaluate(extractAiOverviewFromDom);
+		endPhase("ai", phaseStart);
 
 		// Snapshot für spätere Offline-Analyse (Parser-Tests, DOM-Debug)
 		// und Cache-Auslieferung speichern. Darf die Suche nie kippen
@@ -200,7 +245,9 @@ export async function googleSearch(
 				notes,
 			},
 		};
+		phaseStart = Date.now();
 		const saved = await saveSnapshot(trimmed, await page.content(), response);
+		endPhase("snapshot", phaseStart);
 
 		// Deferred-Job (S6): gehaltene /goto-Tokens non-blocking im
 		// Hintergrund reifen lassen; Erfolge werden im Snapshot-JSON
@@ -208,6 +255,11 @@ export async function googleSearch(
 		if (gotoResolved.pending.length > 0) {
 			startDeferredResolution(gotoResolved.pending, saved, gotoResolved.map, options.signal);
 		}
+
+		// Wall-Time + Phasen-Breakdown (L1) erst HIER anhängen, damit
+		// saveSnapshot() sie nicht schon ins Cache-JSON schreibt.
+		response.wallTimeMs = Date.now() - startedAt;
+		response.phaseTimings = phaseTimings;
 
 		return response;
 	} catch (err) {
