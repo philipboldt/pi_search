@@ -7,6 +7,7 @@
 import {
 	extractResultsFromDom as extractResultsImpl,
 	extractAiOverviewFromDom as extractAiImpl,
+	extractSerpFromDom as extractSerpImpl,
 } from "./parserDom.js";
 import type { ResolvedVia } from "./types.js";
 
@@ -47,9 +48,27 @@ export interface RawParseResult {
 	stats: ParseStats;
 }
 
+/**
+ * Roh-Ergebnis der Kombi-Extraktion (L5): Treffer + KI-Zusammenfassung +
+ * Diagnose-Zähler — aus einem einzigen page.evaluate-Rundlauf.
+ */
+export interface ParsedSerp {
+	results: RawResult[];
+	/** Zusammenfassung aus der Google-KI-Suche (AI Overview), null wenn nicht gefunden. */
+	aiSummary: string | null;
+	stats: ParseStats;
+}
+
 // Boundary-Cast: parserDom.js ist bewusst ungetypt (plain JS für
 // page.evaluate-Serialisierung); die Form wird hier typisiert.
 export const extractResultsFromDom: () => Promise<RawParseResult> =
 	extractResultsImpl as unknown as () => Promise<RawParseResult>;
 export const extractAiOverviewFromDom: () => string | null =
 	extractAiImpl as unknown as () => string | null;
+
+/**
+ * Kombi-Kernel (L5): Treffer + AI-Overview in einem page.evaluate.
+ * Von src/search.ts als einziger Extraktions-Aufruf genutzt.
+ */
+export const extractSerpFromDom: () => Promise<ParsedSerp> =
+	extractSerpImpl as unknown as () => Promise<ParsedSerp>;

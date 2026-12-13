@@ -25,6 +25,13 @@
  *     mit den Session-Cookies des Chrome-Profils auf.
  *  4. <cite>-Brotkrumen: "https://x.de › a › b" -> https://x.de/a/b
  *     (abgeschnittene/mittlere "…"-Segmente fallen auf die Domain zurück)
+ *
+ * Extraktions-Kernels (drei, alle selbstenthaltend):
+ *  - extractResultsFromDom():   nur SERP-Treffer + Diagnose-Zähler
+ *  - extractAiOverviewFromDom(): nur die KI-Zusammenfassung
+ *  - extractSerpFromDom():      Kombi (L5) — BEIDES in einem einzigen
+ *    page.evaluate-Rundlauf; wird aus den Kernel-QuellTexten verkettet
+ *    (siehe Kopf-Kommentar unten).
  */
 
 /**
@@ -325,3 +332,39 @@ export function extractAiOverviewFromDom() {
 	}
 	return null;
 }
+
+/**
+ * Kombi-Extraktion (L5): SERP-Treffer UND AI-Overview in EINEM
+ * page.evaluate-Rundlauf (ein DOM-Kernel statt zweier).
+ *
+ * page.evaluate serialisiert NUR die übergebene Funktion — Module-
+ * Scope-Referenzen überleben die Serialisierung nicht. Ein handgeschriebener
+ * Kombi-Körper müsste die Logik beider Kernel deshalb komplett duplizieren.
+ * Stattdessen werden die beiden Kernel-Quelltexte hier zu EINER
+ * selbstenthaltenden asynchronen Funktion verkettet: die Kernel bleiben
+ * einzeln exportiert (aiSearch.ts nutzt extractAiOverviewFromDom,
+ * test/offline.ts + Parser-Tests prüfen beide Pfade), extractSerpFromDom
+ * ist deren Composition — im Browser-Kontext sind die Quelltexte mit-
+ * eingebettet, es gibt keine externen Referenzen.
+ */
+// Bewusst new Function (statt handgeschrieben): verkettet die beiden
+// Kernel-Quelltexte zu einem einzigen, selbstenthaltenden Browser-Kernel.
+const buildSerpExtractor = new Function(
+	`return async function extractSerpFromDom() {
+		const extractResults = ${extractResultsFromDom.toString()};
+		const extractAi = ${extractAiOverviewFromDom.toString()};
+		const extracted = await extractResults();
+		return {
+			results: extracted.results,
+			stats: extracted.stats,
+			aiSummary: extractAi(),
+		};
+	};`,
+);
+
+/**
+ * Kombi-Kernel (L5): liefert { results, stats, aiSummary } — läuft als
+ * EINZELNES page.evaluate im Browser-Kontext (search.ts).
+ * @returns {Promise<{results: Array, stats: Object, aiSummary: string | null}>}
+ */
+export const extractSerpFromDom = buildSerpExtractor();

@@ -8,7 +8,7 @@
 import { chromium } from "playwright";
 import * as fs from "node:fs/promises";
 import { latestSnapshotHtml } from "../src/persist.js";
-import { extractResultsFromDom, extractAiOverviewFromDom } from "../src/parser.js";
+import { extractSerpFromDom } from "../src/parser.js";
 
 const query = process.argv[2];
 const snapshot = await latestSnapshotHtml(query);
@@ -25,8 +25,9 @@ try {
 	const page = await browser.newPage();
 	await page.setContent(html);
 
-	const { results, stats } = await page.evaluate(extractResultsFromDom);
-	const aiSummary = await page.evaluate(extractAiOverviewFromDom);
+	// Kombi-Extraktion (L5): Treffer + AI-Overview in einem evaluate
+	// (deckungsgleich zum Live-Pfad in src/search.ts).
+	const { results, stats, aiSummary } = await page.evaluate(extractSerpFromDom);
 
 	console.log(`Treffer: ${results.length}`);
 	console.log(

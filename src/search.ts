@@ -9,7 +9,7 @@ import {
 	brokerWasCold,
 } from "./browser.js";
 import { ARTIFACT_DIR } from "./paths.js";
-import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
+import { extractSerpFromDom } from "./parser.js";
 import {
 	resolveGotoTargets,
 	resolveDeferred,
@@ -216,18 +216,21 @@ export async function googleSearch(
 		// Extraktion mit Retry: ein halb gerendertes SERP (Lazy-Loading,
 		// Consent-Overlay) kann h3-Treffer ohne auflösbare URLs enthalten –
 		// dann kurz warten und erneut parsen (mind. 3 Anläufe).
+		// Kombi-Kernel (L5): Treffer UND AI-Overview laufen in einem einzigen
+		// page.evaluate-Rundlauf (ein DOM-Kernel statt zweier); aiSummary
+		// kommt direkt aus parsed, ein separater KI-Aufruf entfällt.
 		step("Treffer extrahieren…");
 		phaseStart = Date.now();
 		// Ein page.evaluate ist billig: die Extraktion läuft auch dann
 		// WENDESTENS einmal, wenn die Deadline schon überschritten ist
 		// (L4) — Teilergebnis schlägt Wurf. Nur die Retry-Wartezeiten
 		// klemmen aufs Rest-Budget (bei ≤ 0: kein Retry mehr).
-		let parsed = await page.evaluate(extractResultsFromDom);
+		let parsed = await page.evaluate(extractSerpFromDom);
 		for (let attempt = 0; parsed.results.length === 0 && attempt < 2; attempt++) {
 			const retryCap = phaseCap(EXTRACT_RETRY_MS);
 			if (retryCap <= 0) break;
 			await page.waitForTimeout(retryCap);
-			parsed = await page.evaluate(extractResultsFromDom);
+			parsed = await page.evaluate(extractSerpFromDom);
 		}
 		endPhase("extract", phaseStart, remainingMs() <= 0);
 		noteDeadlineIfOver("extract");
@@ -329,9 +332,6 @@ export async function googleSearch(
 		}
 
 		phaseStart = Date.now();
-		const aiSummary = await page.evaluate(extractAiOverviewFromDom);
-		endPhase("ai", phaseStart);
-
 		// Snapshot für spätere Offline-Analyse (Parser-Tests, DOM-Debug)
 		// und Cache-Auslieferung speichern. Darf die Suche nie kippen
 		// (saveSnapshot schluckt eigene Fehler, liefert null). Der jsonPath
@@ -340,7 +340,9 @@ export async function googleSearch(
 		const response: SearchResponse = {
 			query: trimmed,
 			results,
-			aiSummary,
+			// Kombi-Extraktion (L5): die KI-Zusammenfassung kam schon im
+			// selben page.evaluate wie die Treffer (Phase "ai" entfällt).
+			aiSummary: parsed.aiSummary,
 			searchedAt: new Date().toISOString(),
 			source: "google",
 			status: {

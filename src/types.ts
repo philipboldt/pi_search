@@ -46,7 +46,7 @@ export interface SearchStatus {
  * Snapshots und Tests nicht brechen.
  */
 export interface PhaseTiming {
-	/** Phasen-Name (z. B. "connect", "warmup", "navigate", "serp-wait", "scroll", "extract", "goto-phase1", "ai", "snapshot", "cache"). */
+	/** Phasen-Name (z. B. "connect", "warmup", "navigate", "serp-wait", "scroll", "extract", "goto-phase1", "snapshot", "cache"). */
 	name: string;
 	/** Dauer der Phase in Millisekunden. */
 	ms: number;

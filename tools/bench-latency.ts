@@ -47,7 +47,6 @@ const PHASE_ORDER = [
 	"scroll",
 	"extract",
 	"goto-phase1",
-	"ai",
 	"snapshot",
 ] as const;
 
