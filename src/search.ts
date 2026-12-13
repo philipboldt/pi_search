@@ -27,6 +27,7 @@ import type {
 	SearchResponse,
 	SearchResult,
 	PhaseTiming,
+	StealthMode,
 } from "./types.js";
 
 const GOOGLE_HOME = "https://www.google.com/";
@@ -36,12 +37,16 @@ const SEARCH_BOX = 'textarea[name="q"]';
  * Google-Websuche: liefert die besten Treffer (Standard 5) als JSON-Struktur
  * UND die Zusammenfassung aus der Google-KI-Suche (AI Overview).
  *
- * Navigations-Strategie (wichtigstes Anti-Erkennungs-Paket):
+ * Navigations-Strategie (Stealth-Modi, L3):
  *  1. Warmup: frisches Profil zuerst auf der google-Startseite vorbeibringen
- *  2. Startseite laden (nicht direkt /search?q=… – Direct-SERP-Hits sind
- *     das stärkste Bot-Signal)
- *  3. Query wie ein Mensch ins Suchfeld TYPEN und Enter drücken
- *  4. Fallback auf Direkt-URL, falls das Suchfeld fehlt
+ *  2. balanced (Default): Direkt-URL `/search?q=…` als Primärpfad
+ *     (Consent kann auf der SERP-Seite liegen); der Human-Pfad
+ *     (Startseite + Tippen) greift nur als Fallback, wenn die Direkt-URL
+ *     auf Consent-/Interstitial-Seite ohne renderbares SERP landet.
+ *  3. human: klassischer Pfad — Startseite laden (nicht direkt /search?q=…
+ *     – Direct-SERP-Hits sind das stärkste Bot-Signal), Query wie ein
+ *     Mensch ins Suchfeld TYPEN und Enter drücken; Fallback auf Direkt-URL,
+ *     falls das Suchfeld fehlt.
  * Captcha wird früh erkannt und mit einem Recovery-Ladder behandelt
  * (menschlicher Klick → ggf. neuer Versuch → erst dann Abbruch).
  *
@@ -127,7 +132,7 @@ export async function googleSearch(
 	try {
 		step("Startseite laden & Query eintippen…");
 		phaseStart = Date.now();
-		await goToResultsPage(page, trimmed, hl);
+		await goToResultsPage(page, trimmed, hl, options.stealth);
 		assertNoCaptchaPage(page);
 		endPhase("navigate", phaseStart);
 
@@ -434,12 +439,34 @@ async function scrollUntilResultsStabilize(page: Page): Promise<void> {
 }
 
 /**
- * Ankunft auf der Ergebnis-Seite:
- *  - Startseite laden, Consent bestätigen
- *  - Suchfeld finden und Query menschlich eintippen + Enter
- *  - Fallback: Direkt-URL (falls kein Suchfeld / seltsame Weiterleitung)
+ * Ankunft auf der Ergebnis-Seite (L3): je nach Stealth-Modus
+ *  - balanced (Default): Direkt-URL als ERSTEN Versuch; der Human-Pfad
+ *    ist nur Fallback, wenn die Direkt-URL nichts Renderbares geliefert hat.
+ *  - human: exakt alter Pfad (Startseite + Tippen).
  */
-async function goToResultsPage(page: Page, query: string, hl: string): Promise<void> {
+async function goToResultsPage(
+	page: Page,
+	query: string,
+	hl: string,
+	stealth: StealthMode = "balanced",
+): Promise<void> {
+	if (stealth === "balanced") {
+		// Primärpfad: Direkt-URL (goToResultsViaUrl behandelt Consent schon
+		// auf der SERP-Seite). Renderbar? Dann fertig — sonst Fallback unten.
+		await goToResultsViaUrl(page, query, hl);
+		if (await serpRendered(page)) return;
+		// Direkt-URL hat nichts Renderbares geliefert (Consent-/Interstitial-
+		// Seite ohne SERP): wie ein Mensch auf der Startseite suchen.
+	}
+	await goToResultsViaHome(page, query, hl);
+}
+
+/**
+ * Human-Pfad (alter Codepfad): Startseite laden, Consent bestätigen,
+ * Suchfeld finden und Query menschlich eintippen + Enter. Fallback auf
+ * Direkt-URL, falls kein Suchfeld / seltsame Weiterleitung.
+ */
+async function goToResultsViaHome(page: Page, query: string, hl: string): Promise<void> {
 	await page.goto(GOOGLE_HOME, { waitUntil: "domcontentloaded" });
 	await handleConsentPage(page);
 
@@ -462,7 +489,32 @@ async function goToResultsPage(page: Page, query: string, hl: string): Promise<v
 	}
 }
 
-/** Fallback: Direkt-Navigation auf die Ergebnis-Seite. */
+/** Schwellen des SERP-Renderbarkeits-Checks (L3): Poll-Raster + Cap. */
+const SERP_RENDER_POLL_MS = 150;
+const SERP_RENDER_CAP_MS = 2_000;
+
+/**
+ * Renderbarkeits-Check (L3): wurde auf der (Direkt-)Seite überhaupt ein
+ * SERP gerendert? Pollt bis ~2 s Cap auf h3-Treffer-Anker ODER
+ * yuRUbf-Trefferblöcke. true = SERP da (Direkt-URL erfolgreich);
+ * false = nichts Renderbares (Consent-/Interstitial-Seite → Human-Fallback).
+ */
+async function serpRendered(page: Page): Promise<boolean> {
+	const deadline = Date.now() + SERP_RENDER_CAP_MS;
+	while (Date.now() < deadline) {
+		const rendered = await page.evaluate(
+			() =>
+				document.querySelectorAll(
+					'a[href] h3, a[href] [role="heading"][aria-level="3"], div.yuRUbf',
+				).length,
+		);
+		if (rendered > 0) return true;
+		await page.waitForTimeout(SERP_RENDER_POLL_MS);
+	}
+	return false;
+}
+
+/** Fallback/neben Primary: Direkt-Navigation auf die Ergebnis-Seite. */
 async function goToResultsViaUrl(page: Page, query: string, hl: string): Promise<void> {
 	const url = `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=${encodeURIComponent(hl)}&num=20`;
 	await page.goto(url, { waitUntil: "domcontentloaded" });

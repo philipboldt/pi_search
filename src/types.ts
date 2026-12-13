@@ -73,6 +73,13 @@ export interface SearchResponse {
 	wallTimeMs?: number;
 }
 
+/**
+ * Stealth-/Navigations-Modus (L3): steuert, wie googleSearch() auf die
+ * Ergebnis-Seite kommt — "balanced" = Direkt-URL als Primärpfad mit
+ * Human-Fallback, "human" = klassische Startseite + Tippen.
+ */
+export type StealthMode = "balanced" | "human";
+
 export interface SearchOptions {
 	/** Maximale Anzahl Treffer (1–10, Standard 10). */
 	numResults?: number;
@@ -87,6 +94,14 @@ export interface SearchOptions {
 	cacheTtlMs?: number;
 	/** Abbruch-Signal (z. B. Pi-Tool-Abbruch via Esc). */
 	signal?: AbortSignal;
+	/**
+	 * Stealth-/Navigations-Modus (L3):
+	 *  - "balanced" (Default): Direkt-URL `/search?q=…` als Primärpfad
+	 *    (Consent ggf. auf der SERP-Seite behandeln); Homepage + Tippen
+	 *    nur als Fallback, falls die Direkt-URL nichts Renderbares liefert.
+	 *  - "human": wie bisher — Startseite laden, Query menschlich eintippen.
+	 */
+	stealth?: StealthMode;
 	/** Fortschritts-Callback für die Tool-UI (Browser startet, tippt, scrollt…). */
 	onProgress?: (message: string) => void;
 }

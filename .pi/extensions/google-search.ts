@@ -93,6 +93,13 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 						"ausgeliefert. Standard 24 h; 0 = immer frisch suchen.",
 				}),
 			),
+			stealth: Type.Optional(
+				Type.Union([Type.Literal("balanced"), Type.Literal("human")], {
+					description:
+						"Navigations-Modus: balanced = Direkt-URL /search?q=… als Primärpfad (Standard), " +
+						"human = wie bisher Startseite laden + Query eintippen.",
+				}),
+			),
 		}),
 		outputSchema: SEARCH_RESPONSE_SCHEMA,
 		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
@@ -107,6 +114,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 					numResults: params.numResults,
 					language: params.language,
 					cacheTtlMs: params.cacheTtlMs,
+					stealth: params.stealth,
 					signal,
 					onProgress: progress,
 				});

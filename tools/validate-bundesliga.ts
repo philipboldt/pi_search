@@ -2,7 +2,7 @@
  * Live-Validierung des Parsers: 1 News-Suche pro Team der 1. Bundesliga
  * (Saison 2026/27, Stand via Google-KI-Übersicht bestätigt).
  *
- *   npm run validate:bundesliga [--stagger <ms>] [--serial]
+ *   npm run validate:bundesliga [--stagger <ms>] [--serial] [--stealth <balanced|human>]
  *
  * Modus (S7):
  *  - parallel (Default): alle 18 Teams starten gleichzeitig, aber
@@ -10,6 +10,8 @@
  *    0 erlaubt). Der Stagger ersetzt den 8–25-s-Throttle im Warm-Fall
  *    (18 Tabs in einer Session = Frequency-Signatur-Risiko).
  *  - --serial: Legacy-Modus — ein Team nach dem anderen.
+ *  - --stealth: Navigations-Modus (L3) — balanced (Default, Direkt-URL als
+ *    Primärpfad) oder human (Startseite + Tippen, alter Pfad).
  *
  * Prüft pro Team:
  *  - mindestens 1 Treffer (numResults: 3)
@@ -36,7 +38,7 @@ import {
 } from "../src/search.js";
 import { latestResponseJson } from "../src/persist.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
-import type { SearchResponse, SearchResult } from "../src/types.js";
+import type { SearchResponse, SearchResult, StealthMode } from "../src/types.js";
 
 /** Die 18 Teams der 1. Bundesliga 2026/27. */
 const TEAMS = [
@@ -63,10 +65,17 @@ const TEAMS = [
 // ── CLI-Argumente (S7) ────────────────────────────────────────────────
 let staggerMs = 1500; // Default-Versatz pro Suche (plan.md §2.C)
 let serial = false; // Legacy: ein Team nach dem anderen
+let stealth: StealthMode = "balanced"; // Navigations-Modus (L3)
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
 	if (arg === "--serial") {
 		serial = true;
+	} else if (arg === "--stealth") {
+		const value = process.argv[++i];
+		if (value === "human" || value === "balanced") stealth = value;
+	} else if (arg.startsWith("--stealth=")) {
+		const value = arg.slice("--stealth=".length);
+		if (value === "human" || value === "balanced") stealth = value;
 	} else if (arg === "--stagger") {
 		const parsed = Number(process.argv[++i]);
 		if (Number.isFinite(parsed)) staggerMs = Math.max(0, parsed);
@@ -138,6 +147,7 @@ async function searchTeam(team: string, wallStart: number): Promise<TeamRun> {
 		const response = await googleSearch(query, {
 			numResults: 3,
 			cacheTtlMs: 0, // immer frisch suchen
+			stealth,
 		});
 		const durationMs = Date.now() - startMs;
 		const check = checkResult(team, response, durationMs);
