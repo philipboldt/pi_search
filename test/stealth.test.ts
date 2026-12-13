@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { stealthInitScript } from "../src/stealth.js";
+import { headlessUserAgent, sharedLaunchOptions, stealthInitScript } from "../src/stealth.js";
 
 /**
  * Programmatische Stealth-Verifikation (Checkliste: webdriver, plugins,
@@ -80,4 +80,73 @@ test("Stealth: chrome.csi/loadTimes liefern plausible Werte", async (t) => {
 	assert.ok(values.csi && values.csi.e === "chrome", "csi().e muss 'chrome' sein");
 	assert.equal(values.npnNegotiatedProtocol, "h2", "loadTimes: Protocol h2");
 	assert.equal(values.connectionInfo, "h2", "loadTimes: connectionInfo h2");
+});
+
+// ---------------------------------------------------------------------------
+// H2: Headless-Härtung (UA-Override, window-size, Common-Flags)
+// ---------------------------------------------------------------------------
+
+/** GOOGLESEARCH_HEADLESS temporär setzen/resetzen (Env-Restore). */
+function withHeadlessEnv(value: string | undefined, fn: () => void): void {
+	const saved = process.env.GOOGLESEARCH_HEADLESS;
+	try {
+		if (value === undefined) delete process.env.GOOGLESEARCH_HEADLESS;
+		else process.env.GOOGLESEARCH_HEADLESS = value;
+		fn();
+	} finally {
+		if (saved === undefined) delete process.env.GOOGLESEARCH_HEADLESS;
+		else process.env.GOOGLESEARCH_HEADLESS = saved;
+	}
+}
+
+test("Stealth H2: Headless bekommt UA-Override ohne 'HeadlessChrome' + window-size", () => {
+	withHeadlessEnv("1", () => {
+		const opts = sharedLaunchOptions();
+		assert.equal(opts.headless, true, "headless muss true sein");
+		assert.ok(opts.userAgent, "userAgent-Context-Option muss gesetzt sein");
+		assert.ok(
+			!opts.userAgent!.includes("HeadlessChrome"),
+			"UA darf keinen 'HeadlessChrome'-Token enthalten",
+		);
+		assert.match(
+			opts.userAgent!,
+			/AppleWebKit\/537\.36 \(KHTML, like Gecko\) Chrome\/\d{1,3}\.0\.0\.0 Safari\/537\.36$/,
+			"UA-Format wie webaio (Chrome/<major>.0.0.0)",
+		);
+		assert.ok(
+			opts.args.includes("--window-size=1920,1080"),
+			"headless bekommt --window-size=1920,1080",
+		);
+	});
+});
+
+test("Stealth H2: Headed bleibt UA-frei (kein Override nötig)", () => {
+	withHeadlessEnv(undefined, () => {
+		const opts = sharedLaunchOptions();
+		assert.equal(opts.headless, false, "headless muss false sein");
+		assert.equal(opts.userAgent, undefined, "headed: kein UA-Override");
+		assert.ok(
+			!opts.args.includes("--window-size=1920,1080"),
+			"headed: kein window-size (Fensterränder vom Window-Manager)",
+		);
+	});
+});
+
+test("Stealth H2: DevToolsPrivacyUI + srgb in beiden Modi", () => {
+	for (const headless of ["1", undefined]) {
+		withHeadlessEnv(headless, () => {
+			const { args } = sharedLaunchOptions();
+			assert.ok(args.includes("--disable-features=DevToolsPrivacyUI"), "DevToolsPrivacyUI fehlt");
+			assert.ok(args.includes("--force-color-profile=srgb"), "srgb-Color-Profil fehlt");
+		});
+	}
+});
+
+test("Stealth H2: headlessUserAgent major-kompatibel (Install-Ordner oder Fallback 136)", () => {
+	const ua = headlessUserAgent();
+	const m = ua.match(/Chrome\/(\d{1,10})\.0\.0\.0/);
+	assert.ok(m, "UA muss Chrome/<major>.0.0.0 enthalten");
+	const major = Number(m[1]);
+	// Installationsordner findet 159 (dieser Host); Fallback wäre 136.
+	assert.ok(major === 136 || major >= 100, `Major unplausibel: ${major}`);
 });

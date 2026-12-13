@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
 import type { LaunchOptions } from "playwright";
 import { pickHumanViewport } from "./human.js";
 
@@ -9,6 +11,13 @@ export interface StealthOptions extends Partial<LaunchOptions> {
 	args: string[];
 	ignoreDefaultArgs: string[];
 	extraHTTPHeaders: Record<string, string>;
+	/**
+	 * Context-Option (nicht in Playwrights LaunchOptions typisiert, aber von
+	 * launchPersistentContext akzeptiert): UA-Override ohne „HeadlessChrome"-
+	 * Token, NUR im Headless-Zweig gesetzt (s. sharedLaunchOptions). Playwright
+	 * leitet die Client-Hint-Metadata (sec-ch-ua) daraus ab.
+	 */
+	userAgent?: string;
 }
 
 /**
@@ -23,15 +32,18 @@ export interface StealthOptions extends Partial<LaunchOptions> {
  *  - navigator.plugins (5 Einträge statt leerer Liste)
  *  - Permissions-API (konsistente Notification-Queries)
  *  - iframe.contentWindow (cross-origin-Fehler wie bei echtem Chrome)
- *  - Launch-Flags: --enable-automation raus, --disable-blink-features rein
+ *  - Launch-Flags: --enable-automation raus, --disable-blink-features rein,
+ *    DevToolsPrivacyUI + srgb-Color-Profil explizit rein
  *  - Accept-Language-Header konsistent zur Locale (Consistency-Check)
+ *  - Headless (GOOGLESEARCH_HEADLESS=1): UA-Override ohne „HeadlessChrome"-
+ *    Token + --window-size (s. sharedLaunchOptions, H1 §4 P0/P2)
  *
  * Kein aggressives Spoofing (WebGL/GPU/Media-Codecs bleiben echt, da der
  * Browser ein sichtbarer, realer Chrome auf echter Hardware ist – dort
  * stimmt das Reporting ohnehin).
  */
 
-/** Launch-Args, die den Chrome „ungefärbt" starten. */
+/** Launch-Args, die den Chrome „ungefärbt" starten (beide Modi). */
 export const stealthLaunchArgs: string[] = [
 	// Entfernt das Blink-Feature-Flag, das navigator.webdriver auf true setzt.
 	"--disable-blink-features=AutomationControlled",
@@ -40,7 +52,139 @@ export const stealthLaunchArgs: string[] = [
 	"--no-default-browser-check",
 	// Deutsche Chrome-Locale wie bei einem normalen DE-Nutzer.
 	"--lang=de-DE",
+	// Unterdrückt Googles „Remote debugging erlauben?"-Dialog/Infobar
+	// (Chrome ≥138): unser Broker hängt --remote-debugging-port selbst dran
+	// (webaio-Learned aus dem Raw-Spawn).
+	"--disable-features=DevToolsPrivacyUI",
+	// Deterministische Farbwerte (Canvas-Fingerprint-Konsistenz). Playwright
+	// 1.66+ fährt das Flag bereits selbst mit – explizit wie webaio, damit
+	// es den Fallback-Pfad (Playwright-Chromium älterer Builds) nicht verliert.
+	"--force-color-profile=srgb",
 ];
+
+// ---------------------------------------------------------------------------
+// Chrome-Major-Ermittlung (Vorbild webaio bin/launch.mjs getChromeVersion)
+// ---------------------------------------------------------------------------
+
+/** Versioniertes Chrome-Subverzeichnis, z. B. „159.0.8154.58". */
+const CHROME_VERSION_DIR_RE = /^\d{1,10}\.\d{1,10}\.\d{1,10}\.\d{1,10}$/;
+
+/** Memoisierter Major-Cache (null: nicht ermittelbar; undefined: noch nicht). */
+let chromeMajorCache: string | null | undefined;
+
+/**
+ * Major-Version des installierten echten Chrome (ohne ihn zu starten).
+ *
+ * Primärweg (webaio getChromeVersion): versioniertes Subverzeichnis im
+ * Chrome-Application-Ordner – Chrome legt dort immer genau eines an
+ * (Update-Reste können ältere dirs hinterlassen → höchstes nehmen).
+ * Fallback: `chrome --version` per execFileSync (macOS/Linux, wo Chrome ein
+ * CLI-Prozess ist; kein Shell-String → keine Injection). null, wenn weder
+ * Ordner-Lesart noch --version funktionieren (dann Playwright-Chromium-
+ * Fallback ohne echtes Chrome → „136" wie webaio).
+ */
+export function getChromeMajor(): string | null {
+	if (chromeMajorCache !== undefined) return chromeMajorCache;
+	chromeMajorCache = detectChromeMajor();
+	return chromeMajorCache;
+}
+
+function detectChromeMajor(): string | null {
+	// Primär: versioniertes Subverzeichnis (Windows-Installationspfade).
+	const appDirs =
+		process.platform === "win32"
+			? [
+					"C:/Program Files/Google/Chrome/Application",
+					"C:/Program Files (x86)/Google/Chrome/Application",
+			]
+			: [];
+	for (const appDir of appDirs) {
+		let entries: string[];
+		try {
+			entries = fs.readdirSync(appDir);
+		} catch {
+			continue; // Ordner fehlt – nächsten Kandidaten versuchen
+		}
+		const versions = entries.filter((e) => CHROME_VERSION_DIR_RE.test(e));
+		if (versions.length === 0) continue;
+		// Höchstes Version-Verzeichnis (neuestes Update gewinnt).
+		const latest = versions.sort(compareVersionsDesc)[0];
+		const major = latest.split(".")[0];
+		if (major) return major;
+	}
+
+	// Fallback: `chrome --version` (macOS/Linux; execFileSync ohne Shell).
+	const candidates =
+		process.platform === "darwin"
+			? [
+					"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+					"/Applications/Chromium.app/Contents/MacOS/Chromium",
+			]
+			: [
+					"/usr/bin/google-chrome",
+					"/usr/bin/google-chrome-stable",
+					"/usr/bin/chromium-browser",
+					"/usr/bin/chromium",
+					"/snap/bin/chromium",
+			];
+	for (const chromePath of candidates) {
+		if (!fs.existsSync(chromePath)) continue;
+		try {
+			const out = execFileSync(chromePath, ["--version"], {
+				encoding: "utf8",
+				timeout: 5_000,
+			}).trim();
+			const m = out.match(/(\d{1,10})\.\d{1,10}\.\d{1,10}/);
+			if (m) return m[1];
+		} catch {
+			// Binary nicht ausführbar – nächsten Kandidaten versuchen
+		}
+	}
+	return null;
+}
+
+/** Zwei Dotted-Version-Strings numerisch pro Segment absteigend sortieren. */
+function compareVersionsDesc(a: string, b: string): number {
+	const pa = a.split(".").map(Number);
+	const pb = b.split(".").map(Number);
+	for (let i = 0; i < 4; i++) {
+		if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pb[i] ?? 0) - (pa[i] ?? 0);
+	}
+	return 0;
+}
+
+/**
+ * Plattform-Token im UA-String je nach Launch-Plattform: der UA darf nicht
+ * der Plattform der Launch-Args widersprechen (navigator.platform meldet
+ * Win32 auf Windows-Hosts → Windows-UA; webaio hardcodet Windows, wir leiten
+ * ab, damit ein Linux/macOS-Host keinen Fremd-Plattform-UA bekommt).
+ */
+function uaPlatformToken(): string {
+	switch (process.platform) {
+		case "win32":
+			return "Windows NT 10.0; Win64; x64";
+		case "darwin":
+			return "Macintosh; Intel Mac OS X 10_15_7";
+		default:
+			return "X11; Linux x86_64";
+	}
+}
+
+/**
+ * Headless-UA ohne „HeadlessChrome"-Token (webaio-Bauart): Headless-Chrome
+ * schreibt den Token in navigator.userAgent UND in den HTTP-Header – der
+ * billigste Detection-Check überhaupt (Intoli/Arcjet). Major aus dem
+ * Chrome-Installationsordner (getChromeMajor), Fallback „136".
+ *
+ * Setzt sharedLaunchOptions() als Playwright-CONTEXT-Option `userAgent`
+ * (nicht als rohes --user-agent-Flag): Playwright leitet daraus die
+ * userAgentMetadata ab → sec-ch-ua zieht automatisch nach (keine
+ * UA↔Client-Hint-Widersprüche, H1 §4 P0).
+ */
+export function headlessUserAgent(): string {
+	const major = getChromeMajor() ?? "136";
+	return `Mozilla/5.0 (${uaPlatformToken()}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+}
 
 /**
  * Standard-Launch-Optionen (viewport kommt vom Caller).
@@ -59,22 +203,37 @@ export function stealthLaunchOptions(): StealthOptions {
 
 /**
  * Gemeinsame Launch-Optionen für den CDP-Broker (Daemon, tools/broker.ts)
- * UND den lokalen launchPersistentContext-Fallback (browser.ts): sichtbarer
- * Chrome (GOOGLESEARCH_HEADLESS=1 schaltet auf headless=new um), menschliche
+ * UND den lokalen launchPersistentContext-Fallback (browser.ts): Chrome
+ * (GOOGLESEARCH_HEADLESS=1 schaltet auf headless=new um), menschliche
  * Viewport-Größe, DE-Locale, Stealth-Args/Headers. Der Daemon hängt nur den
  * --remote-debugging-port dazu; browser.ts/Daemon wählen den Browser-Channel
  * selbst (erst echtes Chrome, dann Playwright-Chromium als Fallback).
+ *
+ * Headless-Härtung (H2, nur im Headless-Zweig):
+ *  - UA-Override als Context-Option (headlessUserAgent): entfernt den
+ *    „HeadlessChrome"-Token aus navigator.userAgent UND HTTP-Header;
+ *    Playwright leitet die Client-Hint-Metadata daraus ab (sec-ch-ua).
+ *    Im Headed-Modus stimmt der Default-UA ohnehin → kein Override.
+ *  - --window-size=1920,1080: setzt Viewport UND Fenster-Geometrie
+ *    (headless=new); webaio-Bauart. H1 §4 P2: im Headed-Modus liefert der
+ *    Window-Manager eh plausibles Delta →headed bleibt unverändert.
  */
 export function sharedLaunchOptions(): StealthOptions & {
 	viewport: { width: number; height: number };
 	locale: string;
 } {
 	const headless = ["1", "true"].includes(process.env.GOOGLESEARCH_HEADLESS ?? "");
-	return {
+	const base = {
 		headless,
 		viewport: pickHumanViewport(),
 		locale: "de-DE",
 		...stealthLaunchOptions(),
+	};
+	if (!headless) return base;
+	return {
+		...base,
+		userAgent: headlessUserAgent(),
+		args: [...base.args, "--window-size=1920,1080"],
 	};
 }
 

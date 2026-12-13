@@ -27,6 +27,13 @@ import {
 
 const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten ohne offene Client-Pages
 
+// --headless-Flag: Daemon headless starten, ohne dass der Aufrufer die Env
+// selbst setzen muss (`npm run broker -- --headless`). sharedLaunchOptions()
+// liest GOOGLESEARCH_HEADLESS – also in der Env DES DAEMONS verankern.
+if (process.argv.includes("--headless")) {
+	process.env.GOOGLESEARCH_HEADLESS = "1";
+}
+
 const port = brokerPort();
 
 /** Der vom Daemon gehaltene Browser-Context (für shutdown()-Cleanup). */
@@ -92,7 +99,10 @@ async function main(): Promise<void> {
 	context = launched;
 
 	writeBrokerPortFile({ port, pid: process.pid, startedAt: new Date().toISOString() });
-	log(`Chrome läuft – Profil ${PROFILE_DIR}, Port ${port}, PID ${process.pid}`);
+	log(
+		`Chrome läuft – Profil ${PROFILE_DIR}, Port ${port}, PID ${process.pid}, ` +
+			`Modus ${base.headless ? "headless=new" : "headed"}`,
+	);
 
 	// Health absichern: Chrome kann hochkommen, ohne den Debug-Port zu
 	// binden (Port war gerade noch in Gebrauch). Max. 15 s warten.
