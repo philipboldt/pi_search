@@ -304,7 +304,7 @@ Recherche via Google + GitHub (Raw-Dateien, nicht HTML-Navigation) + Blogs.
 | **crawl4ai-skill / crawl4ai** (`google_search.py`) | Crawl4AI-Fetcher | Selector-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` — Mehrklassen-Fallback ist billig und fängt Layout-A/B-Tests ab |
 | **scrapingbypass/google-serp-scraper** | Selenium | Bestätigt `yuRUbf` als Langlebigkeits-Anker; Selenium-Ära-Vorbild |
 | **web-agent-master/google-search** | Playwright + Node | Fingerprint-Config **vom Host abgeleitet** (User-Agent/Viewport/Platform = echter Rechner statt generischer Chrome-Werte); MCP-Einbindung — gleiche Grundidee wie unser "echter Chrome" |
-| **apmantza/pi-webaio** | Pi-Extension, 8 Tools | **CDP-Broker-Architektur** (ein geteilter Browser-Daemon statt Browser-Start pro Suche) → schneller Cold-Start; Pagination via `?start=10` mit URL-Dedupe; **3-s-Hard-Cap pro Google-Lane** gegen ein Gesamt-Deadline; Graceful Degrade (`googleStatus`-Annotation statt Error); Multi-Provider parallel (DuckDuckGo/Brave/Yahoo/Bing + FireCrawl keyless); **`wreq-js` TLS-Fingerprinting** im HTTP-Static-Fetch; Benchmark-Disziplin (`bench:google-cdp`) |
+| **apmantza/pi-webaio** | Pi-Extension, 8 Tools | **CDP-Broker-Architektur** (ein geteilter Browser-Daemon statt Browser-Start pro Suche) → schneller Cold-Start; Pagination via `?start=10` mit URL-Dedupe; **3-s-Hard-Cap pro Google-Lane** gegen ein Gesamt-Deadline; Graceful Degrade (`googleStatus`-Annotation statt Error); Multi-Provider parallel (DuckDuckGo/Brave/Yahoo/Bing + FireCrawl keyless); **`wreq-js` TLS-Fingerprinting** im HTTP-Static-Fetch; Benchmark-Disziplin (`bench:google-cdp`) — **Deep-Dive s. §7.4** |
 | **Sebux/pi-webaio fork** (`sebaxzero/pi-browser-search`, `SamuelLHuber/pi-playwright-extension`) | Pi + Playwright | Bestätigung: "sichtbarer Chrome + Profil" ist im Pi-Ökosystem der etablierte Weg |
 | **xgke5047 / omkarcloud AI-Overview-Scrapper** | Diverse | AI-Overview ist der neue Konflikt-Schwerpunkt (streaming, citation-pills, keine Anchors) |
 | **uij3798 — "Struggling to scrape Google's AI Overview"** | Erfahrungsbericht | AI-Overview bricht regelmäßig, weil Quellen als **Buttons + HTML-Kommentare** kodiert sind, nicht als `<a>`; Antwort streamt über separaten Call |
@@ -344,6 +344,78 @@ Recherche via Google + GitHub (Raw-Dateien, nicht HTML-Navigation) + Blogs.
   cloro nennt Selector-Drift ein *Dauerbetriebsthema* (Monitoring + Canary).
 - **AI Overview nur als Text**, keine strukturierten `sources[]`/citation-pills.
 - **Kein Benchmark-Setup** (pi-webaio misst p50/p95 + Cold vs. Warm).
+
+### 7.4 Deep-Dive: pi-webaio v1.1.2 (Clone-Analyse, 2026-12)
+
+Der direkteste Wettbewerber — gleiches Kernproblem (Google-Suche in Pi
+ohne API-Key via echtem Chrome + CDP-Broker), gleiche Grundarchitektur,
+verschiedene Achsen. Quelle: Clone nach `test-artifacts/pi-webaio`
+(gitignored), Stand v1.1.2.
+
+**Skala:** ~44.800 Zeilen Code (`src/` + `bin/` + `extractors/`) + **129
+Test-Dateien** + TLA⁺-Modelle (`tla/`: CdpDaemon, BrowserPool,
+RequestQueue, StrategyMemory, CookieCache) — ~10× Codebasis, ~6× Tests
+gegenüber uns (~4.100 Z., 22 Tests). 8 Tools (`aio-websearch/-webfetch/-
+webcontent/-webresult/-webmap/-webpull/-webquery/-webresearch`), dazu
+**MCP-Server** und **CLI** (identische Tools für Claude Code/Desktop).
+
+**Such-Lane (ihr `src/search.ts` + `bin/google-cdp-broker.mjs`):**
+- **Multi-Provider parallel**: DDG/Brave/Yahoo/Bing (HTTP) + TinyFish/
+  FireCrawl/Parallel (API) + Google via CDP-Broker + opt-in Reddit-CDP.
+- **Hard-7s-Response-Deadline** mit deterministischen Teilergebnissen
+  (`collectProviderResults`): späte Provider-Werte werden bewusst verworfen.
+- **Engine-Health-Cooldowns**: 2 Failures → 10 min Cooldown; Google
+  bekommt bewusst eigene, laxere Threshold (6 vs. 2 — „life-depends
+  leniency") → das genaue Design-Muster für unser R8.
+- **Consensus-Ranking** über Engines + Goggles-Rerank-Presets.
+- `?start=`-Pagination im Broker mit URL-Dedupe (R6!) und Deadline-
+  Budget-Regel („2. Seite nur attempted, wenn Restbudget reicht");
+  `/sorry`-Erkennung im Broker; Consent-Dismissal; Readiness-Probe
+  (h3-Zählung) statt vollem DOM-Scan jedem 150-ms-Poll.
+
+**Broker-Vergleich (Kernstück beider Projekte):**
+
+| Aspekt | pi-webaio (`bin/google-cdp-broker.mjs`, 2.672 Z.) | googlesearch (`tools/broker.ts`) |
+|---|---|---|
+| Modell | Lease-Protocol über geteilte CDP-Connection; **serielle** Leases pro Key (bis Provider-Cap), TTL 30 s, MAX_IN_FLIGHT 32 | Warm-Browser; N Clients verbinden parallel, je eigene Page |
+| Parallelität | Broker **serialisiert** die Google-Lane | **18 parallele Pages** (51,6 s Wall-Time, S7) — unser Throughput-Vorteil |
+| Crash-Recovery | Orphan-Target-Recovery via Marker-URL (Profil-Hash + Start-Nonce), Tombstones, Restart-Erkennung | Broker-Alive-Precheck, Port-File mit pid-Check, Idle-Close |
+| Betrieb | Launch-Manager mit Single-Flight-Lock (`O_EXCL`), Fremd-Profil-Kill, 45-s-Repair-Window (Changelog 1.1.2) | `ensureBroker()` Cold/Warm (~1 s / ~9 ms), `GOOGLESEARCH_CDP_PORT` |
+| Härtungsnachweis | Formale TLA⁺-Modelle + 129 Tests | 4 Unit-Tests |
+
+**Fetch-/Content-Stack (Kategorie-Gewinn webaio, bei uns bewusst nicht
+vorhanden):** `wreq-js`-TLS-Fingerprinting (4 Browser-Profile × 5 OS),
+21 API-first Extractors (GitHub/PyPI/arXiv/HN/… in 14 Backends),
+Paywall-Strategie-Chain (archive.org → Bot-UA → block_js → cookies),
+RAG-Chunking, Token-Budget-Pruning, Content-Diff, `aio-webpull` +
+BM25-Offline-Suche, `aio-webresearch`-Evidence-Bundles.
+
+**Winners pro Dimension:**
+
+| Dimension | Winner | Warum |
+|---|---|---|
+| SERP-Tiefe (goto/CAES, `resolvedVia`, AI Overview) | **googlesearch** | 2-Phasen-Token-Resolver mit Reife-Diagnose; webaio: Titel/URL/Snippet |
+| Parallel-Throughput | **googlesearch** | 18 parallele Suchen; webaio-Broker serialisiert pro Lease-Key |
+| Latenz Einzel-Suche | **pi-webaio** | ~2,9 s (4 HTTP-Engines + Broker parallel, 7-s-Deadline) vs. 23–32 s |
+| Betriebs-Robustheit | **pi-webaio** | Lease-TTL, Orphan-Recovery, Engine-Cooldowns, TLA⁺, 129 Tests |
+| Content-Fetch/RAG | **pi-webaio** | Kategorie-Gewinn (siehe oben) |
+| Interoperabilität | **pi-webaio** | Pi + MCP + CLI, npm-Package |
+| Keys/Setup/Schlichtheit | **googlesearch** | 0 Keys, 0 Config, 4k Zeilen, ein Owner versteht alles |
+
+**Übernahme-Kandidaten (spiegeln §11):**
+1. **R6 Pagination** — webaio's broker-seitige Deadline-Budget-Regel ist
+die produktive Lösung von „Google ignoriert `num`".
+2. **P4 Benchmark/CI** — Vorbild `bench:google-cdp` +
+`perf-search-deadline.test.mjs`; S9 ist der erste Schritt dorthin.
+3. **R8 Fallback-Provider** — Engine-Health-Cooldown-Muster mit eigenen
+Thresholds pro Provider-Klasse.
+4. **Broker-Härtung** — Lease-TTL/Orphan-Recovery, falls der Daemon
+länger als ein Session-Tag lebt.
+
+Umgekehrt fehlt pi-webaio unser **18-Page-Parallelbetrieb** (Broker
+serialisiert pro Lease-Key) und die dokumentierte **CAES-Token-Reife-
+Diagnose** — wer dort die Leasing-Semantik lockert, holt unseren
+Throughput-Vorteil ein.
 
 ---
 
@@ -512,6 +584,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ---
 
-*Stand: Broker-Architektur S1–S10, HEAD `82f6377`. Diese Datei ist die
+*Stand: Broker-Architektur S1–S10 + pi-webaio-Deep-Dive (§7.4), HEAD
+`4b785c0`. Diese Datei ist die
 Referenz für "Warum ist es so gebaut wie es ist" — bei Änderungen an Parser,
 Browser, Broker oder Walls hier mit nachziehen.*
