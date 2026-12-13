@@ -2,6 +2,8 @@
 
 Stand: 2026-12-13, Branch `improve/robustness-v2.1` (Base `d7dd7dc` → `fa82865` → Hybrid-Commit).
 Vertiefung der Problemanalyse in `project.md` (§10 Problemchronik, §11 Backlog R1–R8).
+**Update S1–S10 (2026-12-13):** Plan `plan.md` (Sub-30s-Suchen + 18 parallele
+Suchen) vollständig umgesetzt — Option B + Rate-Limit-Policy + R7 ✅ (s. §6).
 
 ---
 
@@ -61,12 +63,18 @@ Schlussfolgerungen:
 - ❌ +~70 s Latenz pro Suche, wenn ungelöste Tokens existieren (fast immer)
   → Praxis: ~90–110 s/Suche statt ~35 s; 18-Team-Lauf ≈ 25–35 min
 
-### B) Deferred Background-Resolution
+### B) Deferred Background-Resolution — ✅ umgesetzt (S4–S6)
 - Antwort sofort mit Cite-URLs; fire-and-forget-Job löst bei t+70 s auf und
   **upgradet Cache-Snapshot + Response**
 - ✅ schnelle Antwort; Deep-Links landen im Cache (nächster Look besser)
 - ❌ Komplexität: Job-Handling, Cache-Rewrite mitten im Lauf, Status wird erst
   beim zweiten Look korrekt; Prozess-Exit-Kante (Browser-IDLE-Close!)
+- **Stand (S4–S6):** `resolveGotoTargets()` (Phase 1, < 10 s) +
+  `resolveDeferred()` (Runden-/Slack-/Mop-Up-Logik) als non-blocking
+  Hintergrund-Job mit Registry in `search.ts`; `upgradeSnapshot()` schreibt
+  die Deep-Links ins Cache-JSON. Die Exit-Kante ist bewusst **Best-effort**
+  gelöst: Job stirbt mit dem Prozess, Runner awaiten
+  `waitForDeferredResolutions()` vor Exit.
 
 ### C) Cite-Fallback akzeptieren
 - Null-Code-Änderung; nur Note-Text/Status-Logik runterschärfen
@@ -75,6 +83,10 @@ Schlussfolgerungen:
 - ❌ verliert Deep-Links; `/goto`-Auflösung wäre Dekoration
 
 **Entschieden: A** (bzw. A-early, falls 70 s zu viel werden).
+*Später revidiert (Plan `plan.md`, 2026-12-13):* A-early wurde als S4–S6
+verbaut (Phase-2-Hold-Runden bis 400 s = Bottleneck #2), entschied sich dann
+aber für **B** — Phase 1 bleibt foreground, die Runden-Logik läuft als
+Deferred-Job im Hintergrund (Antwort sofort, Upgrade per `upgradeSnapshot`).
 Zusätzlich: **Phase-2-Navigation aus `resolveGoto.ts` entfallen** — sie bringt
 gegenüber dem fetch nichts (gleicher Endpunkt, gleicher Interstitial) und
 kostet Seiten-Navigations-Overhead. `resolveGoto.ts` wird damit wieder schlanker:
@@ -117,12 +129,30 @@ resolveGotoTargets(hrefs):
 | R4 | Host-Fingerprint: echte System-UA/Platform statt generischer Chrome-Werte | klein |
 | R5 | AI-Overview-`sources[]`: Buttons + UUIDs (HTML-Kommentare) strukturiert parsen | mittel |
 | R6 | Pagination `?start=10` mit URL-Dedupe | mittel |
-| R7 | CDP-Broker-Daemon (nur falls Latenz richtig wehtut) | groß |
+| R7 | CDP-Broker-Daemon (nur falls Latenz richtig wehtut) — ✅ erledigt (S1–S2) | ~~groß~~ |
 | R8 | Fallback-Provider (DDG/Bing/Brave keyless) hinter `SearchProvider`-Interface | groß |
 
 Nebenbei denkbar (nicht backlog-relevant, aber entdeckt):
-- Validator: `resolvedVia`-Verteilung zählt jetzt auch `goto`-Erfolge → nach
-  Schritt 6 sichtbar, ob die Reifezeit-Fix in der Praxis greift.
+- Validator: `resolvedVia`-Verteilung zählt jetzt auch `goto`-Erfolge → ✅
+  erledigt (S7): Report zeigt via-Verteilung first-pass vs. post-deferred.
 - `SearchStatus.notes`-Textevorschlag nach Fix: Note existiert nur noch, wenn
   ein Token **trotz** 70 s + Retry nicht reif wird (Seltenerfall → dann wirklich
-  interessant für die Chronik).
+  interessant für die Chronik) — seit S6 lautet die Note
+  „N /goto-Token deferred (Hintergrund-Job)".
+
+---
+
+## 6. Status-Update (2026-12-13): Plan S1–S10 abgeschlossen
+
+Der Plan `plan.md` (Sub-30s-Suchen + 18 parallele Suchen) ist komplett
+implementiert (Commits `91c6c1c`…`82f6377`, S1–S9; S10 = Doku):
+
+| Punkt | Status |
+|---|---|
+| **Option B** (Deferred Background-Resolution, §3B) | ✅ S4–S6 — Phase 1 foreground + Deferred-Job (Runden-Logik unverändert), `upgradeSnapshot()` ins Cache-JSON; Best-effort: Job stirbt bei Prozess-Exit, Runner awaiten `waitForDeferredResolutions()` |
+| **Rate-Limit-Policy** (Plan §2C) | ✅ S3 — `throttleSearch()` (8–25 s) nur noch bei Cold-Start (Broker-Spawn oder Local-Launch-Fallback, `brokerWasCold()`); Warm = kein Throttle, Parallel-Runner staggered 1,5 s statt Limit |
+| **R7** (CDP-Broker-Daemon, §5) | ✅ S1–S2 — `tools/broker.ts` + `src/broker.ts` (Port-File `.profile/cdp.json`, Health-Endpoint, Idle-Close 5 min, Spawn-Race-Schutz), broker-first mit Local-Launch-Fallback; Betrieb s. `project.md` §9 |
+
+Ergebnis (S9): **~13–22 s/Suche warm**, 18/18 Team-Suchen gestaggered in
+~40–50 s Gesamtwall. Detail-Doku: `project.md` §2 (Architektur), §5 (Chronik
+Eintrag 10), §9 (Betrieb), §11 (R7 ✅).

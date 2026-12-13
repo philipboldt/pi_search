@@ -1,7 +1,8 @@
 # project.md — Googlesearch
 
 Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: nach Parser v2 (Commit `8d9e4ff`) +
+Wettbewerbsrecherche und Learnings. Stand: nach Broker-Architektur S1–S10
+(Commit `82f6377`, 2026-12-13); früherer Stand: Parser v2 (`8d9e4ff`) +
 Recherchephase.
 
 ---
@@ -39,39 +40,56 @@ Dazu Slash-Commands `/gsearch` (Suche auslösen) und `/cache` (Cache-Status).
                │
 ┌──────────────▼──────────────────────────────────────────────┐
 │ src/search.ts        orchestriert einen kompletten Suchlauf │
-│   rateLimit → Browser → Navigate → Parser → Persist          │
+│   Browser → Navigate → Parser → Deferred → Persist          │
+│   (keine globalen Zustände; eine Page pro Suche)            │
 └──────┬───────────────┬───────────────┬──────────────────────┘
        │               │               │
-┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
-│ browser.ts  │ │ parser.ts   │ │ persist.ts  │
-│ + stealth   │ │ + parserDom │ │ Cache +     │
-│ + human     │ │ .js (DOM)   │ │ Snapshots   │
-│ + captcha   │ └─────────────┘ └─────────────┘
-└─────────────┘
-       │
-┌──────▼──────────────────────────────────────────────────────┐
-│ Playwright → persistentes Chrome-Profil (eigener User-Data- │
-│ Dir), sichtbar oder headless, Idle-Close nach 5 min         │
+┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────────────────────┐
+│ parser.ts   │ │ persist.ts  │ │ browser.ts                  │
+│ + parserDom │ │ Cache +     │ │ Broker-first:               │
+│ .js (DOM)   │ │ Snapshots + │ │  ensureBroker() → Daemon    │
+└─────────────┘ │ upgradeSnp  │ │  → connectOverCDP()         │
+                └─────────────┘ │ + Fallback: lokaler Launch  │
+                                └──────┬──────────────────────┘
+                                       │ connectOverCDP (Page pro Suche)
+┌──────────────────────────────────────▼──────────────────────┐
+│ CDP-Broker-Daemon  (tools/broker.ts + src/broker.ts)        │
+│   hält den Chrome (launchPersistentContext + Stealth-Args,  │
+│   Port-File .profile/cdp.json, Health :9333/json/version,   │
+│   Idle-Close 5 min ohne Client-Pages)                       │
+│   18 parallele Suchen = 18 Pages im selben warmen Browser   │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+**Broker-first (S1–S3):** `getBrowserContext()` stellt den Broker sicher
+(`ensureBroker()`: alive? → URL : detached Spawn + Poll bis Health-Endpoint)
+und verbindet sich per `connectOverCDP()` heran — jeder Prozess bekommt eine
+eigene Verbindung, jede Suche eine eigene **Page** im selben warmen Browser.
+Ist der Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt), greift
+der alte Pfad: lokaler `launchPersistentContext` als Fallback (identische
+Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
+`brokerWasCold()` steuert, ob `throttleSearch()` (8–25 s) überhaupt läuft.
 
 ### Module
 
 | Datei | Aufgabe |
 |---|---|
-| `src/search.ts` | Ein kompletter Suchlauf: Rate-Limit, Profil-Konflikt-Lock, Browser-Start, Navigation, CAPTCHA-Wall, Parse, Persist, Browser-Cleanup bei Fehlern |
+| `src/search.ts` | Ein kompletter Suchlauf: Broker-Verbindung (Page pro Suche, kein globaler Lock mehr), Navigation, CAPTCHA-Wall, Parse, Persist, Cold-Start-Throttle, **Deferred-Job-Registry** (`waitForDeferredResolutions()` / `getDeferredStats()`), Diagnose-Artefakte bei Fehlern |
 | `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen |
 | `src/parser.ts` | Parse-Orchestrierung: Aufruf von `parserDom.js` via `page.evaluate()` + Nachbearbeitung |
 | `src/parserDom.js` | **Der SERP-Parser** (plain JS, läuft *im Browser* via `page.evaluate`) |
-| `src/browser.ts` | Browser-Lifecycle: `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min, `isCaptchaUrl`-Check |
+| `src/resolveGoto.ts` | Node-seitige `/goto`-Auflösung (`redirect: "manual"` + Location-Header, Chrome-Profil-Cookies): Phase 1 `resolveGotoTargets()` (sofort-Fragen, 4 parallel, < 10 s) + `resolveDeferred()` (Runden-/Slack-/Mop-Up-Logik für gehaltene Tokens) |
+| `src/browser.ts` | Browser-Lifecycle: **Broker-first** (`getBrowserContext()`: `ensureBroker()` → `connectOverCDP`, Connect-Singleton, `brokerWasCold()`-Flag), Fallback `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min (Client = Disconnect) |
+| `src/broker.ts` | CDP-Broker-Anbindung: Port-File `.profile/cdp.json`, Health-Check (`/json/version`), `ensureBroker()` (detached Spawn + `cold`-Flag), `connectToBrokerBrowser()` (Stealth-InitScript **pro Client**), `stopBroker()` |
+| `tools/broker.ts` | **Der Daemon** (`npm run broker`): `launchPersistentContext` + `--remote-debugging-port`, Port-Precheck (Spawn-Race-Schutz), Idle-Close 5 min ohne Client-Pages, SIGTERM/Disconnect-Shutdown |
 | `src/stealth.ts` | Launch-Args + Init-Script: `navigator.webdriver`, `window.chrome`-Emulation, plugins, languages, Permissions-API, `--disable-blink-features=AutomationControlled` |
 | `src/human.ts` | Viewport-Jitter (1280–1920 × 720–1080), Lesepausen, schrittweises Scrollen, Maus-Approach vor Klicks, Zeichen-für-Zeichen-Tippen |
 | `src/captcha.ts` | `/sorry`-Erkennung + reCAPTCHA-Checkbox mit menschlicher Maus-Approach, Retry-Ladder |
-| `src/rateLimit.ts` | Zufällige Sperrzeit 8–25 s zwischen Suchen (Anti-Frequency-Signatur) |
+| `src/rateLimit.ts` | Zufällige Sperrzeit 8–25 s (Anti-Frequency-Signatur) — **nur noch Cold-Start** (S3); den Versatz paralleler Suchen übernimmt der Runner per Stagger |
 | `src/errors.ts` | `GoogleSearchError`, `CaptchaError`, `ProfileLockError` |
 | `src/paths.ts` | Pfad-Anker: Paket-Root (nicht CWD!) + `GOOGLESEARCH_HOME`-Override — wichtig, weil die Extension global aus `~/.pi/agent/extensions/` laufen kann |
-| `src/persist.ts` | Cache-LRU (100 Queries): Snapshots (`.html` + `.json`) pro Query + Zeitstempel; TTL → identische Queries ohne Google-Besuch |
-| `src/types.ts` | `SearchResponse`, `SearchResult`, Optionen |
+| `src/persist.ts` | Cache-LRU (100 Queries): Snapshots (`.html` + `.json`) pro Query + Zeitstempel; TTL → identische Queries ohne Google-Besuch; `upgradeSnapshot()` schreibt Deferred-Erfolge (Deep-Links) später in ein Snapshot-JSON |
+| `src/types.ts` | `SearchResponse`, `SearchResult` (+ `gotoHref`), Optionen |
 
 ### Zentrale Invarianten (bewusst so gebaut)
 
@@ -80,30 +98,69 @@ Dazu Slash-Commands `/gsearch` (Suche auslösen) und `/cache` (Cache-Status).
    TS-Helper (`__name`-Wrapping!) und Importe existieren in der Seite nicht.
    → `normText()`Definition sitzt **innerhalb** von `extractResultsFromDom()`.
    → Datei endet ohne `export default` in einer Form, die die Evaluierung nicht bricht.
-2. **Ein Browser-Profil = ein Nutzer.** Profil wird nie geteilt; ein Lock
-   (`ProfileLockError`) verhindert zwei parallele Läufe gegen dasselbe Profil.
+2. **Ein Browser-Profil = ein Nutzer.** Profil wird nie geteilt; den Aufbau
+   schützt der Connect-Singleton + der Port-Precheck des Daemons (Spawn-Race).
+   Zwei **Local-Launches** gegen dasselbe Profil scheitern weiter am
+   `ProfileLockError` (Fallback-Pfad).
 3. **Pfade verankern am Paket, nicht am CWD** (`paths.ts`), sonst bekommt jedes
    Projekt ein eigenes Profil + Cache.
-4. **Der Browser bleibt warm** zwischen Suchen (Idle-Close erst nach 5 min),
+4. **Der Browser bleibt warm** zwischen Suchen (Daemon-Idle-Close erst nach
+   5 min ohne Client-Pages; Client-Idle-Timer = Disconnect, nicht Close),
    aber wird bei Fehlern explizit beendet — kein verwaister Chrome mit
    geblocktem Profil.
+5. **Stealth-InitScript pro CDP-Client.** `connectOverCDP()` teilt
+   Init-Scripts nicht zwischen Clients — `connectToBrokerBrowser()` (und der
+   Runner beim Connect) fügt `stealthInitScript` selbst hinzu, sonst läuft
+   das `navigator.webdriver`-Patching pro Verbindung nicht mit.
+6. **Deferred-Resolution ist Best-effort.** Der Hintergrund-Job (Runden-Logik
+   mit 400-s-Budget) stirbt mit dem Prozess — offene Cache-Upgrades gehen
+   verloren. Runner (`validate:bundesliga`, `test/live.ts`) awaiten
+   `waitForDeferredResolutions()`, bevor sie enden.
+
+### Deferred-/goto-Auflösung (S4–S6)
+
+Foreground = nur **Phase 1**; gehaltene Tokens wandern non-blocking in einen
+Hintergrund-Job, der beim Erfolg das Cache-Snapshot-JSON upgradet:
+
+```
+Phase 1 (Foreground, < 10 s)              Hintergrund-Job (non-blocking)
+──────────────────────────────            ────────────────────────────────────
+/goto-Hrefs dedupen                      gehaltene Tokens (dueAt = im
+  ├─ 302 + Location → Ziel                  Interstitial genanntes delay + Margin)
+  ├─ Interstitial (delayMillis) ────►    Runden-Logik (max. 4 parallel, Slack
+  ├─ Refusal (Location → /sorry)          ab Runde 2, Mop-Up, Budget 400 s)
+  │   → cite-Fallback                     └─ onResolved(href, link)
+  └─ sonst → cite-Fallback                upgradeSnapshot(jsonPath, resolutions)
+Antwort SOFORT:                             → nächster Cache-Hit liefert
+  gelöste Ziele (resolvedVia: "goto"),       Deep-Links (resolvedVia: "goto"
+  cite-Fallback + Note „deferred"            im Cache-JSON)
+
+Best-effort: der Job stirbt mit dem Prozess → offene Cache-Upgrades
+verloren. Runner awaiten waitForDeferredResolutions() vor Exit.
+```
 
 ---
 
 ## 3. Suchablauf (Schritt für Schritt)
 
-1. **Rate-Limit**: zufällige 8–25 s Sperrzeit seit letzter Suche (persistiert).
-2. **Lock**: Profil-Lock prüfen (konkurrierender Lauf?).
-3. **Cache**: identische Query < TTL? → Snapshot aus `.cache/google/` zurück.
-4. **Browser**: `launchPersistentContext` mit Stealth-Args; frisches Profil →
-   **Warmup**: google.com-Homepage, Scroll, ggf. Consent-Klick.
+1. **Cache**: identische Query < TTL? → Snapshot aus `.cache/google/` zurück
+   (inkl. ggf. von Deferred-Jobs nachgerüsteter Deep-Links).
+2. **Verbindung**: `getBrowserContext()` — Broker-first (`ensureBroker()` →
+   `connectOverCDP`, Connect-Singleton); Fallback: lokaler Launch.
+3. **Rate-Limit (nur Cold-Start)**: 8–25 s Sperrzeit, wenn der Broker gerade
+   erst gespawned wurde (oder der Fallback lief); Warm = kein Throttle, den
+   Versatz paralleler Suchen übernimmt der Runner per Stagger.
+4. **Page**: frisches Profil → **Warmup** (google.com-Homepage, Scroll, ggf.
+   Consent-Klick, übersprungen wenn NID-Cookie vorhanden); dann neue Page.
 5. **Navigation** zu `google.com/search?q=…&hl=de` (+ `num`-Parameter je nach
    Modus).
 6. **Bot-Walls**: `isCaptchaUrl` / `/sorry` / reCAPTCHA-Frame → Erkennungs- +
    Löseversuch mit menschlicher Maus (mehrstufige Ladder).
 7. **Parse**: `page.evaluate(extractResultsFromDom, …)` → rohes JSON
    (`results[]`, `aiOverview`), rohes HTML + JSON in den Cache.
-8. **Cleanup**: Browser-Verweis verwerfen (Idle-Timer läuft weiter).
+8. **Deferred + Cleanup**: gehaltene `/goto`-Tokens wandern in den
+   Hintergrund-Job (s. §2); Page schließen (Client-Disconnect, Daemon bleibt
+   warm), Idle-Timer läuft weiter.
 
 ---
 
@@ -186,6 +243,7 @@ sondern fallen wenigstens sauber zurück (statt auf 0 Treffer).
 | 7 | Fixture lag nicht am echten DOM an | `<cite>` außerhalb des `<a>` geschrieben | Fix: `<cite>` muss **im Title-Anker** liegen (wie echtes Google-DOM) |
 | 8 | Neue Bot-Wall: **"Verifying your request"** + Refresher | Google-Interstitial seit ~2025/26 (searchapi-Analyse): "ungewöhnlicher Datenverkehr", Lade-Animation + Reload | *Diagnostiziert + recherchiert* — Code-Handling s. Backlog §11 |
 | 9 | Parser-DOM nur im Browser lauffähig | `page.evaluate` serialisiert nur die Funktion; TS-`__name`-Helper + Modül-Helfer fehlen in der Seite | `parserDom.js` plain, Helfer inline |
+| 10 | **Zu langsam** (2026-12-13): 10–30 s+ pro Suche; 18 parallele Team-News-Suchen praktisch unmöglich | 3 Bottlenecks: ① `throttleSearch()` 8–25 s **pro** Suche + Browser-Launch pro Prozess, ② `resolveGoto` Phase 2 als Hold-Runden bis 400 s Budget, ③ `withBrowserLock` serialisiert **alle** Suchen global (×18) | **S1–S10**: CDP-Broker-Daemon (warm, Port-File `.profile/cdp.json`, Page pro Suche) + broker-first mit Local-Launch-Fallback + Throttle nur Cold-Start + Deferred `/goto` (Phase 1 foreground, Hintergrund-Job, `upgradeSnapshot`) + Parallel-Runner mit 1,5-s-Stagger → **~13–22 s/Search, 18/18 in ~40–50 s** |
 
 ### Der große Auslöser: der `/goto`-Rollout (Sommer 2026)
 
@@ -215,8 +273,11 @@ AI Overview listete **alle 18 Teams** (Aufsteiger Elversberg, Paderborn, Schalke
 Bundesliga 2026/27) gegen Live-Google und prüft: gültiger Top-Treffer,
 auflösbare URL, echter News-Snippet. Report: `test-artifacts/bundesliga-validation.json`.
 
-- Rate-Limit 8–25 s → Lauf ~10–15 min (by design).
+- Modus seit S7: **parallel** (18 Suchen, 1,5-s-Stagger statt 8–25-s-Throttle)
+  → Gesamtwall < ~60 s; `--serial` = Legacy-Modus.
 - Ergebnis: **18/18 Teams mit gültigem Top-Treffer, 0 kaputte URLs.**
+- Report enthält Wall-Time (gesamt + Einzelzeit) und via-Verteilung
+  (first-pass vs. post-deferred).
 
 ### 6.3 Offline-Kette
 
@@ -274,8 +335,8 @@ Recherche via Google + GitHub (Raw-Dateien, nicht HTML-Navigation) + Blogs.
 - **Live-Regressionstool** (Bundesliga-Validierung) statt nur Fixture-Tests.
 
 **Schwächer als die Konkurrenz:**
-- **Kein CDP-Broker / Daemon**: Browser-Start pro (kaltem) Lauf; pi-webaio fährt
-  einen geteilten Broker → schnellere Cold-Starts, parallele Suchen möglich.
+- ~~**Kein CDP-Broker / Daemon**~~ → **inzwischen erledigt** (R7 ✅, S1–S2:
+  geteilter Broker-Daemon, s. §2/§9).
 - **Kein Multi-Provider-Fallback**: bei Google-Wall (Captcha/Interstitial) gibt es
   keinen Ausweich-Provider (DuckDuckGo/Bing/Brave) — pi-webaio betreibt 7 parallel.
 - **Kein Pagination** (`?start=10`): nur Seite 1.
@@ -348,11 +409,17 @@ npx eslint .
 npx tsc --noEmit
 npm run test:offline     # Parser gegen Cache-Snapshots
 
+# CDP-Broker (S1–S3)
+npm run broker                          # Daemon manuell starten (Default-Port 9333)
+curl http://127.0.0.1:9333/json/version # Health-Endpoint des Daemons
+
 # Live
-npm run test:live                 # Smoke-Suche
-npm run validate:bundesliga       # 18-Team-News-Validierung (~10–15 min)
-npm run debug:dom                 # Live-DOM-Inspektion
-npm run test:parallel             # Lock/Parallel-Regression
+npm run test:live                        # Smoke-Suche (+ Deferred-Count, Wall-Time)
+npm run validate:bundesliga              # 18-Team-News-Validierung, parallel + Stagger
+npm run validate:bundesliga -- --stagger 2000
+npm run validate:bundesliga -- --serial  # Legacy-Modus (eine Suche nach der anderen)
+npm run debug:dom                        # Live-DOM-Inspektion
+npm run test:parallel                    # Lock/Parallel-Regression
 
 # Cache
 npm run cache:list
@@ -368,6 +435,18 @@ Umgebungsvariablen:
 |---|---|
 | `GOOGLESEARCH_HEADLESS=1` | Headless-Modus (Default: sichtbar, Anti-Detection) |
 | `GOOGLESEARCH_HOME` | Pfad-Anker überschreiben (Profil/Cache/Artefakte) |
+| `GOOGLESEARCH_CDP_PORT` | Broker-Port überschreiben (Default 9333) |
+
+Broker im Detail:
+- **Port-File** `.profile/cdp.json` (`{port, pid, startedAt}`); Daemon-Log:
+  `.profile/broker.log`.
+- **Idle-Close**: der Daemon geht 5 min **ohne offene Client-Pages** →
+  Close + Exit (Chrome-Startseiten zählen nicht); Stop auch per SIGTERM.
+- **Spawn-Race-Schutz**: Port-Precheck im Daemon (Port belegt + alive → Exit)
+  + Port-File mit pid-Check.
+- **Fallback ohne Broker**: nicht erreichbar/spawnbar (Chrome fehlt, Port
+  belegt) → lokaler `launchPersistentContext` in diesem Prozess (alter
+  Codepfad) — dann wieder mit 8–25-s-Throttle (Cold-Start).
 
 Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 `test-artifacts/bundesliga-validation.json`.
@@ -382,6 +461,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 | `3136139` | Bot-Wall-Diagnose / Härtung |
 | `3ebed5c` | Zwischenstand Recherche |
 | `8d9e4ff` | **Parser v2**: yuRUbf/VwiC3b-Extraktion, gehärtete `/goto`-Auflösung, Live-Validierung |
+| `fa82865`…`82f6377` | **Broker-Architektur S1–S9**: goto-Auflösung node-seitig, resolveGoto v3–v3.5, resolveGoto-Split (Phase 1/Deferred), Broker-Daemon, broker-first, Cold-Start-Throttle, Deferred-Job-Registry, Parallel-Runner |
 
 ---
 
@@ -395,13 +475,13 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 | # | Was | Quelle | Status |
 |---|---|---|---|
-| R1 | **Graceful Degrade**: Teilerfolg + `status`-Annotation (`{level, notes[]}`) statt hartem Error, wenn SERP existiert aber Teil-Ausfälle hat (0 extrahierte Treffer bei vorhandenem `#rso`, unverlösbare `/goto`-Tokens) | pi-webaio (`googleStatus`) | ✅ |
-| R2 | **`/goto`-Token-Dedupe** pro SERP (gleicher CAES-Blob nur einmal aufgelöst) + **`resolvedVia`-Feld** je Ergebnis (`direct`/`url-q`/`goto`/`cite`) → Diagnose, wie jede URL zustande kam | searchapi + eigen | ✅ |
+| R1 | **Graceful Degrade**: Teilerfolg + `status`-Annotation (`{level, notes[]}`) statt hartem Error, wenn SERP existiert aber Teil-Ausfälle hat (0 extrahierte Treffer bei vorhandenem `#rso`, unverlösbare `/goto`-Tokens) — seit S6 deferred-bewusst: Note „N /goto-Token deferred (Hintergrund-Job)" statt pauschal „nicht auflösbar" | pi-webaio (`googleStatus`) | ✅ |
+| R2 | **`/goto`-Token-Dedupe** pro SERP (gleicher CAES-Blob nur einmal aufgelöst) + **`resolvedVia`-Feld** je Ergebnis (`direct`/`url-q`/`goto`/`cite`) → Diagnose, wie jede URL zustande kam — seit S5/S6 wird `goto` per `upgradeSnapshot()` nachträglich ins Cache-JSON upgrade-navigiert (Deep-Link beim nächsten Cache-Hit) | searchapi + eigen | ✅ |
 | R3 | **Selector-Canary**: `div.yuRUbf`/`a[jsname=UWckNb]`-Vorhandensein als Drift-Assertion (Live-Test + Validator) + Snippet-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` | cloro + crawl4ai | ✅ |
 | R4 | **Host-abgeleiteter Fingerprint**: echte System-UA/Platform statt generischer Chrome-Werte (Viewport-Jitter gibt's schon) | web-agent-master | ☐ |
 | R5 | **AI-Overview-Quellen strukturiert**: Quellen = Button + UUID → HTML-Kommentar; `sources[]` mit label/url/domain extrahieren | cloro + uij3798 | ☐ |
 | R6 | **Pagination** via `?start=10` mit URL-Dedupe (Google ignoriert `num` und rendert ~10/Seite) | pi-webaio | ☐ |
-| R7 | **CDP-Broker-Daemon**: geteilter Browser-Prozess statt Start-pro-Lauf; Cold-Start messbar machen | pi-webaio | ☐ |
+| R7 | **CDP-Broker-Daemon**: geteilter Browser-Prozess statt Start-pro-Lauf; Cold-Start messbar machen — erledigt in S1–S2 (`src/broker.ts` + `tools/broker.ts`, broker-first mit Fallback; Betrieb s. §9) | pi-webaio | ✅ |
 | R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag auf DuckDuckGo/Bing/Brave (keyless) degradieren | pi-webaio | ☐ |
 
 ### P1 — Robustheit gegen Googles Walls
@@ -421,7 +501,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 ### P3 — Tiefe
 - [ ] AI-Overview-`sources[]` (=R5)
 - [ ] Pagination (=R6)
-- [ ] CDP-Broker (=R7, nur wenn Latenz wirklich stört)
+- [x] CDP-Broker (=R7, erledigt in S1–S2 — Latenz tat weh: Sub-30s-Ziel)
 
 ### P4 — Betrieb
 - [x] `npm run check` — eine Kette für lint + typecheck + test + offline
@@ -432,6 +512,6 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ---
 
-*Stand: Parser v2, HEAD `8d9e4ff`. Diese Datei ist die Referenz für "Warum ist
-es so gebaut wie es ist" — bei Änderungen an Parser, Browser oder Walls hier
-mit nachziehen.*
+*Stand: Broker-Architektur S1–S10, HEAD `82f6377`. Diese Datei ist die
+Referenz für "Warum ist es so gebaut wie es ist" — bei Änderungen an Parser,
+Browser, Broker oder Walls hier mit nachziehen.*
