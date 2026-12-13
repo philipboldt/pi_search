@@ -1,0 +1,156 @@
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESxAEBxC…(268) p1 302 -> https://www.focus.de/finanzen/news/audi-aufsichtsrat-segnet-us-w
+[goto] CAESZAHEIk…(139) p1 held 3934ms
+[goto] CAESpwEBxC…(230) p1 held 5022ms
+[goto] CAESwgEBxC…(266) p1 302 -> https://www.rhein-zeitung.de/deutschland-welt/wirtschaft/audi-us
+[goto] CAESogEBxC…(223) p1 held 6851ms
+[goto] CAESdgHEIk…(163) p1 held 11196ms
+[goto] CAESlwEBxC…(208) p1 held 20065ms
+[goto] CAESzwEBxC…(283) p1 held 37653ms
+[goto] done 2/8 (+6 pending)
+{
+  "query": "Audi Nachrichten Top News 2026",
+  "results": [
+    {
+      "position": 1,
+      "title": "Audi-Aufsichtsrat segnet US-Werk ab, Neckarsulm soll ...",
+      "url": "https://www.focus.de/finanzen/news/audi-aufsichtsrat-segnet-us-werk-ab-neckarsulm-soll-bleiben_21af0d45-2fc8-42ee-82fb-74cee31ca6ef.html",
+      "snippet": "vor 6 Tagen — Der Aufsichtsrat der Audi AG hat die Pläne für ein neues US-Werk abgesegnet, das Vorhaben steht aber noch unter dem Vorbehalt der Zustimmung ...",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESxAEBxCJF15NM3VOr7B5Kfuk3EWy4jj1oFsRhnAJ48H2VNdLbm9sCmDs_k6BLXUSAsvtgvav9PewTd-TDdaCIAgcQRNHh_WSaDe8_H6bfXDo7NCz7TcTlcYZRkBQbfXDYtdVUT1SnK3ZJK8BZVAok0mcwwArp3SNUmxU2vue6abjD80cMJOCT_C7OhZt8gTMW1HjaNMt2efdbwsYeuFA1kLp9naeyM0qoUDEK_N10PHOFbYkl5TaHAzRMfZSXI0-UCm8jE32P&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 2,
+      "title": "Audi: US-Werk, Plan für Neckarsulm und 12.500 Jobs in ...",
+      "url": "https://www.rhein-zeitung.de/deutschland-welt/wirtschaft/audi-us-werk-plan-fuer-neckarsulm-und-12-500-jobs-in-gefahr_arid-4175999.html",
+      "snippet": "vor 6 Tagen — Laut Arbeitnehmerseite geht es um eine lange und harte Forderungsliste. Und auch im VW-Konzern droht Ärger. Aktualisiert am 07. Dezember 2026 18 ...",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESwgEBxCJF1-aI7sCBJyoLkthS83fr6PkAPawEbTO6MlKzPgisjSiKPKGKqpxGLc4GblyIDvWL8GDlba7jYDrOeX2s_h92JaZ8SnrlP3P4v0hwIODXm-Qc6sKuT7kIJZsdS7UXHYpe0NNPhALZ3Dyja_JquVWZQAyIt6tSs8lAv2XOvzgr7AzZ8eHvT81i_3bYLIMxMEhnVymrx7kkAMUDPsGc7Xf6tbh0BlgUJzkgH7HE-GGZFV-ZSyvo7MLj1NL5jmu9xw&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 3,
+      "title": "Top-Meldungen Startseite audi.com",
+      "url": "https://www.audi.com/top-meldungen-337",
+      "snippet": "30.10.2026. audi.com. Herausfordernde erste neun Monate: Audi verschärft Maßnahmen zur Steigerung der Wettbewerbsfähigkeit.",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESZAHEIkXXnswiDGCji5y4ABqDXIq8ttAyGtmQLfTq3IMizF1FVG0raFbWLlR9vIpGZSj6VBvDyltwE3dHvqDczfU1f5Twg0DLf1mHpRP4sTdI5Y7ChvfL2JBVZxh0jxofIbo5BGk&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 4,
+      "title": "Audi will laut Betriebsrat 12.500 weitere Stellen streichen",
+      "url": "https://www.br.de/Startseite/Wirtschaft",
+      "snippet": "vor 6 Tagen — Audi will laut Betriebsrat 12.500 weitere Stellen streichen. \"Operation Kahlschlag\", so nennt der Betriebsrat die neuen Sparvorschläge des Audi- ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESpwEBxCJF19pMpGhrLqprZ9LHbfatxditx3AiNvyRZaUon1Z7F0JvqZa70LvBztvgWJ7_F0IA0SrYU3RY1Qvb3v5oBJdf8HYEngjb-vvjXqzTS2Me3uhQnOvowvVjSdURwSuTz-53cnXIBqG10aExUBGq0AN-zldIoiygwycBEX99wLfur8kegqJlYOZk2_4zIhEwK-4KAKHL88xVZsM_yAmB8kO9rvSoOw&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 5,
+      "title": "Audi: Weitere 12.500 Stellen und Gehaltskürzungen geplant",
+      "url": "https://in-direkt.de/Aktuell",
+      "snippet": "vor 6 Tagen — Audi will weitere 12.500 Stellen streichen und das Grundentgelt um 20 Prozent kürzen. Der Betriebsrat fordert einen Zukunftsplan statt ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESogEBxCJF1zQ0oYvCxiX8DNNTScN1v__HhJIIoGGEjxhG26vKg6mNEta87z3X8GuEl4AEqDalQA0mnnA2u_iQBaExDVbi4BASmHW6_2jmfqUTglf_m7SCMozaAoZve6L-BRDGQU20ShLJIj899vBAGZiZ8hXSFITH7AXu9guouI8zymzdPj6jTsGqGJlyd66XI8rDN2ZqE3Nnc5LIbAqhiHkcZH0&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 6,
+      "title": "Audi-Krise 2026: Was Vorsprung durch Technik heute ...",
+      "url": "https://www.autopreneur.de/",
+      "snippet": "08.11.2026 — In den ersten 9 Monaten 2026 waren nur 7,4% der Audis in China reine E-Autos. Für Smart Cars fehlt Audi die technische Basis. Diese Basis soll ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESdgHEIkXX4bD4whTwedeQQ-KpdxsPq7cfKP5NRQB8NaVDRqkkyyX7TyNp_trg7kWpRpU8PrDREk8L2pmAwr6IVEz6heAMS1RekEW_d_V0RvKcYGPJOqdi2IbocimkRQXlg03LmMxgcWFfbmvd1BybPE2Q3bP85Vw&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 7,
+      "title": "Audi will 12.500 Stellen abbauen und Gehälter massiv ...",
+      "url": "https://www.zdfheute.de/Wirtschaft/Unternehmen",
+      "snippet": "vor 6 Tagen — Die Unternehmensleitung der VW-Tochter Audi will zusätzlich zu den bereits vereinbarten 7.500 Stellen weitere 12.500 Stellen abbauen.",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESlwEBxCJF17zaJ529vxIguOdM8t3C19LhP_eqwrIJqfMuhdtyLIXwK-4TNSMAf5kXJ8YBB5gZBCybmIsEWhKadGBV0ED0E19Glp74d3EAnyd8uU85foOY7abRyCefSsU_0AsM79Hh12MQGuBxiVy8WIlT9tdz1e2_w-JFYrMGdmZRoPsMyu4yPczS7RYyuWSoRrUZ3LZ9NNPu&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    },
+    {
+      "position": 8,
+      "title": "Audi plant US-Werk – und will bis zu 12.500 Jobs in ...",
+      "url": "https://www.chip.de/News/Business",
+      "snippet": "vor 5 Tagen — Audi plant US-Werk – und will bis zu 12.500 Jobs in Deutschland streichen ... Der Audi-Aufsichtsrat stellt wichtige Weichen – dafür sind jedoch ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESzwEBxCJF1_D4_zkfYvAvtIKKAt0V0pk8rl67ubLtH8GS-QvLUzv8223pGffixx1VGtRQwR-XFas-c6huIXi-JLBKJfdDs9lHYMGB7qX1T7Tl_zn2CkEe37N6EtEtAYGQdq5FaHYQbb62tFiheiSkxzFqcI9NPMG9MvrcVZcAG9THu2x7Y81E4klxcFh3f9-WiVEWfeIrbW-B8ttzSSn895_hCgEbU6h_Bt9ZOlEJSbxfxCF1wt_ffOu76eqjOQNUrpTBf9BJ_0BN0oXmyodEqA8&gsessionid=6qjiTsa5uvHLPz_XIHj7e7PjXm-FAUs4Rah4JBYsmtOf3Ej1So4KDg"
+    }
+  ],
+  "aiSummary": "für „Audi Nachrichten Top News 2026“ Die Top-Nachrichten rund um Audi im Jahr 2026 werden von einem drastischen Sparkurs mit geplantem Stellenabbau in Deutschland , dem Bau eines neuen US-Werks sowie der Markteinführung neuer Modelle wie dem Audi Q9 und A2 e-tron geprägt . audi.com +2 Konzernumbau und Sparkurs Geplanter Stellenabbau. Auf der Betriebsversammlung Anfang Dezember 2026 wurde bekannt, dass der Vorstand zusätzlich zu bereits beschlossenen 7.500 Stellen den Abbau von weiteren 12.500 Arbeitsplätzen in Deutschland fordert. Bis 2031 sollen zudem keine Auszubildenden mehr eingestellt oder übernommen werden. IN-direkt +1 Forderungen nach Gehaltskürzungen. Der Forderungskatalog der Unternehmensleitung umfasst laut Betriebsrat eine kollektive Kürzung der Grundentgelte um bis zu 20 Prozent , eine Absenkung der Arbeitszeit sowie die Streichung der Ergebnisbeteiligung . Der Gesamtbetriebsrat unter Jörg Schlagbauer bezeichnete die Pläne als „Operation Kahlschlag“, die Verhandlungen darüber laufen. ZDFheute +1 Gesunkene Jahresprognose. Nach einem Gewinneinbruch im ersten Halbjahr senkte Audi seine Umsatzprognose für das Gesamtjahr 2026 um fünf Milliarden auf 58 bis 63 Milliarden Euro . Gründe sind der schwache Absatz in China und hohe US-Importzölle. BR +3 Standorte und Expansion Neues US-Werk in Georgia. Der Audi-Aufsichtsrat gab im Dezember grünes Licht für den Bau einer eigenen Fabrik in Perry, Georgia. Audi plant dort rund 4 Milliarden US-Dollar zu investieren und 4.500 Arbeitsplätze zu schaffen. Der Baubeginn ist für 2027 angesetzt, der Produktionsstart für Anfang der 2030er-Jahre. FOCUS online +2 Perspektive für Neckarsulm. Für das zuletzt bedrohte Werk in Neckarsulm einigten sich Vorstand und IG Metall auf eine Zukunftsperspektive. Dort soll künftig ein elektrisches Volumenmodell gefertigt werden, sofern die Fertigungs- und Arbeitskosten dauerhaft gesenkt werden. ZDFheute +1 Neue Modelle und Technologie Marktstart des Audi A2 e-tron. Im Dezember 2026 feiert der kompakte Stromer seine europäische Markteinführung. Das Modell wird in vier Leistungsstufen von 125 kW bis 240 kW angeboten. Neuer Audi Q9 . Seit November 2026 erweitert das neue Oberklasse-SUV die Modellpalette. Zu den technischen Neuerungen zählt ein dreidimensional gebogenes digitales OLED-Panel der dritten Generation. Robotik und Software. Im Werk Ingolstadt testet Audi in Kooperation mit Agile Robots, Dassault Systèmes und NVIDIA den Einsatz mobiler humanoider Roboter. Zudem integriert der Hersteller eine native Spotify-App direkt in das Infotainmentsystem der Fahrzeuge. Ntv +1 Geteilt 0 Dateien ZDFheute Audi will 12.500 Stellen abbauen und Gehälter massiv kürzen December 7, 2026 — * Suche. * USA. * Übersicht. Deutschland. USA. * Wirtschaft. * Übersicht. Unternehmen. * Übersicht. * Übersicht. Handball-EM 2026. Rhein-Zeitung Audi: US-Werk, Plan für Neckarsulm und 12.500 Jobs in Gefahr 07.12.2026 — Autoindustrie: Audi: US-Werk, Plan für Neckarsulm und 12.500 Jobs in Gefahr. Autoindustrie. Audi: US-Werk, Plan für Neckarsulm und... IN-direkt Audi: Weitere 12.500 Stellen und Gehaltskürzungen geplant December 8, 2026 — „Operation Kahlschlag“: Audi will weitere 12.500 Stellen streichen * IN-direkt. * Dezember 2026. Weniger Gehalt, kürzere Arbeitsze... Alle anzeigen Weniger anzeigen",
+  "searchedAt": "2026-12-13T20:44:11.778Z",
+  "source": "google",
+  "status": {
+    "level": "degraded",
+    "notes": [
+      "6 /goto-Token deferred (Hintergrund-Job)"
+    ]
+  },
+  "wallTimeMs": 6479,
+  "phaseTimings": [
+    {
+      "name": "connect",
+      "ms": 1055
+    },
+    {
+      "name": "warmup",
+      "ms": 1
+    },
+    {
+      "name": "navigate",
+      "ms": 1023
+    },
+    {
+      "name": "serp-wait",
+      "ms": 196,
+      "capped": true
+    },
+    {
+      "name": "scroll",
+      "ms": 3441
+    },
+    {
+      "name": "extract",
+      "ms": 4
+    },
+    {
+      "name": "goto-phase1",
+      "ms": 674
+    },
+    {
+      "name": "snapshot",
+      "ms": 68
+    }
+  ]
+}
+[goto] CAESZAHEIk…(139) p2#1 held 36012ms
+[goto] CAESpwEBxC…(230) p2#1 held 40890ms
+[goto] CAESogEBxC…(223) p2#1 held 42181ms
+[goto] CAESdgHEIk…(163) p2#1 held 44790ms
+[goto] CAESZAHEIk…(139) p2#2 held 13746ms
+[goto] CAESpwEBxC…(230) p2#2 held 12888ms
+[goto] CAESogEBxC…(223) p2#2 held 13791ms
+[goto] CAESdgHEIk…(163) p2#2 held 11213ms
+[goto] CAESZAHEIk…(139) p2#3 held 12427ms
+[goto] CAESpwEBxC…(230) p2#3 held 13310ms
+[goto] CAESogEBxC…(223) p2#3 held 12459ms
+[goto] CAESdgHEIk…(163) p2#3 held 13739ms
+[goto] CAESZAHEIk…(139) p2#4 held 12705ms
+[goto] CAESlwEBxC…(208) p2#1 held 13786ms
+[goto] CAESpwEBxC…(230) p2#4 held 15588ms
+[goto] CAESzwEBxC…(283) p2#1 held 20992ms
+[goto] CAESogEBxC…(223) p2#4 held 22022ms
+[goto] CAESdgHEIk…(163) p2#4 held 23145ms
+[goto] CAESlwEBxC…(208) p2#2 held 19665ms
+[goto] CAESzwEBxC…(283) p2#2 held 12316ms
+[goto] CAESlwEBxC…(208) p2#3 302 -> https://www.zdfheute.de/wirtschaft/unternehmen/audi-stellenabbau
+[goto] CAESzwEBxC…(283) p2#3 302 -> https://www.chip.de/news/business/audi-plant-us-werk-und-will-bi
+[goto] CAESZAHEIk…(139) mop 302 -> https://www.audi.com/de/top-meldungen-337
+[goto] CAESpwEBxC…(230) mop 302 -> https://www.br.de/nachrichten/wirtschaft/audi-will-laut-betriebs
+[goto] CAESogEBxC…(223) mop 302 -> https://in-direkt.de/aktuell/101361/audi-ingolstadt-stellenabbau
+[goto] CAESdgHEIk…(163) mop 302 -> https://www.autopreneur.de/p/audi-krise-2026-china-werk-usa
+[goto] deferred done 6/6
+[goto] deferred upgrade: 8 Result(s) im Cache-JSON nachgerüstet
+
+Deferred: 6 /goto-Token deferred, davon 6 nachträglich aufgelöst.
+Suchdauer: 6,5 s
+Phasen: connect 1,1 s, warmup 0,0 s, navigate 1,0 s, serp-wait 0,2 s, scroll 3,4 s, extract 0,0 s, goto-phase1 0,7 s, snapshot 0,1 s

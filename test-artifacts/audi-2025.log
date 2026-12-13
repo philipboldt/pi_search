@@ -1,0 +1,163 @@
+[goto] CAESkwEBxC…(203) p1 302 -> https://www.br.de/nachrichten/bayern/audi-krise-trifft-gesamte-r
+[goto] CAESqAEBxC…(231) p1 held 4842ms
+[goto] CAESeQHEIk…(167) p1 held 3773ms
+[goto] CAES0AEBxC…(284) p1 302 -> https://vision-mobility.de/news/audi-aufsichtsrat-gibt-gruenes-l
+[goto] CAESqgEBxC…(234) p1 held 7040ms
+[goto] CAESpwEBxC…(230) p1 held 11117ms
+[goto] CAESpwEBxC…(230) p1 held 19301ms
+[goto] CAES0AEBxC…(284) p1 held 37573ms
+[goto] CAESsQEBxC…(243) p1 held 42267ms
+[goto] done 2/9 (+7 pending)
+{
+  "query": "Audi Nachrichten News 2025",
+  "results": [
+    {
+      "position": 1,
+      "title": "Audi-Krise trifft gesamte Region Ingolstadt | BR24",
+      "url": "https://www.br.de/nachrichten/bayern/audi-krise-trifft-gesamte-region-ingolstadt,VdTiTL3",
+      "snippet": "vor 16 Stunden — Den deutschen Autokonzernen geht es nicht mehr gut. Besonders betroffen ist Audi: Mit der Krise des Werks gerät die gesamte Region ins ...",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESkwEBxCJF10_gm2jXd-wQJUKT3aV7U9dTLh9fccMAly6quSLeTrYaIZAGnhDzB8LUQU8dEWsXv7JHT0klCtT_90aXirwUi_GzuUKZZvZeyHLmOcAtMVO6S-jSYxosnCdN15BfBTJUSrolxbRjuMkeG7kVYin-qZAZNHEjCCvd9ElCYJVaKoYavkgpiCDjskvQayJSFFI&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 2,
+      "title": "Audi Aufsichtsrat gibt grünes Licht für US-Werk",
+      "url": "https://vision-mobility.de/news/audi-aufsichtsrat-gibt-gruenes-licht-fuer-us-werk-und-vielleicht-neues-ev-modell-fuer-neckarsulm-geplant-396465.html",
+      "snippet": "vor 6 Tagen — Audi treibt seine Pläne für eine eigene Fahrzeugproduktion in den USA voran. Der Aufsichtsrat des Automobilherstellers hat dem Vorhaben am 7.",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAES0AEBxCJF14zOYrSdV1useyhmAw6c4tX7Xe0g7OJUvM6DNpW9KMjQYjJpIJpHnB9-STugeEjVzeyxLXu0UL5eQBolBgSB33MevIpERH2kYbLb4pi75tcdeihARabHgfyHqamBlchQb9LNQvFwFfFvMOnEDI4dcxDhndifpkEn24S9R1KdWoQgB-bDZiJUBv0HQsRU6hC13w9vLpzxxTdMsFpnPKdracpxcOzcJ8vvB1afjoNhvYC_QFsRhz0PUQifNeeG65KRqQriDABBN5WnRqpl&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 3,
+      "title": "Audi schafft Fakten: Altersteilzeit „3+3″ erstes konkretes ...",
+      "url": "https://www.automobilwoche.de",
+      "snippet": "vor 3 Tagen — Man komme gut voran, bestätigt ein Audi-Sprecher: „Aktuell sind mehr als 80 Prozent des bis 2027 vorgesehenen Stellenabbaus von bis zu 6000 ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESqAEBxCJF18rdOzXvVTRpmclao6-_RokHEmyd2Sida11QxG0BMPqc_Nb5XmkCzh3dnnfQTnNqxJfjFXwDyQuYwl_t6MCjxnN-awFLXT9yJFeT6HmGAMF4RN4JUQ56yS7yZYOnzG-kuQYALpktdtU5TI2xlsFe96XRGSgfRaXkWrd_mFHJOATu4BWG4x54PaleIoaxInYxHds9gnvCrFtI0QhPwpse5WDM-9k&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 4,
+      "title": "Neckarsulm bleibt - es könnten aber viele Jobs wegfallen",
+      "url": "https://www.tagesschau.de/Wirtschaft/Unternehmen",
+      "snippet": "vor 6 Tagen — Das Audi-Werk in Neckarsulm soll bleiben, sofern die Kosten dort sinken. Die Pläne für ein neues Werk in den USA wurden vom Aufsichtsrat ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESeQHEIkXXuHqrmU_LOs1VrE9YMU1d35zPSyHXu_sLAFuaM9a5zOMBmobHvDuAj3NUAfkBiH-EtTcHmzrSOzSE8Myzn9SRTc6AhaCUdRIhj-yew9erwOlWL4KLRtkdbO0tMfiJm-olUm4Qwt25ePVJt-yI-oxHj1CRBDI&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 5,
+      "title": "Audi CEO Gernot Döllner: „Audi hat 2025 den Aufbruch ...",
+      "url": "https://www.audi.com",
+      "snippet": "17.03.2026 — „Audi hat 2025 den Aufbruch gestartet – mit einer klaren Designphilosophie, dem ersten Modell unserer China-exklusiven Schwestermarke AUDI und ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESqgEBxCJF189lMCJUWp2Usqdibo04iBpbd3TfE-3XgQndVfB27L472PudwW5scbo0igYQ73Kr33J3UUYPU344Y5WcS8b4PpBWSD1NjP1m3BgdlRD2GY2Y0vE-wOwYH0AlWh-bdY-JRZADlX8CxVibbTyPHKfLe58BKrXGCjmHy9LK9yahOZpRkOY7zaafCUx31IemlSmbCZ5LDYeRN_lyMGyCblThCWnyu2p2qw&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 6,
+      "title": "Audi will laut Betriebsrat 12.500 weitere Stellen streichen",
+      "url": "https://www.br.de/Startseite/Wirtschaft",
+      "snippet": "vor 6 Tagen — Audi will laut Betriebsrat 12.500 weitere Stellen streichen. \"Operation Kahlschlag\", so nennt der Betriebsrat die neuen Sparvorschläge des Audi- ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESpwEBxCJF13aMcKZZ40EazULja3lxvHRXaUKpHyGfJ6axojNePQmATHIdoNPfCMsmXEFZJUgYYvaiJTn5fzl2fye419HGlrGWFXLbUZsO-nS7Z-DUUHzrN_TaHonId8k-3v2N9NUvNzOHKvouyhDbWLm0bgCqS4PMu8ApdZYhq2ah2qplM-i8S9GAUW_NMX8FDLGekVPJO6ZyCWKcXRAQ7QEynLApIFdXtQ&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 7,
+      "title": "Betriebsrat wirft VW Doppelzusage für Nachfolger vor - Audi",
+      "url": "https://www.heise.de/Verkehr/Auto/Audi",
+      "snippet": "vor 5 Tagen — Die laut IG Metall Zwickau unterzeichnete Zusage vom März 2025 liegt nicht öffentlich vor, und Audi nennt für Neckarsulm weder den Audi Q4 noch ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESpwEBxCJF18oGGuB7RIQw30Xw2WfNnP6TnvwXD_W8BdDJkdSbdbI1k8GX3xgORhfeCHOvM2ECT7Lq6Cf8SfKSnLLKdWJXKD5pcUlfzdhkNLrSkmMKODCmHFiYfSms0rgbVqth3pBeaZSwbobrrrxsCZg2ckciX1NKkPgLnXKjnh9Uhx9c2h0a0lIw2oYFqLFJdcOHThLHLUWPuveTdmS0Rb5xKhugtjGEMw&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 8,
+      "title": "Audi-Werk in den USA – VW will vor Weihnachten ...",
+      "url": "https://www.ffh.de/Nachrichten/Wirtschaft%20aktuell",
+      "snippet": "vor 3 Tagen — Unter dem Jubel seiner Anhänger hat US-Präsident Trump im Wahlkampf den Bau einer neuen Audi-Fabrik angekündigt.",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESsQEBxCJF1196r3QOXiO2aQqichb6fwi5XAAaPUTkXzkN7E3F-f7ymmuL4D2W4zu-Gfl0voDh5ma8whKPFX1PX3cB4XrWzlgm_NZFLG52WUcEE4g6XBL3sqe5ojEOW1NdZY_hohfDhiPQOp3FGox9SO26QFutIayoq8_w70TYlM0EallK0WO4oDnkZXXeDqhsH_UT202dNwBBYGRDIsCPKmauyqc_das6aN8BBtrCA17hZc4&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    },
+    {
+      "position": 9,
+      "title": "Ringen um Sparpläne geht weiter: Bei Audi starten ...",
+      "url": "https://www.swr.de",
+      "snippet": "11.11.2026 — Im Fokus steht die Zukunftsvereinbarung zwischen Audi und Betriebsrat. Die wurde 2025 verabschiedet und sieht unter anderem vor, bis Ende ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAES0AEBxCJF1_KAl5MkCQRrQ6EGGSJT86zVavtKMP_pYSSFa6f4G8XmNCgqJHvM3LWugMzxlKH7az5kAWONQirUp5nFY-ELLh9EVLhacR6L0b-J0-pIgItDrNUWQGGZ5J7SLBXAlUIzgENw7KHVq2_aVzrNuNxGsUcmlCMW1ahOwqF2n_DQs0G7n2cjr6_dAz7PUUSySk9Bx0sndxyOtns3QysAvFssAe_E8H-foPPrz2PoWG2zOwz_yl7rjxA6WfKBcToWSi2DfonYWU8CLRk3NDlj&gsessionid=9Doymm6ee3uWdrxyBIW3sB_jfaqHt1YtVa1TR9X-Y0J2KV2C9QetiQ"
+    }
+  ],
+  "aiSummary": "für „Audi Nachrichten News 2025“ Die im März 2025 geschlossene Zukunftsvereinbarung bildet den Ausgangspunkt für den aktuellen Sparkurs bei Audi, der Ende 2026 zu Debatten über bis zu 12.500 weitere Jobstreichungen und den Streit um ein geplantes US-Werk geführt hat . tagesschau.de +1 Rückblick auf 2025 bei Audi Zukunftsvereinbarung (März 2025): Unternehmensleitung und Betriebsrat vereinbarten einen sozialverträglichen Stellenabbau von 7.500 Arbeitsplätzen bis Ende 2029 bei gleichzeitiger Beschäftigungsgarantie bis Ende 2033. SWR +1 Strategie & Modelloffensive: CEO Gernot Döllner und CFO Jürgen Rittersberger betonten für 2025 den Start eines Neuaufbruchs mit Restrukturierung, Effizienzmaßnahmen und neuen Modellen (u. a. Q9 für die USA, A2 e-tron). audi.com US-Absatz: 2025 lieferte Audi rund 165.000 Fahrzeuge in den USA aus – sämtlich als Importe ohne eigene Fertigung vor Ort. VISION mobility +1 Aktuelle Lage (Ende 2026) Verschärfter Sparkurs: Laut Betriebsrat und IG Metall stehen neben den bereits beschlossenen 7.500 Stellen bis zu 12.500 weitere Jobs in Deutschland auf dem Spiel, begleitet von Verhandlungen über Einkommenseinschnitte und die „Schlechtwetterklausel“. BR +3 Region Ingolstadt: Als größter Arbeitgeber der Region spüren Zulieferer, Hotellerie, Gastronomie und Kommunen die Krise deutlich. BR US-Werk & Neckarsulm: Der Audi-Aufsichtsrat stimmte einem möglichen US-Werk in Georgia (geplant ab 2027) unter Vorbehalt zu; für Neckarsulm wurde eine Perspektive mit einem elektrischen Volumenmodell in den 2030er-Jahren skizziert – geknüpft an deutliche Kostensenkungen. Hit Radio FFH +1 Möchtest du lieber einen detaillierten Rückblick auf das Jahr 2025 oder aktuelle Nachrichten zur Lage rund um Audi und die Region Ingolstadt lesen, damit ich dir die passenden Infos zusammenstellen kann? Geteilt 0 Dateien SWR Ringen um Sparpläne: Bei Audi starten Sondierungsgespräche - SWR Aktuell November 11, 2026 — Audi startet mit Betriebsrat und IG Metall Sondierungsgespräche über Sparmaßnahmen; die \"Schlechtwetterklausel\" der Zukunftsverein... tagesschau.de Entscheidung bei Audi: Neckarsulm bleibt - es könnten aber viele Jobs wegfallen | tagesschau.de December 7, 2026 — Audi: Neckarsulm-Werk soll in den 2030er-Jahren ein elektrisches Volumenmodell bauen, sofern Fertigungs- und Arbeitskosten erhebli... audi.com Audi CEO Gernot Döllner: „Audi hat 2025 den Aufbruch gestartet“ | audi.com March 17, 2026 — AUDI AG Annual Media Conference 2026: CEO Gernot Döllner und CFO Jürgen Rittersberger präsentierten die Ergebnisse 2025, die Unter... BR Audi-Krise trifft gesamte Region Ingolstadt | BR24 13.12.2026 — Audi-Krise trifft gesamte Region Ingolstadt. Den deutschen Autokonzernen geht es nicht mehr gut. Besonders betroffen ist Audi: Mit... Hit Radio FFH Audi-Werk in den USA – VW will vor Weihnachten entscheiden 10.12.2026 — Extrarunde für Neubaupläne - Audi-Werk in den USA – VW will vor Weihnachten entscheiden. © Moritz Frankenberg/dpa. Der VW-Aufsicht... Automobilwoche Audi schafft Fakten: Altersteilzeit „3+3″ erstes konkretes ... 10.12.2026 — Erste Abbaurunde noch nicht abgeschlossen. Dabei ist das erste Abbauprogramm noch in vollem Gange. Kernstück der im März 2025 zwis... VISION mobility Audi Aufsichtsrat gibt grünes Licht für US-Werk | VISION mobility 07.12.2026 — Rund 165.000 Fahrzeuge lieferte Audi 2025 in den USA aus. Bislang importiert der Ingolstädter Automobilhersteller sämtliche Fahrze... BR Audi will laut Betriebsrat 12.500 weitere Stellen streichen | BR24 December 7, 2026 — Audi: Vorstand plant laut Betriebsrat 12.500 weitere Stellenstreichungen zusätzlich zu 7.500 beschlossenen; keine Einstellung/Über... WirtschaftsWoche Audi: Laut IG Metall bis zu 12.500 Stellen bei Audi bedroht December 7, 2026 — Audi: Bis zu 12.500 weitere Stellen in Deutschland bedroht; Einkommenseinschnitte, Einstellungs- und Übernahmestopp für Auszubilde... Alle anzeigen Weniger anzeigen KI-Antworten können Fehler enthalten. Weitere Informationen In Zwischenablag",
+  "searchedAt": "2026-12-13T20:46:54.604Z",
+  "source": "google",
+  "status": {
+    "level": "degraded",
+    "notes": [
+      "7 /goto-Token deferred (Hintergrund-Job)"
+    ]
+  },
+  "wallTimeMs": 7770,
+  "phaseTimings": [
+    {
+      "name": "connect",
+      "ms": 31
+    },
+    {
+      "name": "navigate",
+      "ms": 698
+    },
+    {
+      "name": "serp-wait",
+      "ms": 190,
+      "capped": true
+    },
+    {
+      "name": "scroll",
+      "ms": 5929
+    },
+    {
+      "name": "extract",
+      "ms": 3
+    },
+    {
+      "name": "goto-phase1",
+      "ms": 813
+    },
+    {
+      "name": "snapshot",
+      "ms": 89
+    }
+  ]
+}
+[goto] CAESeQHEIk…(167) p2#1 held 40173ms
+[goto] CAESqAEBxC…(231) p2#1 held 44769ms
+[goto] CAESqgEBxC…(234) p2#1 held 48563ms
+[goto] CAESpwEBxC…(230) p2#1 held 49866ms
+[goto] CAESeQHEIk…(167) p2#2 held 14727ms
+[goto] CAESqAEBxC…(231) p2#2 held 13634ms
+[goto] CAESqgEBxC…(234) p2#2 held 10668ms
+[goto] CAESpwEBxC…(230) p2#2 held 11076ms
+[goto] CAESeQHEIk…(167) p2#3 held 11176ms
+[goto] CAESqAEBxC…(231) p2#3 held 13855ms
+[goto] CAESqgEBxC…(234) p2#3 held 12264ms
+[goto] CAESpwEBxC…(230) p2#3 held 13879ms
+[goto] CAESeQHEIk…(167) p2#4 held 11637ms
+[goto] CAESpwEBxC…(230) p2#1 held 14734ms
+[goto] CAESqAEBxC…(231) p2#4 held 16174ms
+[goto] CAESqgEBxC…(234) p2#4 held 20042ms
+[goto] CAES0AEBxC…(284) p2#1 held 25396ms
+[goto] CAESsQEBxC…(243) p2#1 held 25482ms
+[goto] CAESpwEBxC…(230) p2#4 held 26045ms
+[goto] CAESpwEBxC…(230) p2#2 held 24222ms
+[goto] CAES0AEBxC…(284) p2#2 held 11333ms
+[goto] CAESsQEBxC…(243) p2#2 held 17565ms
+[goto] CAESpwEBxC…(230) p2#3 302 -> https://www.heise.de/news/Audi-Q4-e-tron-Betriebsrat-wirft-VW-Do
+[goto] CAES0AEBxC…(284) p2#3 302 -> https://www.swr.de/swraktuell/baden-wuerttemberg/heilbronn/audi-
+[goto] CAESsQEBxC…(243) p2#3 302 -> https://www.ffh.de/nachrichten/wirtschaft-aktuell/486868-vw-aufs
+[goto] CAESeQHEIk…(167) mop 302 -> https://www.tagesschau.de/wirtschaft/unternehmen/audi-286.html
+[goto] CAESqAEBxC…(231) mop 302 -> https://www.automobilwoche.de/autohersteller/volkswagen/audi/amw
+[goto] CAESqgEBxC…(234) mop 302 -> https://www.audi.com/de/medieninformationen/audi-ceo-gernot-doel
+[goto] CAESpwEBxC…(230) mop 302 -> https://www.br.de/nachrichten/wirtschaft/audi-will-laut-betriebs
+[goto] deferred done 7/7
+[goto] deferred upgrade: 9 Result(s) im Cache-JSON nachgerüstet
+
+Deferred: 7 /goto-Token deferred, davon 7 nachträglich aufgelöst.
+Suchdauer: 7,8 s
+Phasen: connect 0,0 s, navigate 0,7 s, serp-wait 0,2 s, scroll 5,9 s, extract 0,0 s, goto-phase1 0,8 s, snapshot 0,1 s
