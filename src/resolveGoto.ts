@@ -14,17 +14,18 @@ import { getBrowserContext } from "./browser.js";
  *  der In-Page-Fetch stirbt an "TypeError: Failed to fetch". Node-fetch
  *  kennt kein CORS; die Chrome-Profil-Cookies kommen per Header mit.
  *
- * "Verifying your request"-Interstitial (Frisch-Tokens, Diagnose 7/9):
- *  Frische CAES-Tokens werden ~60 s "gehalten": der Interstitial nennt
- *  seine eigene Wartezeit (meta-refresh `content="<N>;url=…"` oder
- *  `delayMillis=`/`autoContinueMillis=` im Script). Vorgehen nach
- *  serpmaven (nodemaven/serpmaven, src/serpmaven/links.py):
+ * "Verifying your request"-Interstitial (Frisch-Tokens, Diagnose 7/9/10):
+ *  Frische CAES-Tokens werden gehalten: der Interstitial nennt seine eigene
+ *  Wartezeit im Script (`delayMillis=` + `autoContinueMillis=`; Diagnose 10:
+ *  42–87 s über 10Tokens, meta-refresh-Variante fehlt bei uns) — dazu ein
+ *  LEERER `challengeString=''`, der keine echte Challenge ist (serpmaven
+ *  checkt truthy, nicht bloß presence). Vorgehen nach serpmaven
+ *  (nodemaven/serpmaven, src/serpmaven/links.py):
  *   - Phase 1: alle Tokens sofort fragen; 302+Location -> Ziel,
- *     Interstitial -> Delay parsen, challengeString -> aufgeben
- *     (JS-Challenge, Warten löst sie nicht).
- *   - Phase 2: gehalten Tokens in Due-Zeit-Reihenfolge erneut fragen —
+ *     Interstitial -> Delay parsen, nicht-leerer challengeString -> aufgeben.
+ *   - Phase 2: gehaltene Tokens in Due-Zeit-Reihenfolge erneut fragen —
  *     jeweils nach dem im Interstitial genannten Delay (+ Margin),
- *     max. 2 Runden pro Token, Delay-Cap 60 s, Gesamtbudget 90 s.
+ *     max. 2 Runden pro Token, Delay-Cap 120 s, Budget 250 s.
  *  Diagnose 9: mit redirect=manual + Referer lösten ALLE 27 Tokens
  *  (auch die in Diagnose 8 hangenden) sauber mit 302 — der Blind-Poll
  *  von v2 (30/90 s) entfällt zugunsten des page-deklarierten Delays.
@@ -38,14 +39,18 @@ import { getBrowserContext } from "./browser.js";
 
 const MAX_PARALLEL = 4;
 const TIMEOUT_MS = 8_000;
-/** Längstes Delay, das der Interstitial nennt und wir noch abwarten. */
-const HELD_WAIT_MAX_MS = 60_000;
+/**
+ * Längstes Delay, das der Interstitial nennt und wir noch abwarten.
+ * Diagnose 10 (frische Tokens): delayMillis liefen 42–87 s — serpmavens
+ * 60-s-Cap kam von ihrem Ping-Pfad; unser direkter Pfad braucht mehr Kopf.
+ */
+const HELD_WAIT_MAX_MS = 120_000;
 /** Runden pro gehaltenem Token (erneuter Versuch nach Delay). */
 const HELD_ROUNDS = 2;
 /** Sicherheitsabstand zum im Interstitial genannten Delay. */
 const HELD_MARGIN_MS = 500;
-/** Gesamtbudget für Phase 2 (ab erstem held-Fetch). */
-const PHASE2_BUDGET_MS = 90_000;
+/** Gesamtbudget für Phase 2: zwei Runden à ≤120 s Delay + Margin. */
+const PHASE2_BUDGET_MS = 250_000;
 const USER_AGENT =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REFERER = "https://www.google.com/search";
@@ -147,7 +152,11 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 			state.refused = true;
 			return {};
 		}
-		if (RE_CHALLENGE.test(body)) return {}; // JS-Challenge: Warten löst sie nicht.
+		// JS-Challenge NUR bei nicht-lehem challengeString werten — Diagnose 10:
+		// die Halted-Seiten tragen challengeString='' (leer), und ein leerer
+		// Challenge-String ist keine Challenge (serpmaven: group(1) truthy-Check).
+		const challenge = body.match(RE_CHALLENGE);
+		if (challenge && challenge[1].length > 0) return {};
 		const meta = body.match(RE_META_REFRESH);
 		if (meta) {
 			const delay = Number.parseInt(meta[1], 10) * 1000;
