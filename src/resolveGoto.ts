@@ -29,6 +29,10 @@ import { getBrowserContext } from "./browser.js";
  *  Diagnose 9: mit redirect=manual + Referer lösten ALLE 27 Tokens
  *  (auch die in Diagnose 8 hangenden) sauber mit 302 — der Blind-Poll
  *  von v2 (30/90 s) entfällt zugunsten des page-deklarierten Delays.
+ *  Diagnose 13: delayMillis = Resthaltedauer beim Ask-Zeitpunkt (der Hold
+ *  wird nicht pro Ask neu ausgestellt); Ask nach delay+1 s -> 302.
+ *  Jeder Ask loggt sein Outcome per stderr (serpmaven-artige
+ *  Outcomes-Telemetrie), damit hängende Läufe sich selbst erklären.
  *
  * Refusal: Location zeigt auf /sorry (oder fehlt ganz) -> Google blockt
  * diesen Exit; weitere Fragen sparen (Resolver wird für den Lauf ab).
@@ -47,8 +51,12 @@ const TIMEOUT_MS = 8_000;
 const HELD_WAIT_MAX_MS = 120_000;
 /** Runden pro gehaltenem Token (erneuter Versuch nach Delay). */
 const HELD_ROUNDS = 2;
-/** Sicherheitsabstand zum im Interstitial genannten Delay. */
-const HELD_MARGIN_MS = 500;
+/**
+ * Sicherheitsabstand zum im Interstitial genannten Delay.
+ * Diagnose 13 löste mit +1 s; im Smoke (Margin 0.5 s) blieben Tokens hängen —
+ * Re-Fetch knapp vor Reife hängt Google ggf. neu. 1.5 s Kosten, die keinen.
+ */
+const HELD_MARGIN_MS = 1500;
 /** Gesamtbudget für Phase 2: zwei Runden à ≤120 s Delay + Margin. */
 const PHASE2_BUDGET_MS = 250_000;
 const USER_AGENT =
@@ -115,13 +123,27 @@ function isDestination(url: string): boolean {
 	}
 }
 
+/** Kurzzungengriff für Logs: CAES-Token-Anfang statt 200-Zeichen-URL. */
+function shortHref(href: string): string {
+	const token = href.match(/goto\?url=([^&]+)/)?.[1] ?? href;
+	return `${token.slice(0, 10)}…(${token.length})`;
+}
+
+/** Outcome-Log eines /goto-Asks (serpmaven: outcomes-Telemetrie). */
+function logAnswer(href: string, outcome: string): void {
+	console.error(`[goto] ${shortHref(href)} ${outcome}`);
+}
+
 /**
  * Ein /goto fragen (redirect=manual). Liefert link, heldDelayMs oder leer.
  * Refusal (Exit blockiert) wird im geteilten `state` vermerkt: Location
  * zeigt auf /sorry, oder der Body nennt weder Ziel noch Interstitial.
  */
 async function askGoto(href: string, cookie: string, state: ResolveState): Promise<GotoAnswer> {
-	if (state.refused) return {};
+	if (state.refused) {
+		logAnswer(href, "skip(refused)");
+		return {};
+	}
 	try {
 		const res = await fetch(href, {
 			redirect: "manual",
@@ -138,29 +160,46 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 		if (location) {
 			if (isRefusalLocation(location)) {
 				state.refused = true;
+				logAnswer(href, "refused(sorry)");
 				return {};
 			}
 			// Relativ-Auflösung absichern (Google nutzt absolute Location, aber sicher ist sicher).
 			const abs = new URL(location, href).toString();
-			if (isDestination(abs)) return { link: abs };
+			if (isDestination(abs)) {
+				logAnswer(href, `302 -> ${abs.slice(0, 64)}`);
+				return { link: abs };
+			}
 			// Redirect auf Google-eigene Seite: kein Ziel, aber auch kein Hold.
+			logAnswer(href, "hop(google)");
 		}
 		// 200/402/…: Body auf Interstitial-Deklarationen prüfen.
 		const body = await res.text();
-		if (!body.includes("/goto?")) {
-			// Weder Ziel-Header noch Interstitial: der Exit antwortet substanzlos.
+		// Substance-Gate (serpmaven: no-Location-without-destination = refusal):
+		// nur refusal, wenn der Body KEINEN Interstitial-Marker trägt —
+		// Body-Varianten ohne das Literal "/goto?" dürfen nicht fälschen.
+		const interstitial =
+			body.includes("/goto?") || body.includes("delayMillis") || body.includes("challengeString");
+		if (!interstitial) {
 			state.refused = true;
+			logAnswer(href, `refused(body ${body.length}B)`);
 			return {};
 		}
 		// JS-Challenge NUR bei nicht-lehem challengeString werten — Diagnose 10:
 		// die Halted-Seiten tragen challengeString='' (leer), und ein leerer
 		// Challenge-String ist keine Challenge (serpmaven: group(1) truthy-Check).
 		const challenge = body.match(RE_CHALLENGE);
-		if (challenge && challenge[1].length > 0) return {};
+		if (challenge && challenge[1].length > 0) {
+			logAnswer(href, `challenge(${challenge[1].length})`);
+			return {};
+		}
 		const meta = body.match(RE_META_REFRESH);
 		if (meta) {
 			const delay = Number.parseInt(meta[1], 10) * 1000;
-			if (delay > 0 && delay <= HELD_WAIT_MAX_MS) return { heldDelayMs: delay };
+			if (delay > 0 && delay <= HELD_WAIT_MAX_MS) {
+				logAnswer(href, `held ${delay}ms`);
+				return { heldDelayMs: delay };
+			}
+			logAnswer(href, `held ${delay}ms>cap`);
 			return {};
 		}
 		const delay = body.match(RE_DELAY_MILLIS);
@@ -168,16 +207,25 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 			const cont = body.match(RE_CONTINUE_MILLIS);
 			const ms =
 				Number.parseInt(delay[1], 10) + (cont ? Number.parseInt(cont[1], 10) : 0);
-			if (ms > 0 && ms <= HELD_WAIT_MAX_MS) return { heldDelayMs: ms };
+			if (ms > 0 && ms <= HELD_WAIT_MAX_MS) {
+				logAnswer(href, `held ${ms}ms`);
+				return { heldDelayMs: ms };
+			}
+			logAnswer(href, `held ${ms}ms>cap`);
 			return {};
 		}
 		const redir = body.match(RE_REDIRECT_URL);
 		if (redir) {
 			const abs = new URL(redir[1], href).toString();
-			if (isDestination(abs)) return { link: abs };
+			if (isDestination(abs)) {
+				logAnswer(href, `bodyredir -> ${abs.slice(0, 64)}`);
+				return { link: abs };
+			}
 		}
+		logAnswer(href, `empty(${body.length}B)`);
 		return {};
-	} catch {
+	} catch (err) {
+		logAnswer(href, `error(${err instanceof Error ? err.message : "?"})`);
 		return {};
 	}
 }
@@ -218,8 +266,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
 
 /**
  * Alle /goto-hrefs auflösen (Dedupe, max. 4 parallel).
- * Phase 1: sofort-Fragen; Phase 2: gehalten Tokens nach ihrem deklarierten
- * Delay erneut fragen (max. 2 Runden, Budget 90 s, Esc-abrechbar).
+ * Phase 1: sofort-Fragen; Phase 2: gehaltene Tokens nach ihrem deklarierten
+ * Delay erneut fragen (max. 2 Runden, Budget 250 s, Esc-abrechbar).
+ * Am Ende: Outcome-Summary auf stderr.
  * @returns Map href -> finale Ziel-URL (nur erfolgreiche Einträge;
  *          der Rest fällt in search.ts auf den cite-Fallback zurück).
  */
@@ -233,6 +282,11 @@ export async function resolveGotoTargets(
 	const cookie = await googleCookieHeader();
 	const resolved = new Map<string, string>();
 	const state: ResolveState = { refused: false };
+	const summary = (): void => {
+		console.error(
+			`[goto] done ${resolved.size}/${unique.length}${state.refused ? " (exit refused)" : ""}`,
+		);
+	};
 
 	// Phase 1: alle Tokens sofort fragen.
 	const first = await mapLimit(unique, MAX_PARALLEL, (href) => askGoto(href, cookie, state));
@@ -243,7 +297,10 @@ export async function resolveGotoTargets(
 		if (ans?.link) resolved.set(href, ans.link);
 		else if (ans?.heldDelayMs) held.push({ href, dueAt: Date.now() + ans.heldDelayMs, round: 1 });
 	});
-	if (state.refused || held.length === 0) return resolved;
+	if (state.refused || held.length === 0) {
+		summary();
+		return resolved;
+	}
 
 	// Phase 2: gehalten Tokens in Due-Zeit-Reihenfolge erneut fragen.
 	const budgetEnd = Date.now() + PHASE2_BUDGET_MS;
@@ -256,7 +313,10 @@ export async function resolveGotoTargets(
 			break;
 		}
 		const outcome = await sleep(waitMs, signal);
-		if (outcome === "aborted") return resolved;
+		if (outcome === "aborted") {
+			summary();
+			return resolved;
+		}
 		const ans = await askGoto(item.href, cookie, state);
 		if (ans.link) {
 			resolved.set(item.href, ans.link);
@@ -267,5 +327,6 @@ export async function resolveGotoTargets(
 		}
 	}
 
+	summary();
 	return resolved;
 }
