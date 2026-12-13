@@ -81,8 +81,6 @@ async function googleSearchUnlocked(
 
 		step("Ergebnisse abwarten…");
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
-
-		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
 		await page.waitForTimeout(2_500);
 		// Lazy-Loading: Google lädt weitere Treffer erst beim Scrollen nach.
@@ -96,20 +94,39 @@ async function googleSearchUnlocked(
 		// Consent-Overlay) kann h3-Treffer ohne auflösbare URLs enthalten –
 		// dann kurz warten und erneut parsen (mind. 3 Anläufe).
 		step("Treffer extrahieren…");
-		let rawResults = await page.evaluate(extractResultsFromDom);
-		for (let attempt = 0; rawResults.length === 0 && attempt < 2; attempt++) {
+		let parsed = await page.evaluate(extractResultsFromDom);
+		for (let attempt = 0; parsed.results.length === 0 && attempt < 2; attempt++) {
 			await page.waitForTimeout(2_500);
-			rawResults = await page.evaluate(extractResultsFromDom);
+			parsed = await page.evaluate(extractResultsFromDom);
 		}
-		const results: SearchResult[] = rawResults.slice(0, numResults).map((r, i) => ({
+		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => ({
 			position: i + 1,
 			title: r.title,
 			url: r.url,
 			snippet: r.snippet,
 		}));
 
+		// Graceful Degrade: Teilausfälle werden annotiert statt geworfen.
+		// Nur ein SERP, das überhaupt nicht gerendert hat (kein #rso/#search,
+		// keine yuRUbf-Blöcke), ist ein echter Fehler.
+		const notes: string[] = [];
+		if (parsed.stats.gotoFailed > 0) {
+			notes.push(`${parsed.stats.gotoFailed} /goto-URL(s) nicht auflösbar`);
+		}
+		if (parsed.stats.dropped > 0) {
+			notes.push(`${parsed.stats.dropped} Treffer ohne auflösbare URL verworfen`);
+		}
 		if (results.length === 0) {
-			throw new GoogleSearchError("Keine Suchtreffer gefunden (DOM-Struktur geändert?).");
+			const serpPresent =
+				(await page.locator("#search, #rso").count()) > 0 ||
+				(await page.locator("div.yuRUbf").count()) > 0;
+			if (serpPresent) {
+				notes.push("0 Treffer extrahiert trotz vorhandenem SERP (DOM-Struktur geändert?)");
+			} else {
+				throw new GoogleSearchError(
+					"Keine Suchtreffer gefunden (DOM-Struktur geändert?).",
+				);
+			}
 		}
 
 		const aiSummary = await page.evaluate(extractAiOverviewFromDom);
@@ -122,6 +139,10 @@ async function googleSearchUnlocked(
 			aiSummary,
 			searchedAt: new Date().toISOString(),
 			source: "google",
+			status: {
+				level: notes.length > 0 ? "degraded" : "ok",
+				notes,
+			},
 		};
 		void saveSnapshot(trimmed, await page.content(), response);
 

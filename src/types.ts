@@ -7,6 +7,18 @@ export interface SearchResult {
 	snippet: string;
 }
 
+/**
+ * Qualitäts-Status einer Suche (Graceful Degrade):
+ * Teilausfälle (z. B. unverlösbare /goto-Tokens, Treffer ohne URL)
+ * machen die Suche nicht kaputt, sondern werden hier annotiert –
+ * Vorbild: pi-webaio `googleStatus`.
+ */
+export interface SearchStatus {
+	level: "ok" | "degraded";
+	/** Menschlich lesbare Diagnose-Hinweise (leer bei "ok"). */
+	notes: string[];
+}
+
 /** Vollständige Antwort einer Websuche. */
 export interface SearchResponse {
 	query: string;
@@ -17,6 +29,8 @@ export interface SearchResponse {
 	/** ISO-8601-Zeitstempel der Suche. */
 	searchedAt: string;
 	source: "google";
+	/** Qualitäts-Status (feHLT in alten Cache-Snapshots → als "ok" behandeln). */
+	status?: SearchStatus;
 }
 
 export interface SearchOptions {

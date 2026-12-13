@@ -26,7 +26,10 @@
 
 /**
  * Extrahiert Suchtreffer (Link + Titel + Snippet) aus dem SERP-DOM.
- * @returns {Promise<Array<{title: string, url: string, snippet: string}>>}
+ * @returns {Promise<{results: Array<{title: string, url: string, snippet: string}>, stats: {entries: number, dropped: number, gotoPending: number, gotoResolved: number, gotoFailed: number}}>}
+ *   stats: Diagnose-Zähler für Graceful Degrade — entries (gesammelte
+ *   Einträge), dropped (ohne auflösbare URL verworfen), gotoPending /
+ *   gotoResolved / gotoFailed (/goto-Auflösung).
  */
 export async function extractResultsFromDom() {
 	/** Kollider-freie Text-Glättung (muss INNERHALB der Funktion liegen:
@@ -79,7 +82,10 @@ export async function extractResultsFromDom() {
 		const raw = anchor.getAttribute("href") || "";
 		if (!raw) return false;
 		try {
-			return /^\/goto$/i.test(new URL(raw, location.href).pathname);
+			const pathname = new URL(raw, location.href).pathname;
+			// endsWith statt ===: auf file://-Seiten (Tests) liefert
+			// new URL("/goto?…", "file:///C:/…") den Pfad "/C:/goto".
+			return /\/goto$/.test(pathname);
 		} catch {
 			return /^\/goto\?/i.test(raw);
 		}
@@ -228,10 +234,22 @@ export async function extractResultsFromDom() {
 
 	// ---- /goto-Auflösung (nur im echten http(s)-Kontext sinnvoll) ----
 	const pending = entries.filter((e) => e.needsGoto);
+	const stats = {
+		entries: entries.length,
+		dropped: 0,
+		gotoPending: pending.length,
+		gotoResolved: 0,
+		gotoFailed: 0,
+	};
 	if (pending.length && /^https?:/i.test(location.protocol)) {
 		const resolved = await mapLimit(pending, 4, (e) => resolveGoto(e.anchor));
 		pending.forEach((e, i) => {
-			if (resolved[i]) e.url = resolved[i];
+			if (resolved[i]) {
+				e.url = resolved[i];
+				stats.gotoResolved++;
+			} else {
+				stats.gotoFailed++;
+			}
 		});
 	}
 
@@ -239,11 +257,14 @@ export async function extractResultsFromDom() {
 	const results = [];
 	const seenUrls = new Set();
 	for (const e of entries) {
-		if (!e.url || seenUrls.has(e.url)) continue;
+		if (!e.url || seenUrls.has(e.url)) {
+			if (!e.url) stats.dropped++; // ohne URL unvermeidbar verworfen
+			continue;
+		}
 		seenUrls.add(e.url);
 		results.push({ title: e.title, url: e.url, snippet: findSnippet(e.anchor, e.title) });
 	}
-	return results;
+	return { results, stats };
 }
 
 /**

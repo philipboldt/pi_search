@@ -15,7 +15,7 @@ test("Parser: extrahiert Treffer aus SERP-Fixture", async (t) => {
 	t.after(() => browser.close());
 
 	await page.goto("file:///" + FIXTURE.replace(/\\/g, "/"));
-	const results = await page.evaluate(extractResultsFromDom);
+	const { results } = await page.evaluate(extractResultsFromDom);
 
 	assert.ok(results.length >= 6, `Erwartet >= 6 Treffer, bekommen: ${results.length}`);
 	assert.equal(results[0].title, "Example One Title");
@@ -53,11 +53,16 @@ test("Parser: aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs)", async (t) => 
 	t.after(() => browser.close());
 
 	await page.goto("file:///" + FIXTURE_V2.replace(/\\/g, "/"));
-	const results = await page.evaluate(extractResultsFromDom);
+	const { results, stats } = await page.evaluate(extractResultsFromDom);
 
 	// Offline (file://) scheitert der goto-fetch: Block 1 (direktes href)
 	// und Block 2 (cite-Fallback) bleiben, Block 3 (nur goto, kein cite) fällt raus.
 	assert.equal(results.length, 2, `Erwartet 2 Treffer, bekommen: ${results.length}`);
+
+	// Diagnose-Zähler (Graceful-Degrade-Grundlage): 1 Treffer ohne URL
+	// verworfen, 2 goto-Kandidaten (offline nicht auflösbar).
+	assert.equal(stats.dropped, 1, `stats.dropped: ${stats.dropped}`);
+	assert.equal(stats.gotoPending, 2, `stats.gotoPending: ${stats.gotoPending}`);
 
 	// Block 1: direktes href -> volle URL (nicht auf die cite-Zerhackung reduziert).
 	assert.equal(results[0].title, "Alpha Direct Title");

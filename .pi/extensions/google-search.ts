@@ -46,6 +46,12 @@ const SEARCH_RESPONSE_SCHEMA = Type.Object({
 	aiSummary: Type.Union([Type.String(), Type.Null()]),
 	searchedAt: Type.String(),
 	source: Type.String(),
+	status: Type.Optional(
+		Type.Object({
+			level: Type.String(),
+			notes: Type.Array(Type.String()),
+		}),
+	),
 	error: Type.Optional(Type.String()),
 });
 
@@ -147,7 +153,10 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			let text =
 				theme.fg("success", `${details.results.length} Treffer`) +
 				theme.fg("muted", ` · „${details.query}"`) +
-				(details.aiSummary ? theme.fg("accent", " · KI-Zusammenfassung ✓") : "");
+				(details.aiSummary ? theme.fg("accent", " · KI-Zusammenfassung ✓") : "") +
+				(details.status?.level === "degraded"
+					? theme.fg("warning", ` · ⚠ ${(details.status.notes ?? []).join("; ")}`)
+					: "");
 			if (expanded) {
 				text +=
 					"\n" +

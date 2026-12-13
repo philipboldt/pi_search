@@ -25,10 +25,14 @@ try {
 	const page = await browser.newPage();
 	await page.setContent(html);
 
-	const results = await page.evaluate(extractResultsFromDom);
+	const { results, stats } = await page.evaluate(extractResultsFromDom);
 	const aiSummary = await page.evaluate(extractAiOverviewFromDom);
 
 	console.log(`Treffer: ${results.length}`);
+	console.log(
+		`Diagnose: entries=${stats.entries} dropped=${stats.dropped} ` +
+			`goto=${stats.gotoResolved}/${stats.gotoPending} aufgelöst, failed=${stats.gotoFailed}`,
+	);
 	for (const [i, r] of results.slice(0, 10).entries()) {
 		console.log(`  ${i + 1}. ${r.title}\n     ${r.url}\n     ${(r.snippet || "").slice(0, 100)}…`);
 	}

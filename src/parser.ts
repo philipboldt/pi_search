@@ -16,5 +16,29 @@ export interface RawResult {
 	snippet: string;
 }
 
-export const extractResultsFromDom: () => Promise<RawResult[]> = extractResultsImpl;
+/**
+ * Diagnose-Zähler der DOM-Extraktion (Grundlage für Graceful Degrade):
+ * wie viele Einträge gesammelt/verworfen wurden und wie die
+ * /goto-Auflösung lief.
+ */
+export interface ParseStats {
+	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
+	entries: number;
+	/** Einträge ohne auflösbare URL (verworfen). */
+	dropped: number;
+	/** Einträge mit /goto-href (Auflösungs-Kandidaten). */
+	gotoPending: number;
+	/** davon erfolgreich per fetch aufgelöst. */
+	gotoResolved: number;
+	/** davon fehlgeschlagen (cite-Fallback bleibt ggf. stehen). */
+	gotoFailed: number;
+}
+
+/** Roh-Ergebnis der DOM-Extraktion: Treffer + Diagnose-Zähler. */
+export interface RawParseResult {
+	results: RawResult[];
+	stats: ParseStats;
+}
+
+export const extractResultsFromDom: () => Promise<RawParseResult> = extractResultsImpl;
 export const extractAiOverviewFromDom: () => string | null = extractAiImpl;
