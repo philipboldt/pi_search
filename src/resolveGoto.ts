@@ -49,6 +49,11 @@ import { getBrowserContext } from "./browser.js";
  *
  * Dedupe: identische CAES-Tokens (kommen mehrfach auf einer SERP vor)
  * werden nur einmal aufgelöst.
+ *
+ * Split (S4): resolveGotoTargets() ist nur noch Phase 1 (sofort-Fragen,
+ * < 10 s); gehaltene Tokens wandern als pending-Liste in resolveDeferred()
+ * (Runden-/Slack-/Mop-Up-Logik unverändert). S6 hängt resolveDeferred
+ * non-blocking dahinter (Job-Registry in search.ts).
  */
 
 const MAX_PARALLEL = 4;
@@ -301,49 +306,82 @@ function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
 	});
 }
 
+/** Ein in Phase 1 gehaltenes Token mit Due-Zeit (ms seit Epoch). */
+export interface PendingGoto {
+	href: string;
+	dueAt: number;
+}
+
+/** Optionen von resolveDeferred(). */
+export interface DeferredOptions {
+	/** Wird bei jedem Erfolg gefeuert (href -> finale Ziel-URL). */
+	onResolved: (href: string, link: string) => void;
+	signal?: AbortSignal;
+}
+
 /**
- * Alle /goto-hrefs auflösen (Dedupe, max. 4 parallel).
- * Phase 1: sofort-Fragen; Phase 2: gehaltene Tokens nach ihrem deklarierten
- * Delay erneut fragen (je Token eigene Kette, max. 4 parallel,
- * max. 4 Runden, Budget 400 s, Esc-abrechbar).
+ * Phase 1: alle /goto-hrefs sofort fragen (Dedupe, max. 4 parallel).
+ * 302+Location -> map; Interstitial -> pending mit der im Interstitial
+ * deklarierten Reifezeit (Margin/Slack kommen erst in resolveDeferred).
+ * Refusal (Exit blockiert) -> pending bleibt leer.
  * Am Ende: Outcome-Summary auf stderr.
- * @returns Map href -> finale Ziel-URL (nur erfolgreiche Einträge;
- *          der Rest fällt in search.ts auf den cite-Fallback zurück).
+ * @param signal Vorbehalt (API-Kompatibilität; Phase 1 bricht nicht ab —
+ *               Esc wirkt erst ab resolveDeferred).
+ * @returns { map, pending } — map: href -> Ziel (nur Erfolge; der Rest
+ *          fällt in search.ts auf den cite-Fallback zurück), pending:
+ *          gehaltene Tokens für resolveDeferred().
  */
 export async function resolveGotoTargets(
 	hrefs: string[],
-	signal?: AbortSignal,
-): Promise<Map<string, string>> {
+	_signal?: AbortSignal,
+): Promise<{ map: Map<string, string>; pending: PendingGoto[] }> {
 	const unique = [...new Set(hrefs)];
-	if (unique.length === 0) return new Map();
+	if (unique.length === 0) return { map: new Map(), pending: [] };
 
 	const cookie = await googleCookieHeader();
 	const resolved = new Map<string, string>();
 	const state: ResolveState = { refused: false };
-	const summary = (): void => {
-		console.error(
-			`[goto] done ${resolved.size}/${unique.length}${state.refused ? " (exit refused)" : ""}`,
-		);
-	};
 
 	// Phase 1: alle Tokens sofort fragen.
 	const first = await mapLimit(unique, MAX_PARALLEL, (href) => askGoto(href, cookie, state));
-	/** Gehaltene Tokens mit Due-Zeit (ms). */
-	const held: Array<{ href: string; dueAt: number }> = [];
+	const pending: PendingGoto[] = [];
 	unique.forEach((href, i) => {
 		const ans = first[i];
 		if (ans?.link) resolved.set(href, ans.link);
-		else if (ans?.heldDelayMs) held.push({ href, dueAt: Date.now() + ans.heldDelayMs });
+		else if (ans?.heldDelayMs) pending.push({ href, dueAt: Date.now() + ans.heldDelayMs });
 	});
-	if (state.refused || held.length === 0) {
-		summary();
-		return resolved;
-	}
 
-	// Phase 2: gehaltene Tokens erneut fragen — Due-Zeit-Reihenfolge,
-	// aber je Token eine eigene Kette, max. 4 parallel (sequentielle
-	// Fassung = Summe aller Waits statt Maximum; Smoke v3.3).
-	held.sort((a, b) => a.dueAt - b.dueAt);
+	console.error(
+		`[goto] done ${resolved.size}/${unique.length}${state.refused ? " (exit refused)" : ""}`,
+	);
+	return { map: resolved, pending: state.refused ? [] : pending };
+}
+
+/**
+ * Phase 2 (Deferred): gehaltene Tokens nach ihrem deklarierten Delay
+ * erneut fragen (Due-Zeit-Reihenfolge, je Token eine eigene Kette,
+ * max. 4 parallel, max. 4 Runden, Budget 400 s, Esc-abrechbar), dann
+ * Mop-Up-Runde. Jeder Erfolg wird per onResolved() gemeldet.
+ * Am Ende: Outcome-Summary auf stderr.
+ */
+export async function resolveDeferred(
+	pending: PendingGoto[],
+	{ onResolved, signal }: DeferredOptions,
+): Promise<void> {
+	if (pending.length === 0) return;
+
+	const cookie = await googleCookieHeader();
+	const state: ResolveState = { refused: false };
+	const resolved = new Set<string>();
+	const summary = (): void => {
+		console.error(
+			`[goto] deferred done ${resolved.size}/${pending.length}${state.refused ? " (exit refused)" : ""}`,
+		);
+	};
+
+	// Due-Zeit-Reihenfolge, aber je Token eine eigene Kette, max. 4 parallel
+	// (sequentielle Fassung = Summe aller Waits statt Maximum; Smoke v3.3).
+	const held = [...pending].sort((a, b) => a.dueAt - b.dueAt);
 	const budgetEnd = Date.now() + PHASE2_BUDGET_MS;
 	/** Eine Token-Kette: Runden bis 302, Refusal oder Runden-Ende. */
 	async function resolveHeldChain(href: string, startDueAt: number): Promise<string | undefined> {
@@ -367,7 +405,10 @@ export async function resolveGotoTargets(
 		resolveHeldChain(item.href, item.dueAt),
 	);
 	chains.forEach((link, i) => {
-		if (link) resolved.set(held[i].href, link);
+		if (link) {
+			resolved.add(held[i].href);
+			onResolved(held[i].href, link);
+		}
 	});
 
 	// Mop-Up: die Re-Arm-Delays laufen gegen Ende ihrer Fenster gegen null
@@ -381,11 +422,13 @@ export async function resolveGotoTargets(
 				askGoto(h.href, cookie, state, "mop"),
 			);
 			mop.forEach((ans, i) => {
-				if (ans.link) resolved.set(unresolved[i].href, ans.link);
+				if (ans.link) {
+					resolved.add(unresolved[i].href);
+					onResolved(unresolved[i].href, ans.link);
+				}
 			});
 		}
 	}
 
 	summary();
-	return resolved;
 }

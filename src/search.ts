@@ -11,7 +11,7 @@ import {
 } from "./browser.js";
 import { ARTIFACT_DIR } from "./paths.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
-import { resolveGotoTargets } from "./resolveGoto.js";
+import { resolveGotoTargets, resolveDeferred, type PendingGoto } from "./resolveGoto.js";
 import { throttleSearch } from "./rateLimit.js";
 import { humanScroll, humanPause, humanType } from "./human.js";
 import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
@@ -113,15 +113,24 @@ async function googleSearchUnlocked(
 		// /goto-Auflösung (node-seitig, src/resolveGoto.ts): der In-Page-Fetch
 		// starb am CORS-Sieg des Cross-Origin-Redirects bzw. am Interstitial
 		// ohne Session-Cookie. Node-fetch kennt kein CORS und bekommt die
-		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel. Phase 2
-		// pollt unreife Tokens (CAES-Reifezeit ~60 s) und respektiert Esc.
+		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel.
+		// Phase 1 fragt sofort; gehaltene Tokens (CAES-Reifezeit ~60 s)
+		// laufen über resolveDeferred in die Runden-Logik (übergangsweise
+		// noch blocking — S6 macht das non-blocking). Esc wird respektiert.
 		const gotoHrefs = parsed.results
 			.filter((r) => r.gotoHref)
 			.map((r) => r.gotoHref as string);
-		const gotoMap =
+		const gotoResolved =
 			gotoHrefs.length > 0
 				? await resolveGotoTargets(gotoHrefs, options.signal)
-				: new Map<string, string>();
+				: { map: new Map<string, string>(), pending: [] as PendingGoto[] };
+		if (gotoResolved.pending.length > 0) {
+			await resolveDeferred(gotoResolved.pending, {
+				onResolved: (href, link) => gotoResolved.map.set(href, link),
+				signal: options.signal,
+			});
+		}
+		const gotoMap = gotoResolved.map;
 
 		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => {
 			const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
