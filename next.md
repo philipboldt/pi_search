@@ -4,6 +4,9 @@ Stand: 2026-12-13, Branch `improve/robustness-v2.1` (Base `d7dd7dc` → `fa82865
 Vertiefung der Problemanalyse in `project.md` (§10 Problemchronik, §11 Backlog R1–R8).
 **Update S1–S10 (2026-12-13):** Plan `plan.md` (Sub-30s-Suchen + 18 parallele
 Suchen) vollständig umgesetzt — Option B + Rate-Limit-Policy + R7 ✅ (s. §6).
+**Update L1–L8 (2026-12-13):** Plan `plan-latency.md` (webaio-Latenz:
+p50 ≤ 10 s warm, p95 ≤ 15 s) abgeschlossen — Warm p50 4,2 s / p95 9,3 s,
+18 parallel in 32,2 s (s. §7).
 
 ---
 
@@ -156,3 +159,52 @@ implementiert (Commits `91c6c1c`…`82f6377`, S1–S9; S10 = Doku):
 Ergebnis (S9): **~13–22 s/Suche warm**, 18/18 Team-Suchen gestaggered in
 ~40–50 s Gesamtwall. Detail-Doku: `project.md` §2 (Architektur), §5 (Chronik
 Eintrag 10), §9 (Betrieb), §11 (R7 ✅).
+
+---
+
+## 7. Status-Update (2026-12-13): Latency-Arbeit L1–L8 abgeschlossen
+
+Der Plan `plan-latency.md` (webaio-Latenz: **p50 ≤ 10 s warm, p95 ≤ 15 s**,
+Stretch < 8 s; Durchsatz-Darf nicht schlechter werden) ist komplett
+implementiert (Branch `feat/latency-webaio-speed`, Commits `64e7b57`…`61f88f9`,
+L1–L7; L8 = Doku):
+
+| Commit | Inhalt |
+|---|---|
+| `81c5079` | Plan: `plan-latency.md` + Agent-Briefe L1–L8 |
+| `64e7b57` | **L1** Latency-Profiling (Phasen-Timing) + `bench:latency`-Harness + Baseline |
+| `6a05e19` | **L2** Fix-Waits → Readiness-Poll; Warmup nur bei Cold-Start; Scroll-Fastpath |
+| `f703b77` | **L3** Direkt-Navigation (`/search?q=`) als Primärpfad + stealth-Modi (`balanced\|human`) |
+| `364356c` | **L4** Deadline-Architektur — Budget, Phasen-Caps, Teilergebnis bei Timeout |
+| `a31e353` | **L5** AI-Overview-Extraktion im selben evaluate wie die Treffer |
+| `b79230f` | **L6** Goto-Phase 1 — sofortige 302er fangen, gehaltene Tokens sofort deferred |
+| `61f88f9` | **L7** Benchmark-Abschluss — p50 4,2 s / p95 9,3 s warm, Bericht + Artefakte |
+
+**Messergebnis (Ziel vs. Ist — Detail: `test-artifacts/bench-l7-bericht.md`):**
+
+| Metrik | Ziel | Ist |
+|---|---|---|
+| Warm p50 (10 Samples) | ≤ 10 s | **4,2 s** ✅ (Stretch < 8 s ebenfalls erreicht) |
+| Warm p95 | ≤ 15 s | **9,3 s** ✅ |
+| Parallel 18 Suchen | nicht schlechter als S7 (51,6 s) | **32,2 s** (−38 %) ✅ |
+| Validator `validate:bundesliga` | 18/18 ok | 18/18 ✅ |
+
+Restkosten dominiert `scroll` (p50 3,1 s / p95 7,6 s, SERP-abhängig); alle
+anderen Phasen ≤ 0,6 s. Stealth-Human-Notausgang verifiziert (3 Suchen:
+9,5–13,0 s). Detail-Doku: `project.md` §7.4 („Nachzug"), §9 (`bench:latency`),
+§11 (P4 ✅).
+
+**Was jetzt offen ist:**
+
+1. **R8 Fallback-Provider** (DDG/Bing/Brave keyless hinter
+   `SearchProvider`-Interface) — der größte offene Punkt; mit ihm kommen
+   Consensus-Ranking + Engine-Health-Cooldowns (webaio-Muster, §7.4).
+2. **R6 Pagination** `?start=10` mit URL-Dedupe — weiterhin offen.
+3. **KI-Summary-Panel-Detektion** flaky (S9-Beobachtung: 1/3 —
+   Panel-Vorhandensein schwankt) — Kandidat für R5/Canary-Schärfung.
+4. **A1 Cold-Start-Lock-Contention** (L7-Einzelfund: Cold-Samples 2/3
+   warteten 11–13,6 s auf `connect`, weil Deferred-Hintergrundjobs aus
+   Sample 1 den Browser zu halten schienen) — Backlog-Kandidat, keine
+   Zielwert-Verletzung.
+5. **CI-Kette** (P4): `bench:latency` ✅ erledigt; GitHub Action /
+   Pre-Commit-Hook für `npm run check` bleibt offen.

@@ -6,10 +6,11 @@ Websuche für [Pi](https://github.com/earendil-works/pi-coding-agent): Google-Su
 mit eigenem persistentem Profil.
 
 **Status:** Pipeline läuft end-to-end durch – Broker-Daemon (warmer Chrome) →
-Warmup → Consent-Modal → menschliches Tippen → SERP → Parser → Snapshot,
-**ohne Captcha**. Sub-30-s-Suchen (~13–30 s warm) und **18 parallele Suchen**
-im selben Browser (Bundesliga-Validierung: 18/18 in ~52 s). SERP-Snapshots
-ermöglichen Parser-/DOM-Analyse komplett offline.
+Direkt-URL oder Warmup+Tippen (je nach `stealth`-Modus) → Consent-Modal →
+SERP → Parser → Snapshot, **ohne Captcha**. **Latency-Arbeit abgeschlossen
+(L1–L8):** Warm **p50 4,2 s / p95 9,3 s** (Ziel ≤ 10/15 s) und **18 parallele
+Suchen in 32,2 s** (Bundesliga-Validierung: 18/18). SERP-Snapshots
+eröglichen Parser-/DOM-Analyse komplett offline.
 
 **Workflow-Regeln:** Vor jedem Commit `npm run lint`, `npm run typecheck` und
 `npm test` laufen lassen (alles muss grün sein); DOM-/Parser-Änderungen zuerst
@@ -32,6 +33,12 @@ autonom aufgerufen werden. Pi-native Integration (docs/extensions.md):
   Broker-Context (CDP) – parallele Tool-Calls stören sich nicht mehr
   (früher: globaler Browser-Mutex gegen leeres SERP-Parsing)
 - `outputSchema`/`structuredContent` – strukturiertes `SearchResponse` für Skripte
+- Tool-Parameter `stealth`: `"balanced"` (Standard) = Direkt-URL `/search?q=…`
+  als Primärpfad (Consent ggf. auf der SERP-Seite), `"human"` = wie bisher
+  Startseite laden + Query eintippen (Notausgang bei Interstitials)
+- Tool-Parameter `deadlineMs`: Gesamt-Budget der Suche (Standard 15000 ms);
+  Phasen werden auf das Rest-Budget geklemmt, bei Überschreitung kommt ein
+  **Teilergebnis mit Status-Note** statt eines Wurfs
 - Fehler kommen als `isError: true` + Grund zurück (Captcha/Parser), nicht als throw
 - `signal`/`onProgress` – Esc-Abbruch + Fortschritt („SERP scrollen…“) in der Tool-UI
 - `renderCall`/`renderResult` – kompakte TUI-Anzeige mit KI-Zusammenfassungs-Badge
@@ -125,6 +132,8 @@ npm run test:offline              # Parser gegen gespeicherten Snapshot (headles
 npm run validate:bundesliga       # Live: 18 Team-Suchen parallel (--serial, --stagger <ms>)
 npm run broker                    # CDP-Broker-Daemon manuell starten (:9333)
 npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
+npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
+                                  # (--samples N, --cold, --parallel, --deadline MS)
 ```
 
 ## CDP-Broker (warmer Chrome für alle Suchen)
@@ -229,9 +238,11 @@ npm run test:live      # erst jetzt echter Besuch gegen google.com
 Angelehnt an die Evasions-Module von puppeteer-extra-plugin-stealth /
 playwright-stealth, adaptiert für Playwright + Google:
 
-1. **Navigations-Reihenfolge**: Cold-Profil fährt zuerst die google-Startseite
-   an (Warmup), dann wird die Query ins Suchfeld **getippt** (Zeichen für
-   Zeichen mit Denk-Pausen) statt direkt auf `/search?q=…` zu springen.
+1. **Navigations-Reihenfolge**: `stealth: "balanced"` (Standard) navigiert
+   direkt auf `/search?q=…` (Consent ggf. auf der SERP-Seite behandelt);
+   `stealth: "human"` bzw. Interstitial-Fallback fährt zuerst die
+   google-Startseite an (Warmup, nur Cold-Profil) und tippt die Query ins
+   Suchfeld (Zeichen für Zeichen mit Denk-Pausen).
 2. **Stealth-Init-Script**: `navigator.webdriver → undefined`,
    `window.chrome`-Emulation (runtime/csi/loadTimes), plugins, languages,
    vendor `Google Inc.`, permissions-API, iframe-contentWindow.

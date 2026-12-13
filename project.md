@@ -1,9 +1,9 @@
 # project.md — Googlesearch
 
 Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: nach Broker-Architektur S1–S10
-(Commit `82f6377`, 2026-12-13); früherer Stand: Parser v2 (`8d9e4ff`) +
-Recherchephase.
+Wettbewerbsrecherche und Learnings. Stand: nach Latency-Arbeit L1–L8
+(2026-12-13); früherer Stand: Broker-Architektur S1–S10
+(`82f6377`).
 
 ---
 
@@ -74,7 +74,7 @@ Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
 
 | Datei | Aufgabe |
 |---|---|
-| `src/search.ts` | Ein kompletter Suchlauf: Broker-Verbindung (Page pro Suche, kein globaler Lock mehr), Navigation, CAPTCHA-Wall, Parse, Persist, Cold-Start-Throttle, **Deferred-Job-Registry** (`waitForDeferredResolutions()` / `getDeferredStats()`), Diagnose-Artefakte bei Fehlern |
+| `src/search.ts` | Ein kompletter Suchlauf: Broker-Verbindung (Page pro Suche, kein globaler Lock mehr), Navigation (`stealth: "balanced"` = Direkt-URL `/search?q=` als Primärpfad, `"human"` = Home + Tippen; `deadlineMs` = Gesamt-Budget mit Phasen-Caps + Teilergebnis bei Timeout), CAPTCHA-Wall, Parse, Persist, Cold-Start-Throttle, **Deferred-Job-Registry** (`waitForDeferredResolutions()` / `getDeferredStats()`), Diagnose-Artefakte bei Fehlern |
 | `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen |
 | `src/parser.ts` | Parse-Orchestrierung: Aufruf von `parserDom.js` via `page.evaluate()` + Nachbearbeitung |
 | `src/parserDom.js` | **Der SERP-Parser** (plain JS, läuft *im Browser* via `page.evaluate`) |
@@ -343,7 +343,7 @@ Recherche via Google + GitHub (Raw-Dateien, nicht HTML-Navigation) + Blogs.
 - **Selector-Drift = reaktiv**: wir merken es, wenn die Validierung fehlschlägt;
   cloro nennt Selector-Drift ein *Dauerbetriebsthema* (Monitoring + Canary).
 - **AI Overview nur als Text**, keine strukturierten `sources[]`/citation-pills.
-- **Kein Benchmark-Setup** (pi-webaio misst p50/p95 + Cold vs. Warm).
+- ~~**Kein Benchmark-Setup**~~ → **erledigt** (`npm run bench:latency`, L1/L7 — s. §9).
 
 ### 7.4 Deep-Dive: pi-webaio v1.1.2 (Clone-Analyse, 2026-12)
 
@@ -406,7 +406,8 @@ BM25-Offline-Suche, `aio-webresearch`-Evidence-Bundles.
 1. **R6 Pagination** — webaio's broker-seitige Deadline-Budget-Regel ist
 die produktive Lösung von „Google ignoriert `num`".
 2. **P4 Benchmark/CI** — Vorbild `bench:google-cdp` +
-`perf-search-deadline.test.mjs`; S9 ist der erste Schritt dorthin.
+`perf-search-deadline.test.mjs` → Benchmark erledigt (L1/L7:
+`npm run bench:latency`); nur die CI-Kette bleibt offen.
 3. **R8 Fallback-Provider** — Engine-Health-Cooldown-Muster mit eigenen
 Thresholds pro Provider-Klasse.
 4. **Broker-Härtung** — Lease-TTL/Orphan-Recovery, falls der Daemon
@@ -416,6 +417,21 @@ Umgekehrt fehlt pi-webaio unser **18-Page-Parallelbetrieb** (Broker
 serialisiert pro Lease-Key) und die dokumentierte **CAES-Token-Reife-
 Diagnose** — wer dort die Leasing-Semantik lockert, holt unseren
 Throughput-Vorteil ein.
+
+**Nachzug (L1–L8, 2026-12-13):** Plan `plan-latency.md` hat vier webaio-
+Hebel in den Einzel-Such-Pfad geholt: Readiness-Poll (h3-Zählung) statt
+Fix-Waits + Early-Exit beim Scroll (L2), **Direkt-URL** `/search?q=` als
+Primärpfad mit `stealth: "balanced"|"human"` als Schalter (L3), globales
+**Deadline-Budget** `deadlineMs` (Default 15 s) mit Phasen-Caps und
+Teilergebnis + Status-Note bei Timeout (L4), Goto-Phase 1 mit eigenem Cap
+und sofort Deferred-Absprung gehaltener Tokens (L6). Messergebnis (L7):
+**Warm p50 4,2 s / p95 9,3 s** (Ziel ≤ 10/15 s, Stretch < 8 s erreicht;
+Restkosten dominiert `scroll`, alle anderen Phasen ≤ 0,6 s), 18 parallele
+Suchen 32,2 s (S7-Baseline 51,6 s), Validator 18/18 — Bericht + Logs in
+`test-artifacts/bench-l7-*`. Bewusst offen bleibt: die **HTTP-Fallback-
+Engines** (DDG/Brave/Bing) samt **Consensus-Ranking** und Engine-Health-
+Cooldowns → gehören zum Fallback-Provider und bleiben damit **R8**; die
+`?start=`-Pagination bleibt **R6**.
 
 ---
 
@@ -493,6 +509,13 @@ npm run validate:bundesliga -- --serial  # Legacy-Modus (eine Suche nach der and
 npm run debug:dom                        # Live-DOM-Inspektion
 npm run test:parallel                    # Lock/Parallel-Regression
 
+# Latenz-Bench (L1/L7 — plan-latency.md)
+npm run bench:latency                     # 5 Samples warm, Phasen-Breakdown
+npm run bench:latency -- --samples 10     # 10 Samples (L7-Abschlussmessung)
+npm run bench:latency -- --cold           # Broker killen → Cold-Start messen
+npm run bench:latency -- --parallel       # Samples gestaggert parallel (1,5 s)
+npm run bench:latency -- --deadline 3000  # Teilergebnis-Cap erzwingen
+
 # Cache
 npm run cache:list
 npm run cache:clear
@@ -520,8 +543,17 @@ Broker im Detail:
   belegt) → lokaler `launchPersistentContext` in diesem Prozess (alter
   Codepfad) — dann wieder mit 8–25-s-Throttle (Cold-Start).
 
+`bench:latency` im Detail: alle Samples laufen mit `cacheTtlMs: 0`
+(immer frisch), rotierende Bundesliga-Test-Queries (`--query <q>` für
+feste); Ausgabe = eine Zeile pro Sample (total + je Phase), dann Aggregat
+min/p50/p95 für total und je Phase (connect/navigate/serp-wait/scroll/
+extract/goto-phase1/snapshot) und zum Schluss eine maschinenlesbare Zeile
+`RESULT p50=…s p95=…s`. L7-Abschluss: p50 4,2 s / p95 9,3 s warm,
+Cold p50 17,3 s.
+
 Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
-`test-artifacts/bundesliga-validation.json`.
+`test-artifacts/bundesliga-validation.json`,
+`test-artifacts/bench-l7-*` (L7-Bericht + Logs).
 
 ---
 
@@ -534,6 +566,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 | `3ebed5c` | Zwischenstand Recherche |
 | `8d9e4ff` | **Parser v2**: yuRUbf/VwiC3b-Extraktion, gehärtete `/goto`-Auflösung, Live-Validierung |
 | `fa82865`…`82f6377` | **Broker-Architektur S1–S9**: goto-Auflösung node-seitig, resolveGoto v3–v3.5, resolveGoto-Split (Phase 1/Deferred), Broker-Daemon, broker-first, Cold-Start-Throttle, Deferred-Job-Registry, Parallel-Runner |
+| `64e7b57`…`61f88f9` | **Latency-Arbeit L1–L7**: Phasen-Profiling + `bench:latency`, Fix-Waits→Readiness-Poll, Direkt-URL + stealth-Modi, Deadline-Architektur, AI-Overview einrundig, Goto-Phase-1-Tuning, Benchmark-Abschluss (p50 4,2 s / p95 9,3 s warm) |
 
 ---
 
@@ -577,14 +610,14 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ### P4 — Betrieb
 - [x] `npm run check` — eine Kette für lint + typecheck + test + offline
-- [ ] **Benchmark-Disziplin**: p50/p95, Cold vs. Warm, `--samples N`
-  (Vorbild `bench:google-cdp`).
+- [x] **Benchmark-Disziplin**: `npm run bench:latency` (p50/p95, Cold vs.
+  Warm via `--cold`, `--samples N`, `--deadline MS`; L1/L7 — Betrieb s. §9,
+  Messergebnis s. §7.4 „Nachzug") (Vorbild `bench:google-cdp`).
 - [ ] **CI-Kette**: `npm run check` als Pre-Commit-Hook oder GitHub Action;
   `validate:bundesliga` als manuell ausgelöster Workflow.
 
 ---
 
-*Stand: Broker-Architektur S1–S10 + pi-webaio-Deep-Dive (§7.4), HEAD
-`4b785c0`. Diese Datei ist die
+*Stand: Latency-Arbeit L1–L8 + pi-webaio-Deep-Dive (§7.4). Diese Datei ist die
 Referenz für "Warum ist es so gebaut wie es ist" — bei Änderungen an Parser,
 Browser, Broker oder Walls hier mit nachziehen.*
