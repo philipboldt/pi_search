@@ -199,7 +199,7 @@ export async function extractResultsFromDom() {
 	}
 
 	/** Ein Sammel-Eintrag vor der finalen URL-Auflösung. */
-	// entries: { anchor, title, url: string|null, needsGoto: boolean }
+	// entries: { anchor, title, url: string|null, via, needsGoto: boolean }
 	const entries = [];
 	const seenTitles = new Set();
 
@@ -207,11 +207,29 @@ export async function extractResultsFromDom() {
 		if (!title || title.length < 2) return;
 		if (seenTitles.has(title)) return;
 		seenTitles.add(title);
+		const raw = anchor.getAttribute("href") || "";
+		const direct = resolveDirectUrl(anchor);
+		const needsGoto = isGotoHref(anchor);
+		const cite = citeToUrl(anchor);
 		entries.push({
 			anchor,
 			title,
-			url: resolveDirectUrl(anchor) || citeToUrl(anchor),
-			needsGoto: isGotoHref(anchor),
+			// goto-Einträge bekommen vorsorglich die cite-Brotkrume; sie wird
+			// beim Fetch-Pass durch die echte Redirect-Ziel-URL ersetzt.
+			url: direct || cite,
+			// finaler Auflösungs-Pfad: direct/url-q steht fest; goto-Einträge
+			// tragen vorsorglich "cite" (Brotkrume) oder "goto" (noch offen);
+			// der Fetch-Pass hebt erfolgreiche Auflösungen auf "goto".
+			via: direct
+				? /^https?:\/\//i.test(raw)
+					? "direct"
+					: "url-q"
+				: needsGoto
+					? cite
+						? "cite"
+						: "goto"
+				: "cite",
+			needsGoto,
 		});
 	}
 
@@ -242,13 +260,24 @@ export async function extractResultsFromDom() {
 		gotoFailed: 0,
 	};
 	if (pending.length && /^https?:/i.test(location.protocol)) {
-		const resolved = await mapLimit(pending, 4, (e) => resolveGoto(e.anchor));
+		// Dedupe: derselbe CAES-Token kann mehrfach auf einer SERP stehen
+		// (z. B. News-Card + Originalseite) -> pro Token nur EIN fetch.
+		const gotoCache = new Map();
+		const resolved = await mapLimit(pending, 4, (e) => {
+			if (!gotoCache.has(e.anchor.href)) {
+				gotoCache.set(e.anchor.href, resolveGoto(e.anchor));
+			}
+			return gotoCache.get(e.anchor.href);
+		});
 		pending.forEach((e, i) => {
 			if (resolved[i]) {
 				e.url = resolved[i];
+				e.via = "goto";
 				stats.gotoResolved++;
 			} else {
 				stats.gotoFailed++;
+				// e.via bleibt "cite", falls die Brotkrume als Fallback-URL
+				// steht; sonst "goto" (Eintrag wird ohne URL verworfen).
 			}
 		});
 	}
@@ -262,7 +291,12 @@ export async function extractResultsFromDom() {
 			continue;
 		}
 		seenUrls.add(e.url);
-		results.push({ title: e.title, url: e.url, snippet: findSnippet(e.anchor, e.title) });
+		results.push({
+			title: e.title,
+			url: e.url,
+			snippet: findSnippet(e.anchor, e.title),
+			resolvedVia: e.via,
+		});
 	}
 	return { results, stats };
 }

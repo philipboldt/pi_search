@@ -37,6 +37,7 @@ const RESULT_ITEM_SCHEMA = Type.Object({
 	title: Type.String(),
 	url: Type.String(),
 	snippet: Type.String(),
+	resolvedVia: Type.Optional(Type.String()),
 });
 
 /** outputSchema der Websuche (loosely typed, damit beide Pfade passen). */
@@ -160,7 +161,13 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			if (expanded) {
 				text +=
 					"\n" +
-					details.results.map((r) => `  ${r.position}. ${r.title}\n     ${r.url}`).join("\n");
+					details.results
+						.map(
+							(r) =>
+								`  ${r.position}. ${r.title}${r.resolvedVia ? theme.fg("muted", ` [${r.resolvedVia}]`) : ""}` +
+								`\n     ${r.url}`,
+						)
+						.join("\n");
 			}
 			return new Text(text, 0, 0);
 		},

@@ -5,7 +5,18 @@ export interface SearchResult {
 	title: string;
 	url: string;
 	snippet: string;
+	/**
+	 * Wie die URL aufgelöst wurde (Diagnostik):
+	 *  - "direct": direktes externes href
+	 *  - "url-q":  google.com/url?q=<Klartext>-Redirect
+	 *  - "goto":   /goto-CAES-Blob per in-page fetch aufgelöst
+	 *  - "cite":   <cite>-Brotkrume als Fallback (goto fehlgeschlagen)
+	 */
+	resolvedVia?: ResolvedVia;
 }
+
+/** Auflösungs-Pfad einer Ergebnis-URL. */
+export type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
 
 /**
  * Qualitäts-Status einer Suche (Graceful Degrade):

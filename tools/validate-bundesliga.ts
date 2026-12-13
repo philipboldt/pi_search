@@ -42,7 +42,7 @@ interface Check {
 	team: string;
 	ok: boolean;
 	problems: string[];
-	top?: { title: string; url: string; snippet: string };
+	top?: { title: string; url: string; snippet: string; resolvedVia?: string };
 	response?: SearchResponse;
 }
 
@@ -62,7 +62,12 @@ function checkResult(team: string, response: SearchResponse): Check {
 		team,
 		ok: problems.length === 0,
 		problems,
-		top: top && { title: top.title, url: top.url, snippet: top.snippet.slice(0, 160) },
+		top: top && {
+			title: top.title,
+			url: top.url,
+			snippet: top.snippet.slice(0, 160),
+			resolvedVia: top.resolvedVia,
+		},
 		response,
 	};
 }
@@ -94,6 +99,23 @@ for (const team of TEAMS) {
 const passed = checks.filter((c) => c.ok).length;
 console.log(`\n──────────────────────────────`);
 console.log(`Ergebnis: ${passed}/${checks.length} Teams mit validem Top-Treffer`);
+
+// resolvedVia-Verteilung über ALLE Treffer aller Suchen (R2-Diagnostik):
+// zeigt, wie oft Google /goto-Tokens aussendet und wie oft der cite-Fallback
+// eingreifen musste.
+const viaCounts: Record<string, number> = {};
+for (const c of checks) {
+	for (const r of c.response?.results ?? []) {
+		const via = r.resolvedVia ?? "(unbekannt)";
+		viaCounts[via] = (viaCounts[via] ?? 0) + 1;
+	}
+}
+const viaLine = Object.entries(viaCounts)
+	.sort((a, b) => b[1] - a[1])
+	.map(([via, n]) => `${via}: ${n}`)
+	.join(", ");
+console.log(`URL-Auflösung über alle Treffer: ${viaLine || "(keine Treffer)"}`);
+
 for (const c of checks.filter((x) => !x.ok)) {
 	console.log(`  ✗ ${c.team}: ${c.problems.join(" | ")}`);
 }

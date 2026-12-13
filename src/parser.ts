@@ -8,12 +8,15 @@ import {
 	extractResultsFromDom as extractResultsImpl,
 	extractAiOverviewFromDom as extractAiImpl,
 } from "./parserDom.js";
+import type { ResolvedVia } from "./types.js";
 
 /** Ein roher Suchtreffer, wie aus dem DOM extrahiert. */
 export interface RawResult {
 	title: string;
 	url: string;
 	snippet: string;
+	/** Auflösungs-Pfad der URL (Diagnostik). */
+	resolvedVia?: ResolvedVia;
 }
 
 /**

@@ -104,6 +104,7 @@ async function googleSearchUnlocked(
 			title: r.title,
 			url: r.url,
 			snippet: r.snippet,
+			resolvedVia: r.resolvedVia,
 		}));
 
 		// Graceful Degrade: Teilausfälle werden annotiert statt geworfen.
