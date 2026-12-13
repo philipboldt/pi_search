@@ -24,23 +24,38 @@ const SEARCH_BOX = 'textarea[name="q"]';
  */
 export async function googleAiSearch(
 	prompt: string,
-	options: { language?: string } = {},
+	options: AiSearchOptions = {},
 ): Promise<string> {
 	// Seriell gegen parallele Tool-Calls (geteilter Browser-Context).
 	return withBrowserLock(() => googleAiSearchUnlocked(prompt, options));
 }
 
+/** Optionen der KI-Suche (spiegelt SearchOptions, ohne Treffer-Zahl). */
+interface AiSearchOptions {
+	language?: string;
+	signal?: AbortSignal;
+	onProgress?: (message: string) => void;
+}
+
 async function googleAiSearchUnlocked(
 	prompt: string,
-	options: { language?: string } = {},
+	options: AiSearchOptions,
 ): Promise<string> {
 	const trimmed = prompt.trim();
 	if (!trimmed) throw new GoogleSearchError("Prompt darf nicht leer sein.");
 
 	const hl = options.language ?? "de";
+	/** Schritt melden + Abbruch prüfen. */
+	const step = (msg: string) => {
+		options.onProgress?.(msg);
+		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
+	};
 
+	step("Rate-Limit…");
 	await throttleSearch();
+	step("Profil aufwarmsen…");
 	await warmUpProfile();
+	step("Seite laden & Query eintippen…");
 
 	const page = await newPage();
 	try {

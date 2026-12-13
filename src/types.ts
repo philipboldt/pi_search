@@ -31,4 +31,8 @@ export interface SearchOptions {
 	 * Snapshots werden in beiden Fällen nach jeder Suche gespeichert.
 	 */
 	cacheTtlMs?: number;
+	/** Abbruch-Signal (z. B. Pi-Tool-Abbruch via Esc). */
+	signal?: AbortSignal;
+	/** Fortschritts-Callback für die Tool-UI (Browser startet, tippt, scrollt…). */
+	onProgress?: (message: string) => void;
 }

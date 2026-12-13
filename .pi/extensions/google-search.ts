@@ -9,19 +9,54 @@
  *
  * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
  * persistenten Profil. Kein Bot-Erkennungsumgehung: Bei Captcha wird abgebrochen.
+ *
+ * Pi-native Integration (docs/extensions.md):
+ *  - executionMode "sequential": beide Tools teilen sich denselben Chrome/Context
+ *  - outputSchema/structuredContent: strukturiertes SearchResponse für Skripte
+ *  - isError: Captcha/Parser-Fehler kommen als Resultat (mit Grund) zurück
+ *  - signal/onUpdate: Abbruch + Fortschrittsanzeige in der Tool-UI
+ *  - renderCall/renderResult: kompakte TUI-Darstellung
  */
 import {
 	type ExtensionAPI,
 	type ExtensionCommandContext,
 } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { googleSearch } from "../../src/search.js";
 import { googleAiSearch } from "../../src/aiSearch.js";
 import { cacheStats, clearCache } from "../../src/persist.js";
+import { closeBrowser } from "../../src/browser.js";
+import type { SearchResponse } from "../../src/types.js";
+
+/** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
+type SearchToolDetails = SearchResponse & { error?: string };
+
+const RESULT_ITEM_SCHEMA = Type.Object({
+	position: Type.Number(),
+	title: Type.String(),
+	url: Type.String(),
+	snippet: Type.String(),
+});
+
+/** outputSchema der Websuche (loosely typed, damit beide Pfade passen). */
+const SEARCH_RESPONSE_SCHEMA = Type.Object({
+	query: Type.String(),
+	results: Type.Array(RESULT_ITEM_SCHEMA),
+	aiSummary: Type.Union([Type.String(), Type.Null()]),
+	searchedAt: Type.String(),
+	source: Type.String(),
+	error: Type.Optional(Type.String()),
+});
 
 export default function googleSearchExtension(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		ctx.ui.notify("Google-Suche-Tools geladen (google_search, google_ai_search)", "info");
+	});
+
+	// Browser beim Session-Ende sofort schließen (nicht auf den 5-min-Idle-Timer warten).
+	pi.on("session_shutdown", async () => {
+		await closeBrowser();
 	});
 
 	pi.registerTool({
@@ -30,6 +65,12 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		description:
 			"Websuche bei Google. Liefert die besten Treffer (Standard 10) als JSON-Struktur " +
 			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview).",
+		promptSnippet:
+			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache.",
+		promptGuidelines: [
+			"Use google_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
+			"Use google_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
+		],
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
 			numResults: Type.Optional(
@@ -46,19 +87,73 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				}),
 			),
 		}),
+		outputSchema: SEARCH_RESPONSE_SCHEMA,
 		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
 		// Tool-Calls würden Warmup/Tippen gegenseitig stören (SERP-Parse leer).
 		executionMode: "sequential",
-		async execute(_toolCallId, params) {
-			const response = await googleSearch(params.query, {
-				numResults: params.numResults,
-				language: params.language,
-				cacheTtlMs: params.cacheTtlMs,
-			});
-			return {
-				content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
-				details: response,
-			};
+
+		async execute(_toolCallId, params, signal, onUpdate) {
+			const progress = (msg: string) =>
+				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
+			try {
+				const response = await googleSearch(params.query, {
+					numResults: params.numResults,
+					language: params.language,
+					cacheTtlMs: params.cacheTtlMs,
+					signal,
+					onProgress: progress,
+				});
+				return {
+					content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
+					details: response,
+					structuredContent: response,
+				};
+			} catch (err) {
+				// Fehler als Resultat zurückgeben (isError), nicht werfen:
+				// Modell und Render sehen den Grund, Skripte bekommen structuredContent.
+				const message = err instanceof Error ? err.message : String(err);
+				const details: SearchToolDetails = {
+					query: params.query,
+					results: [],
+					aiSummary: null,
+					searchedAt: new Date().toISOString(),
+					source: "google",
+					error: message,
+				};
+				return {
+					content: [{ type: "text", text: `google_search fehlgeschlagen: ${message}` }],
+					details,
+					structuredContent: details,
+					isError: true,
+				};
+			}
+		},
+
+		renderCall(args, theme) {
+			let text = theme.fg("toolTitle", theme.bold("google_search ")) + theme.fg("muted", `"${args.query}"`);
+			if (args.numResults) text += theme.fg("accent", ` ×${args.numResults}`);
+			return new Text(text, 0, 0);
+		},
+
+		renderResult(result, { expanded }, theme) {
+			const details = result.details as SearchToolDetails | undefined;
+			if (!details) {
+				const text = result.content[0];
+				return new Text(text?.type === "text" ? text.text : "", 0, 0);
+			}
+			if (details.error) {
+				return new Text(theme.fg("error", `✗ ${details.error}`), 0, 0);
+			}
+			let text =
+				theme.fg("success", `${details.results.length} Treffer`) +
+				theme.fg("muted", ` · „${details.query}"`) +
+				(details.aiSummary ? theme.fg("accent", " · KI-Zusammenfassung ✓") : "");
+			if (expanded) {
+				text +=
+					"\n" +
+					details.results.map((r) => `  ${r.position}. ${r.title}\n     ${r.url}`).join("\n");
+			}
+			return new Text(text, 0, 0);
 		},
 	});
 
@@ -66,8 +161,12 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		name: "google_ai_search",
 		label: "Google AI Search",
 		description:
-			"Fragt nur die Google-KI-Suche (AI Overview / KI-Übersicht) zu einem Prompt ab " +
+			"Fragt nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) zu einem Prompt ab " +
 			"und gibt deren Zusammenfassung als Text zurück.",
+		promptSnippet: "Nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt.",
+		promptGuidelines: [
+			"Use google_ai_search when only the Google AI Overview (KI-Zusammenfassung) to a question is needed, without the result list.",
+		],
 		parameters: Type.Object({
 			prompt: Type.String({ description: "Die Frage oder der Prompt für die KI-Suche." }),
 			language: Type.Optional(
@@ -75,18 +174,46 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			),
 		}),
 		executionMode: "sequential",
-		async execute(_toolCallId, params) {
-			const summary = await googleAiSearch(params.prompt, { language: params.language });
-			return {
-				content: [{ type: "text", text: summary }],
-				details: { prompt: params.prompt, summary },
-			};
+
+		async execute(_toolCallId, params, signal, onUpdate) {
+			const progress = (msg: string) =>
+				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
+			try {
+				const summary = await googleAiSearch(params.prompt, {
+					language: params.language,
+					signal,
+					onProgress: progress,
+				});
+				return {
+					content: [{ type: "text", text: summary }],
+					details: { prompt: params.prompt, summary },
+				};
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				return {
+					content: [{ type: "text", text: `google_ai_search fehlgeschlagen: ${message}` }],
+					details: { prompt: params.prompt, summary: null, error: message },
+					isError: true,
+				};
+			}
+		},
+
+		renderCall(args, theme) {
+			const prompt = String((args as { prompt?: string }).prompt ?? "");
+			return new Text(theme.fg("toolTitle", theme.bold("google_ai_search ")) + theme.fg("muted", `"${prompt}"`), 0, 0);
+		},
+
+		renderResult(result, { expanded }, theme) {
+			const text = result.content[0];
+			const raw = text?.type === "text" ? text.text : "";
+			const shown = expanded ? raw : raw.slice(0, 300);
+			return new Text(theme.fg("accent", "KI: ") + shown, 0, 0);
 		},
 	});
 
 	pi.registerCommand("gsearch", {
 		description: "Google-Websuche: /gsearch <query>",
-		handler: async (args, ctx) => {
+		handler: async (args, ctx: ExtensionCommandContext) => {
 			const query = args.trim();
 			if (!query) {
 				ctx.ui.notify("Verwendung: /gsearch <suchbegriff>", "warning");
@@ -127,12 +254,12 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 					...stats.map((s) => {
 						const age =
 							s.maxAgeMs === null
-							? "kein JSON"
-							: s.maxAgeMs < 60_000
-								? `${Math.round(s.maxAgeMs / 1000)} s alt`
-								: s.maxAgeMs < 3_600_000
-									? `${Math.round(s.maxAgeMs / 60_000)} min alt`
-									: `${(s.maxAgeMs / 3_600_000).toFixed(1)} h alt`;
+								? "kein JSON"
+								: s.maxAgeMs < 60_000
+									? `${Math.round(s.maxAgeMs / 1000)} s alt`
+									: s.maxAgeMs < 3_600_000
+										? `${Math.round(s.maxAgeMs / 60_000)} min alt`
+										: `${(s.maxAgeMs / 3_600_000).toFixed(1)} h alt`;
 						return `${s.slug} — ${s.snapshots} Snapshots, ${age}`;
 					}),
 				];

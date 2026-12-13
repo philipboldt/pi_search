@@ -50,23 +50,36 @@ async function googleSearchUnlocked(
 
 	const numResults = Math.min(Math.max(options.numResults ?? 10, 1), 10);
 	const hl = options.language ?? "de";
+	/** Schritt melden + Abbruch prüfen (Pi-Tool-Abbruch via Esc). */
+	const step = (msg: string) => {
+		options.onProgress?.(msg);
+		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
+	};
 
 	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern,
 	// damit Google nicht unnötig oft kontaktiert wird. Standard: 24 h TTL,
 	// per cacheTtlMs überschätzbar (0 = immer frisch suchen).
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
+		step("Aus dem Cache…");
 		return { ...cached, results: cached.results.slice(0, numResults) };
 	}
 
+	step("Rate-Limit…");
 	await throttleSearch();
 	// Cold-Profil? Erst die Startseite „anfahren", dann suchen.
+	step("Profil aufwarmsen…");
 	await warmUpProfile();
 
+	step("Browser öffnen…");
 	const page = await newPage();
 	try {
+		step("Startseite laden & Query eintippen…");
 		await goToResultsPage(page, trimmed, hl);
 		assertNoCaptchaPage(page);
+
+		step("Ergebnisse abwarten…");
+		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
@@ -74,12 +87,14 @@ async function googleSearchUnlocked(
 		// Lazy-Loading: Google lädt weitere Treffer erst beim Scrollen nach.
 		// Also so lange wie ein Mensch lesen würde weiterscrollen, bis keine
 		// neuen Treffer mehr nachkommen (max. 6 Runden, 2 stabile Runden genügen).
+		step("SERP scrollen…");
 		await scrollUntilResultsStabilize(page);
 		await humanPause();
 
 		// Extraktion mit Retry: ein halb gerendertes SERP (Lazy-Loading,
 		// Consent-Overlay) kann h3-Treffer ohne auflösbare URLs enthalten –
 		// dann kurz warten und erneut parsen (mind. 3 Anläufe).
+		step("Treffer extrahieren…");
 		let rawResults = await page.evaluate(extractResultsFromDom);
 		for (let attempt = 0; rawResults.length === 0 && attempt < 2; attempt++) {
 			await page.waitForTimeout(2_500);
