@@ -25,12 +25,15 @@ import { getBrowserContext } from "./browser.js";
  *     Interstitial -> Delay parsen, nicht-leerer challengeString -> aufgeben.
  *   - Phase 2: gehaltene Tokens in Due-Zeit-Reihenfolge erneut fragen —
  *     jeweils nach dem im Interstitial genannten Delay (+ Margin),
- *     max. 2 Runden pro Token, Delay-Cap 120 s, Budget 250 s.
+ *     max. 3 Runden pro Token, Delay-Cap 120 s, Budget 400 s.
  *  Diagnose 9: mit redirect=manual + Referer lösten ALLE 27 Tokens
  *  (auch die in Diagnose 8 hangenden) sauber mit 302 — der Blind-Poll
  *  von v2 (30/90 s) entfällt zugunsten des page-deklarierten Delays.
  *  Diagnose 13: delayMillis = Resthaltedauer beim Ask-Zeitpunkt (der Hold
  *  wird nicht pro Ask neu ausgestellt); Ask nach delay+1 s -> 302.
+ *  Smoke v3.2 (2/8): der Re-Fetch wird mit 25–44 s NEU gehalten —
+ *  jeder Ask verlängert das Fenster. Ab Runde 2 wird deshalb mit
+ *  +5 s Slack gefragt (diag13s 302 hatte 2 s Slack, der Smoke 1.5 s).
  *  Jeder Ask loggt sein Outcome per stderr (serpmaven-artige
  *  Outcomes-Telemetrie), damit hängende Läufe sich selbst erklären.
  *
@@ -50,15 +53,22 @@ const TIMEOUT_MS = 8_000;
  */
 const HELD_WAIT_MAX_MS = 120_000;
 /** Runden pro gehaltenem Token (erneuter Versuch nach Delay). */
-const HELD_ROUNDS = 2;
+const HELD_ROUNDS = 3;
 /**
- * Sicherheitsabstand zum im Interstitial genannten Delay.
+ * Sicherheitsabstand zum im Interstitial genannten Delay (erster Re-Fetch).
  * Diagnose 13 löste mit +1 s; im Smoke (Margin 0.5 s) blieben Tokens hängen —
  * Re-Fetch knapp vor Reife hängt Google ggf. neu. 1.5 s Kosten, die keinen.
  */
 const HELD_MARGIN_MS = 1500;
-/** Gesamtbudget für Phase 2: zwei Runden à ≤120 s Delay + Margin. */
-const PHASE2_BUDGET_MS = 250_000;
+/**
+ * Zusätzlicher Slack ab dem zweiten Re-Fetch: der Re-Fetch wird mit
+ * 25–44 s NEU gehalten (Smoke v3.2), jeder Ask verlängert das Fenster.
+ * diag13s 302 hatten 2 s Slack über das deklarierte Delay hinaus —
+ * Runde 2+ fragt mit +5 s, damit der Ask sicher JENSEITIGS Fenster landet.
+ */
+const HELD_SLACK_MS = 5000;
+/** Gesamtbudget für Phase 2: drei Runden à ≤120 s Delay + Margin/Slack. */
+const PHASE2_BUDGET_MS = 400_000;
 const USER_AGENT =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REFERER = "https://www.google.com/search";
@@ -138,10 +148,16 @@ function logAnswer(href: string, outcome: string): void {
  * Ein /goto fragen (redirect=manual). Liefert link, heldDelayMs oder leer.
  * Refusal (Exit blockiert) wird im geteilten `state` vermerkt: Location
  * zeigt auf /sorry, oder der Body nennt weder Ziel noch Interstitial.
+ * `tag` steht im Outcome-Log (z.B. p1 / p2#2) und macht den Lauf lesbar.
  */
-async function askGoto(href: string, cookie: string, state: ResolveState): Promise<GotoAnswer> {
+async function askGoto(
+	href: string,
+	cookie: string,
+	state: ResolveState,
+	tag = "p1",
+): Promise<GotoAnswer> {
 	if (state.refused) {
-		logAnswer(href, "skip(refused)");
+		logAnswer(href, `${tag} skip(refused)`);
 		return {};
 	}
 	try {
@@ -160,17 +176,17 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 		if (location) {
 			if (isRefusalLocation(location)) {
 				state.refused = true;
-				logAnswer(href, "refused(sorry)");
+				logAnswer(href, `${tag} refused(sorry)`);
 				return {};
 			}
 			// Relativ-Auflösung absichern (Google nutzt absolute Location, aber sicher ist sicher).
 			const abs = new URL(location, href).toString();
 			if (isDestination(abs)) {
-				logAnswer(href, `302 -> ${abs.slice(0, 64)}`);
+				logAnswer(href, `${tag} 302 -> ${abs.slice(0, 64)}`);
 				return { link: abs };
 			}
 			// Redirect auf Google-eigene Seite: kein Ziel, aber auch kein Hold.
-			logAnswer(href, "hop(google)");
+			logAnswer(href, `${tag} hop(google)`);
 		}
 		// 200/402/…: Body auf Interstitial-Deklarationen prüfen.
 		const body = await res.text();
@@ -181,7 +197,7 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 			body.includes("/goto?") || body.includes("delayMillis") || body.includes("challengeString");
 		if (!interstitial) {
 			state.refused = true;
-			logAnswer(href, `refused(body ${body.length}B)`);
+			logAnswer(href, `${tag} refused(body ${body.length}B)`);
 			return {};
 		}
 		// JS-Challenge NUR bei nicht-lehem challengeString werten — Diagnose 10:
@@ -189,17 +205,17 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 		// Challenge-String ist keine Challenge (serpmaven: group(1) truthy-Check).
 		const challenge = body.match(RE_CHALLENGE);
 		if (challenge && challenge[1].length > 0) {
-			logAnswer(href, `challenge(${challenge[1].length})`);
+			logAnswer(href, `${tag} challenge(${challenge[1].length})`);
 			return {};
 		}
 		const meta = body.match(RE_META_REFRESH);
 		if (meta) {
 			const delay = Number.parseInt(meta[1], 10) * 1000;
 			if (delay > 0 && delay <= HELD_WAIT_MAX_MS) {
-				logAnswer(href, `held ${delay}ms`);
+				logAnswer(href, `${tag} held ${delay}ms`);
 				return { heldDelayMs: delay };
 			}
-			logAnswer(href, `held ${delay}ms>cap`);
+			logAnswer(href, `${tag} held ${delay}ms>cap`);
 			return {};
 		}
 		const delay = body.match(RE_DELAY_MILLIS);
@@ -208,24 +224,24 @@ async function askGoto(href: string, cookie: string, state: ResolveState): Promi
 			const ms =
 				Number.parseInt(delay[1], 10) + (cont ? Number.parseInt(cont[1], 10) : 0);
 			if (ms > 0 && ms <= HELD_WAIT_MAX_MS) {
-				logAnswer(href, `held ${ms}ms`);
+				logAnswer(href, `${tag} held ${ms}ms`);
 				return { heldDelayMs: ms };
 			}
-			logAnswer(href, `held ${ms}ms>cap`);
+			logAnswer(href, `${tag} held ${ms}ms>cap`);
 			return {};
 		}
 		const redir = body.match(RE_REDIRECT_URL);
 		if (redir) {
 			const abs = new URL(redir[1], href).toString();
 			if (isDestination(abs)) {
-				logAnswer(href, `bodyredir -> ${abs.slice(0, 64)}`);
+				logAnswer(href, `${tag} bodyredir -> ${abs.slice(0, 64)}`);
 				return { link: abs };
 			}
 		}
-		logAnswer(href, `empty(${body.length}B)`);
+		logAnswer(href, `${tag} empty(${body.length}B)`);
 		return {};
 	} catch (err) {
-		logAnswer(href, `error(${err instanceof Error ? err.message : "?"})`);
+		logAnswer(href, `${tag} error(${err instanceof Error ? err.message : "?"})`);
 		return {};
 	}
 }
@@ -267,7 +283,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
 /**
  * Alle /goto-hrefs auflösen (Dedupe, max. 4 parallel).
  * Phase 1: sofort-Fragen; Phase 2: gehaltene Tokens nach ihrem deklarierten
- * Delay erneut fragen (max. 2 Runden, Budget 250 s, Esc-abrechbar).
+ * Delay erneut fragen (max. 3 Runden, Budget 400 s, Esc-abrechbar).
  * Am Ende: Outcome-Summary auf stderr.
  * @returns Map href -> finale Ziel-URL (nur erfolgreiche Einträge;
  *          der Rest fällt in search.ts auf den cite-Fallback zurück).
@@ -307,7 +323,10 @@ export async function resolveGotoTargets(
 	while (held.length > 0) {
 		held.sort((a, b) => a.dueAt - b.dueAt);
 		const item = held.shift() as { href: string; dueAt: number; round: number };
-		const waitMs = Math.max(0, item.dueAt - Date.now()) + HELD_MARGIN_MS;
+		// Ab dem zweiten Re-Fetch (+5 s Slack): der Ask soll sicher JENSEITIGS
+		// (vom letzten Ask verlängerte) Fenster landen — Smoke v3.2.
+		const slack = item.round > 1 ? HELD_SLACK_MS : 0;
+		const waitMs = Math.max(0, item.dueAt - Date.now()) + HELD_MARGIN_MS + slack;
 		if (Date.now() + waitMs > budgetEnd) {
 			// Budget reicht nicht mehr für diesen und die übrigen (gleich sortiert).
 			break;
@@ -317,7 +336,7 @@ export async function resolveGotoTargets(
 			summary();
 			return resolved;
 		}
-		const ans = await askGoto(item.href, cookie, state);
+		const ans = await askGoto(item.href, cookie, state, `p2#${item.round}`);
 		if (ans.link) {
 			resolved.set(item.href, ans.link);
 		} else if (state.refused) {
