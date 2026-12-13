@@ -9,7 +9,8 @@ export interface SearchResult {
 	 * Wie die URL aufgelöst wurde (Diagnostik):
 	 *  - "direct": direktes externes href
 	 *  - "url-q":  google.com/url?q=<Klartext>-Redirect
-	 *  - "goto":   /goto-CAES-Blob per in-page fetch aufgelöst
+	 *  - "goto":   /goto-CAES-Blob node-seitig mit Chrome-Session-Cookies
+	 *             aufgelöst (src/resolveGoto.ts)
 	 *  - "cite":   <cite>-Brotkrume als Fallback (goto fehlgeschlagen)
 	 */
 	resolvedVia?: ResolvedVia;

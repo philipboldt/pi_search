@@ -17,6 +17,8 @@ export interface RawResult {
 	snippet: string;
 	/** Auflösungs-Pfad der URL (Diagnostik). */
 	resolvedVia?: ResolvedVia;
+	/** CAES-Blob-Href (/goto) — von search.ts node-seitig aufzulösen. */
+	gotoHref?: string;
 }
 
 /**
@@ -29,12 +31,8 @@ export interface ParseStats {
 	entries: number;
 	/** Einträge ohne auflösbare URL (verworfen). */
 	dropped: number;
-	/** Einträge mit /goto-href (Auflösungs-Kandidaten). */
+	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
 	gotoPending: number;
-	/** davon erfolgreich per fetch aufgelöst. */
-	gotoResolved: number;
-	/** davon fehlgeschlagen (cite-Fallback bleibt ggf. stehen). */
-	gotoFailed: number;
 	/**
 	 * Selector-Canary: "ok" = strukturelle Anker (div.yuRUbf /
 	 * a[jsname=UWckNb]) vorhanden; "drift" = Google hat das Layout geändert

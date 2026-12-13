@@ -31,10 +31,13 @@ try {
 	console.log(`Treffer: ${results.length}`);
 	console.log(
 		`Diagnose: entries=${stats.entries} dropped=${stats.dropped} ` +
-			`goto=${stats.gotoResolved}/${stats.gotoPending} aufgelöst, failed=${stats.gotoFailed}`,
+			`gotoPending=${stats.gotoPending} canary=${stats.canary}` +
+			(stats.gotoPending > 0 ? " (werden node-seitig via resolveGoto.ts aufgelöst)" : ""),
 	);
 	for (const [i, r] of results.slice(0, 10).entries()) {
-		console.log(`  ${i + 1}. ${r.title}\n     ${r.url}\n     ${(r.snippet || "").slice(0, 100)}…`);
+		console.log(
+			`  ${i + 1}. ${r.title} [${r.resolvedVia}]\n     ${r.url}\n     ${(r.snippet || "").slice(0, 100)}…`,
+		);
 	}
 	console.log(`\nAI Overview: ${aiSummary ? aiSummary.slice(0, 300) + "…" : "(keine)"}`);
 } finally {

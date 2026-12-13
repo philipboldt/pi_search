@@ -9,6 +9,7 @@ import {
 } from "./browser.js";
 import { ARTIFACT_DIR } from "./paths.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
+import { resolveGotoTargets } from "./resolveGoto.js";
 import { throttleSearch } from "./rateLimit.js";
 import { humanScroll, humanPause, humanType } from "./human.js";
 import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
@@ -99,20 +100,37 @@ async function googleSearchUnlocked(
 			await page.waitForTimeout(2_500);
 			parsed = await page.evaluate(extractResultsFromDom);
 		}
-		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => ({
-			position: i + 1,
-			title: r.title,
-			url: r.url,
-			snippet: r.snippet,
-			resolvedVia: r.resolvedVia,
-		}));
+
+		// /goto-Auflösung (node-seitig, src/resolveGoto.ts): der In-Page-Fetch
+		// starb am CORS-Sieg des Cross-Origin-Redirects bzw. am Interstitial
+		// ohne Session-Cookie. Node-fetch kennt kein CORS und bekommt die
+		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel.
+		const gotoHrefs = parsed.results
+			.filter((r) => r.gotoHref)
+			.map((r) => r.gotoHref as string);
+		const gotoMap =
+			gotoHrefs.length > 0
+				? await resolveGotoTargets(gotoHrefs)
+				: new Map<string, string>();
+
+		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => {
+			const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
+			return {
+				position: i + 1,
+				title: r.title,
+				url: target ?? r.url,
+				snippet: r.snippet,
+				resolvedVia: target ? "goto" : r.resolvedVia,
+			};
+		});
 
 		// Graceful Degrade: Teilausfälle werden annotiert statt geworfen.
 		// Nur ein SERP, das überhaupt nicht gerendert hat (kein #rso/#search,
 		// keine yuRUbf-Blöcke), ist ein echter Fehler.
 		const notes: string[] = [];
-		if (parsed.stats.gotoFailed > 0) {
-			notes.push(`${parsed.stats.gotoFailed} /goto-URL(s) nicht auflösbar`);
+		const gotoFailed = gotoHrefs.length - gotoMap.size;
+		if (gotoFailed > 0) {
+			notes.push(`${gotoFailed} /goto-URL(s) nicht auflösbar (cite-Fallback)`);
 		}
 		if (parsed.stats.dropped > 0) {
 			notes.push(`${parsed.stats.dropped} Treffer ohne auflösbare URL verworfen`);
