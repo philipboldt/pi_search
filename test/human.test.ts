@@ -8,6 +8,7 @@ import {
 	humanPause,
 	humanScroll,
 	humanApproachAndClick,
+	humanType,
 } from "../src/human.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,6 +45,30 @@ test("Human: Scroll-Animation auf SERP-Fixture", async (t) => {
 	// Nach scrollen sollte die Seite tatsächlich weiter gerollt sein.
 	const scrollY = await page.evaluate(() => window.scrollY);
 	assert.ok(scrollY > 0, `Nach humanScroll: scrollY ${scrollY}, erwartet > 0`);
+});
+
+test("Human: Tippen füllt das Eingabefeld komplett", async (t) => {
+	const browser = await chromium.launch({ headless: true });
+	const page = await browser.newPage();
+	t.after(() => browser.close());
+
+	await page.goto("file:///" + FIXTURE.replace(/\\/g, "/"));
+	await page.evaluate(() => {
+		const ta = document.createElement("textarea");
+		ta.name = "q";
+		document.body.appendChild(ta);
+	});
+
+	const text = "Playwright Stealth Test";
+	const start = Date.now();
+	await humanType(page, 'textarea[name="q"]', text);
+	const elapsed = Date.now() - start;
+
+	const value = await page.locator('textarea[name="q"]').inputValue();
+	assert.equal(value, text, "Eingegebener Text stimmt nicht überein");
+	// Zeichenweises Tippen muss messbar dauert haben (nicht ein Rutsch):
+	// ~24 Zeichen × min. 60 ms => mindestens ~1.4 s.
+	assert.ok(elapsed > 1_000, `humanType war zu schnell (${elapsed} ms) – kein Zeichen-für-Zeichen-Tippen`);
 });
 
 test("Human: Maus-Approach-Klick auf Fixture-Button", async (t) => {

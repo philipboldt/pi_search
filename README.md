@@ -21,19 +21,28 @@ autonom aufgerufen werden.
 ```
 .pi/extensions/google-search.ts   Pi-Extension: registriert die Tools
 src/
-  browser.ts    Chrome-Verwaltung (sichtbar, persistentes Profil, Idle-Close, Consent)
+  browser.ts    Chrome-Verwaltung (sichtbar, persistentes Profil, Idle-Close,
+                Consent-Modal/Redirect, Profil-Warmup über die Startseite)
   search.ts     Google-Websuche: Query → Treffer + KI-Zusammenfassung
   aiSearch.ts   nur die KI-Zusammenfassung
   parser.ts     typsichere Oberfläche der DOM-Extraktion
-  parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber serialisiert)
-  rateLimit.ts  min. 5 s Abstand zwischen Suchen
-  human.ts      menschliche Anmutung (zufällige Viewports, natürliches
-                Scrollen, Pausen, Maus-Approach)
+  parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber
+                serialisiert; /goto-Blob-Auflösung, cite-Brotkrumen)
+  persist.ts    SERP-Snapshots (.cache/google/) + optionaler Response-Cache
+  rateLimit.ts  zufälliger Abstand zwischen Suchen (8–25 s)
+  human.ts      menschliche Anmutung (zufällige Viewports, Scroll-Kurven,
+                Pausen, Maus-Approach, Tippen Zeichen für Zeichen)
+  stealth.ts    Init-Script + Launch-Args (navigator.webdriver, chrome-APIs,
+                plugins, languages, vendor, permissions, Accept-Language)
+  captcha.ts    Captcha-Erkennung + menschliche Checkbox-Lösung
   errors.ts     CaptchaError / GoogleSearchError
 test/
-  parser.test.ts   Unit-Tests gegen HTML-Fixtures (headless)
-  human.test.ts    Unit-Tests der menschlichen Anmutung (headless)
-  live.ts          Live-Smoke-Test gegen echtes google.com
+  parser.test.ts    Unit-Tests gegen HTML-Fixtures (headless)
+  human.test.ts     Unit-Tests der menschlichen Anmutung (headless)
+  stealth.test.ts   Fingerprint-Verifikation (webdriver, plugins, chrome-APIs)
+  live.ts           Live-Smoke-Test gegen echtes google.com
+  offline.ts        Parser gegen gespeicherte Snapshots (ohne Google)
+  debug-dom.ts      DOM-Struktur-Diagnose (offline-first, --live erzwingt)
 ```
 
 ## Setup
@@ -57,12 +66,27 @@ Datei nach `~/.pi/agent/extensions/` kopieren).
 
 oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` auf.
 
-### Kommandozeile (Live-Test)
+### Kommandozeile
 
 ```bash
-npm run test:live                 # feste Demo-Suche
+npm run test:live                 # feste Demo-Suche (sichtbarer Chrome)
 npm run test:live "Deine Anfrage"
+npm run test:offline              # Parser gegen gespeicherten Snapshot (headless)
+npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 ```
+
+## SERP-Snapshots & Cache (`.cache/google/`)
+
+Nach jeder Suche (und auch bei Fehlern) wird das **rohe Ergebnis-HTML** plus
+die geparste Response unter `.cache/google/<query-slug>/<zeitstempel>.json|.html`
+espeichert (gitignored, letzte 5 pro Query). Dadurch:
+
+- **Parser/DOM-Analyse offline**: `npm run test:offline` und `npm run debug:dom`
+  laufen headless gegen den Snapshot – kein zweiter Google-Besuch.
+- **Optionaler Response-Cache**: `googleSearch(query, { cacheTtlMs: 600_000 })`
+  liefert eine gespeicherte Response ≤ 10 min alt direkt aus, ohne Google.
+  Ohne `cacheTtlMs` wird immer frisch gesucht (Snapshots werden trotzdem
+  gespeichert).
 
 Ergebnis (JSON-Struktur):
 
@@ -85,16 +109,31 @@ npm test        # Parser-Unit-Tests gegen lokale HTML-Fixtures (headless, offlin
 npm run typecheck
 ```
 
-## Design-Grenzen (bewusst)
+## Anti-Erkennung (Was Google „menschlich" findet)
 
-- **Kein Umgehen der Bot-Erkennung**: Bei Captcha (`CaptchaError`) wird abgebrochen.
-- **Menschliche Anmutung, kein aggressives Spoofing**: Zufällige, stabile
-  Viewport-Größen, natürliches Scrollen mit Pausen und menschliche
-  Maus-Approach – ein normaler, erkennbarer Chrome, der wie ein
-  menschlicher Besucher wirkt.
-- **Rate-Limit**: mindestens 5 Sekunden Abstand zwischen zwei Suchen.
-- **Consent nur einmal**: Das Cookie-Banner wird wie bei einem normalen Besucher
-  bestätigt; das Profil persistiert die Entscheidung.
+Angelehnt an die Evasions-Module von puppeteer-extra-plugin-stealth /
+playwright-stealth, adaptiert für Playwright + Google:
+
+1. **Navigations-Reihenfolge**: Cold-Profil fährt zuerst die google-Startseite
+   an (Warmup), dann wird die Query ins Suchfeld **getippt** (Zeichen für
+   Zeichen mit Denk-Pausen) statt direkt auf `/search?q=…` zu springen.
+2. **Stealth-Init-Script**: `navigator.webdriver → undefined`,
+   `window.chrome`-Emulation (runtime/csi/loadTimes), plugins, languages,
+   vendor `Google Inc.`, permissions-API, iframe-contentWindow.
+3. **Launch-Flags**: `--disable-blink-features=AutomationControlled`,
+   `--enable-automation` raus, Locale `de-DE`, `Accept-Language`-Header
+   konsistent zur JS-Umgebung (Consistency-Checks).
+4. **Menschliche Anmutung**: zufällige Viewports, Scroll-Kurven mit
+   Abbremsen, Maus-Approach mit Jitter + RoH-Klicks (down/up),
+   Consent-Modal wird wie von einem Besucher weggeklickt.
+5. **Rate-Limit**: zufälliger Abstand 8–25 s zwischen Suchen.
+6. **Captcha-Recovery-Ladder**: bei Prüfaufforderung menschlicher
+   Checkbox-Klick → ein Neustart → erst dann `CaptchaError`.
+7. **Kein aggressives Spoofing**: WebGL/GPU/Media-Codecs bleiben echt
+   (sichtbarer Chrome auf echter Hardware).
+
+**Grenzen**: IP-Reputation und TLS-Fingerprinting (JA4) liegen unterhalb
+aller JS-Patches – bei blockierter IP hilft nur ein Netzwerkwechsel.
 
 ## Troubleshooting
 

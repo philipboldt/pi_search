@@ -1,13 +1,25 @@
-import { newPage, handleConsentPage, scheduleIdleClose } from "./browser.js";
+import {
+	newPage,
+	handleConsentPage,
+	warmUpProfile,
+	scheduleIdleClose,
+} from "./browser.js";
 import { extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
-import { humanScroll, humanPause } from "./human.js";
-import { assertNoCaptcha } from "./search.js";
+import { humanScroll, humanPause, humanType } from "./human.js";
+import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
 import { GoogleSearchError } from "./errors.js";
+import { saveSnapshot } from "./persist.js";
+
+const GOOGLE_HOME = "https://www.google.com/";
+const SEARCH_BOX = 'textarea[name="q"]';
 
 /**
  * Nur die Google-KI-Zusammenfassung (AI Overview) für einen Prompt abfragen.
  * Gibt den bereinigten Zusammenfassungstext zurück.
+ *
+ * Gleiche Anti-Erkennungs-Strategie wie googleSearch: Warmup,
+ * Startseite statt Direkt-URL, menschliches Tippen ins Suchfeld.
  */
 export async function googleAiSearch(
 	prompt: string,
@@ -19,13 +31,34 @@ export async function googleAiSearch(
 	const hl = options.language ?? "de";
 
 	await throttleSearch();
+	await warmUpProfile();
 
 	const page = await newPage();
 	try {
-		const url = `https://www.google.com/search?q=${encodeURIComponent(trimmed)}&hl=${encodeURIComponent(hl)}`;
-		await page.goto(url, { waitUntil: "domcontentloaded" });
+		// Startseite laden + Query eintippen (wie googleSearch.goToResultsPage).
+		await page.goto(GOOGLE_HOME, { waitUntil: "domcontentloaded" });
 		await handleConsentPage(page);
-		assertNoCaptcha(page.url());
+
+		const box = page.locator(SEARCH_BOX).first();
+		const boxVisible = await box.isVisible({ timeout: 8_000 }).catch(() => false);
+		if (boxVisible) {
+			await humanPause(400, 1_200);
+			await humanType(page, SEARCH_BOX, trimmed);
+			await humanPause(200, 600);
+			await page.keyboard.press("Enter");
+			await page.waitForURL(/\/search\?/, { timeout: 15_000 }).catch(() => {});
+		}
+		if (!page.url().includes("/search")) {
+			const url = `https://www.google.com/search?q=${encodeURIComponent(trimmed)}&hl=${encodeURIComponent(hl)}`;
+			await page.goto(url, { waitUntil: "domcontentloaded" });
+			await handleConsentPage(page);
+		}
+
+		// Captcha früh erkennen und menschlich lösen.
+		if (await detectCaptchaPrompt(page)) {
+			await resolveCaptchaPrompt(page);
+			await page.waitForSelector("#search, #rso", { timeout: 15_000 }).catch(() => {});
+		}
 
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// AI Overview lädt verzögert; etwas Geduld und erneuter Versuch.
@@ -44,6 +77,8 @@ export async function googleAiSearch(
 				"Keine KI-Zusammenfassung auf der Seite gefunden (nicht jede Query hat eine AI Overview).",
 			);
 		}
+		// Snapshot zur Offline-Analyse speichern (darf nie kippen).
+		void saveSnapshot(trimmed, await page.content());
 		return summary;
 	} finally {
 		await page.close().catch(() => {});

@@ -24,4 +24,11 @@ export interface SearchOptions {
 	numResults?: number;
 	/** Sprachparameter für Google (z. B. "de", "en"). Standard "de". */
 	language?: string;
+	/**
+	 * Cache-Alter in Millisekunden: Eine gespeicherte Response für dieselbe
+	 * Query, die nicht älter ist, wird direkt ausgeliefert (kein Google-
+	 * Besuch). 0/fehlend = immer frisch suchen. Snapshots werden in
+	 * beiden Fällen nach jeder Suche gespeichert (zur DOM-Analyse).
+	 */
+	cacheTtlMs?: number;
 }

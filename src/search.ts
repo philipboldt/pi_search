@@ -1,14 +1,35 @@
 import * as path from "node:path";
-import { newPage, handleConsentPage, scheduleIdleClose, closeBrowser } from "./browser.js";
+import {
+	newPage,
+	handleConsentPage,
+	warmUpProfile,
+	scheduleIdleClose,
+	closeBrowser,
+} from "./browser.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
-import { humanScroll, humanPause } from "./human.js";
+import { humanScroll, humanPause, humanType } from "./human.js";
+import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
 import { CaptchaError, GoogleSearchError } from "./errors.js";
+import { saveSnapshot, loadCachedResponse } from "./persist.js";
+import type { Page } from "playwright";
 import type { SearchOptions, SearchResponse, SearchResult } from "./types.js";
+
+const GOOGLE_HOME = "https://www.google.com/";
+const SEARCH_BOX = 'textarea[name="q"]';
 
 /**
  * Google-Websuche: liefert die besten Treffer (Standard 5) als JSON-Struktur
  * UND die Zusammenfassung aus der Google-KI-Suche (AI Overview).
+ *
+ * Navigations-Strategie (wichtigstes Anti-Erkennungs-Paket):
+ *  1. Warmup: frisches Profil zuerst auf der google-Startseite vorbeibringen
+ *  2. Startseite laden (nicht direkt /search?q=… – Direct-SERP-Hits sind
+ *     das stärkste Bot-Signal)
+ *  3. Query wie ein Mensch ins Suchfeld TYPEN und Enter drücken
+ *  4. Fallback auf Direkt-URL, falls das Suchfeld fehlt
+ * Captcha wird früh erkannt und mit einem Recovery-Ladder behandelt
+ * (menschlicher Klick → ggf. neuer Versuch → erst dann Abbruch).
  */
 export async function googleSearch(
 	query: string,
@@ -20,14 +41,21 @@ export async function googleSearch(
 	const numResults = Math.min(Math.max(options.numResults ?? 5, 1), 10);
 	const hl = options.language ?? "de";
 
+	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern,
+	// damit Google (und die DOM-Analyse) nicht unnötig oft kontaktiert wird.
+	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? 0);
+	if (cached) {
+		return { ...cached, results: cached.results.slice(0, numResults) };
+	}
+
 	await throttleSearch();
+	// Cold-Profil? Erst die Startseite „anfahren", dann suchen.
+	await warmUpProfile();
 
 	const page = await newPage();
 	try {
-		const url = `https://www.google.com/search?q=${encodeURIComponent(trimmed)}&hl=${encodeURIComponent(hl)}&num=20`;
-		await page.goto(url, { waitUntil: "domcontentloaded" });
-		await handleConsentPage(page);
-		assertNoCaptcha(page.url());
+		await goToResultsPage(page, trimmed, hl);
+		assertNoCaptchaPage(page);
 
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
@@ -50,26 +78,21 @@ export async function googleSearch(
 
 		const aiSummary = await page.evaluate(extractAiOverviewFromDom);
 
-		return {
+		// Snapshot für spätere Offline-Analyse (Parser-Tests, DOM-Debug)
+		// und Cache-Auslieferung speichern. Darf die Suche nie kippen.
+		const response: SearchResponse = {
 			query: trimmed,
 			results,
 			aiSummary,
 			searchedAt: new Date().toISOString(),
 			source: "google",
 		};
+		void saveSnapshot(trimmed, await page.content(), response);
+
+		return response;
 	} catch (err) {
-		// Diagnose: Screenshot + URL bei Fehler speichern (kein Bypass, nur Analyse).
-		try {
-			const fs = await import("node:fs");
-			const dir = path.resolve(process.cwd(), "test-artifacts");
-			fs.mkdirSync(dir, { recursive: true });
-			const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-			await page.screenshot({ path: path.join(dir, `error-${stamp}.png`), fullPage: false });
-			fs.writeFileSync(path.join(dir, `error-${stamp}.txt`), `URL: ${page.url()}\nFehler: ${err instanceof Error ? err.message : String(err)}`);
-			console.error(`[diagnose] Screenshot + URL in test-artifacts/ gespeichert (error-${stamp}.png)`);
-		} catch {
-			// Diagnose darf den Originalfehler nie verdecken
-		}
+		// Diagnose: Screenshot + URL + rohes HTML bei Fehler speichern.
+		await saveDiagnostics(page, err, trimmed);
 		throw err;
 	} finally {
 		await page.close().catch(() => {});
@@ -77,10 +100,110 @@ export async function googleSearch(
 	}
 }
 
-/** Captcha-Erkennung: bei Prüfaufforderung abbrechen, niemals umgehen. */
+/**
+ * Ankunft auf der Ergebnis-Seite:
+ *  - Startseite laden, Consent bestätigen
+ *  - Suchfeld finden und Query menschlich eintippen + Enter
+ *  - Fallback: Direkt-URL (falls kein Suchfeld / seltsame Weiterleitung)
+ */
+async function goToResultsPage(page: Page, query: string, hl: string): Promise<void> {
+	await page.goto(GOOGLE_HOME, { waitUntil: "domcontentloaded" });
+	await handleConsentPage(page);
+
+	const box = page.locator(SEARCH_BOX).first();
+	const boxVisible = await box.isVisible({ timeout: 8_000 }).catch(() => false);
+
+	if (boxVisible) {
+		// Kurze „Landephähe"-Pause, dann wie ein Mensch: Maus-Approach + Tippen.
+		await humanPause(400, 1_200);
+		await humanType(page, SEARCH_BOX, query);
+		await humanPause(200, 600); // kurze Pause vor Enter
+		await page.keyboard.press("Enter");
+		await page.waitForURL(/\/search\?/, { timeout: 15_000 }).catch(() => {});
+		// Falls Google trotzdem auf der Startseite geblieben ist: Fallback.
+		if (!page.url().includes("/search")) {
+			await goToResultsViaUrl(page, query, hl);
+		}
+	} else {
+		await goToResultsViaUrl(page, query, hl);
+	}
+}
+
+/** Fallback: Direkt-Navigation auf die Ergebnis-Seite. */
+async function goToResultsViaUrl(page: Page, query: string, hl: string): Promise<void> {
+	const url = `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=${encodeURIComponent(hl)}&num=20`;
+	await page.goto(url, { waitUntil: "domcontentloaded" });
+	await handleConsentPage(page);
+}
+
+/**
+ * Captcha-Erkennung + Recovery-Ladder:
+ *  1. Früh prüfen (URL ODER reCAPTCHA-Frame auf der Seite)
+ *  2. Menschliche Checkbox-Lösung versuchen (captcha.ts)
+ *  3. Ein Neustart der Suche auf frischer Seite
+ *  4. Erst dann CaptchaError
+ */
+async function assertNoCaptchaPage(page: Page): Promise<void> {
+	if (!(await detectCaptchaPrompt(page))) return;
+
+	// Versuch 1: menschliche Lösung auf dieser Seite.
+	try {
+		await resolveCaptchaPrompt(page);
+		await page.waitForSelector("#search, #rso", { timeout: 15_000 }).catch(() => {});
+		if (!(await detectCaptchaPrompt(page))) return;
+	} catch {
+		// CaptchaError von resolveCaptchaPrompt -> Neustart-Versuch unten
+	}
+
+	// Versuch 2: Seite neu aufmachen und die Suche wiederholen (einmalig).
+	await humanPause(2_000, 4_000); // wie ein Mensch, der kurz nachdenkt
+	const query = new URL(page.url()).searchParams.get("q");
+	if (query) {
+		await goToResultsViaUrl(page, query, "de");
+		if (!(await detectCaptchaPrompt(page))) {
+			try {
+				await resolveCaptchaPrompt(page);
+			} catch {
+				// durchgereicht unten
+			}
+		}
+	}
+
+	if (await detectCaptchaPrompt(page)) {
+		throw new CaptchaError(
+			"Google-Prüfung auch nach menschlichem Klick + Neustart nicht gelöst.",
+		);
+	}
+}
+
+/** Captcha-Prüfung an der URL (für aiSearch.ts, das die Seite selbst führt). */
 export function assertNoCaptcha(url: string): void {
 	if (/google\.[a-z.]+\/sorry\//i.test(url) || /[?&]captcha/i.test(url)) {
 		throw new CaptchaError();
+	}
+}
+
+/** Diagnose-Artefakte: Screenshot + URL/Text + HTML-Snapshot bei jedem Suchfehler. */
+async function saveDiagnostics(page: Page, err: unknown, query: string): Promise<void> {
+	try {
+		const fs = await import("node:fs");
+		const dir = path.resolve(process.cwd(), "test-artifacts");
+		fs.mkdirSync(dir, { recursive: true });
+		const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+		const html = await page.content().catch(() => "");
+		if (html) {
+			fs.writeFileSync(path.join(dir, `error-${stamp}.html`), html);
+			// Zusätzlich als Snapshot ablegen, damit debug-dom/offline ihn findet.
+			void saveSnapshot(query, html);
+		}
+		await page.screenshot({ path: path.join(dir, `error-${stamp}.png`), fullPage: false });
+		fs.writeFileSync(
+			path.join(dir, `error-${stamp}.txt`),
+			`URL: ${page.url()}\nFehler: ${err instanceof Error ? err.message : String(err)}`,
+		);
+		console.error(`[diagnose] Screenshot + URL in test-artifacts/ gespeichert (error-${stamp}.png)`);
+	} catch {
+		// Diagnose darf den Originalfehler nie verdecken
 	}
 }
 

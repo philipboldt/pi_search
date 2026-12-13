@@ -1,0 +1,38 @@
+/**
+ * Offline-Parser-Test gegen gespeicherte SERP-Snapshots (.cache/google/).
+ * Kein Google-Besuch, kein sichtbarer Browser – headless setContent.
+ *
+ *   npm run test:offline              # neuester Snapshot (alle Queries)
+ *   npx tsx test/offline.ts "query"   #Snapshot einer bestimmten Query
+ */
+import { chromium } from "playwright";
+import * as fs from "node:fs/promises";
+import { latestSnapshotHtml } from "../src/persist.js";
+import { extractResultsFromDom, extractAiOverviewFromDom } from "../src/parser.js";
+
+const query = process.argv[2];
+const snapshot = await latestSnapshotHtml(query);
+if (!snapshot) {
+	console.error("Kein Snapshot gefunden. Erst einmal `npm run test:live` ausführen.");
+	process.exit(1);
+}
+
+console.log(`Snapshot: ${snapshot}\n`);
+const html = await fs.readFile(snapshot, "utf8");
+
+const browser = await chromium.launch({ headless: true });
+try {
+	const page = await browser.newPage();
+	await page.setContent(html);
+
+	const results = await page.evaluate(extractResultsFromDom);
+	const aiSummary = await page.evaluate(extractAiOverviewFromDom);
+
+	console.log(`Treffer: ${results.length}`);
+	for (const [i, r] of results.slice(0, 10).entries()) {
+		console.log(`  ${i + 1}. ${r.title}\n     ${r.url}\n     ${(r.snippet || "").slice(0, 100)}…`);
+	}
+	console.log(`\nAI Overview: ${aiSummary ? aiSummary.slice(0, 300) + "…" : "(keine)"}`);
+} finally {
+	await browser.close();
+}

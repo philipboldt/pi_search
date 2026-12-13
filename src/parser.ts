@@ -16,5 +16,5 @@ export interface RawResult {
 	snippet: string;
 }
 
-export const extractResultsFromDom: () => RawResult[] = extractResultsImpl;
+export const extractResultsFromDom: () => Promise<RawResult[]> = extractResultsImpl;
 export const extractAiOverviewFromDom: () => string | null = extractAiImpl;
