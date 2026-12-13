@@ -5,7 +5,6 @@ import {
 	warmUpProfile,
 	scheduleIdleClose,
 	closeBrowser,
-	withBrowserLock,
 	getBrowserContext,
 	brokerWasCold,
 } from "./browser.js";
@@ -16,7 +15,12 @@ import { throttleSearch } from "./rateLimit.js";
 import { humanScroll, humanPause, humanType } from "./human.js";
 import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
 import { CaptchaError, GoogleSearchError } from "./errors.js";
-import { saveSnapshot, loadCachedResponse, DEFAULT_CACHE_TTL_MS } from "./persist.js";
+import {
+	saveSnapshot,
+	upgradeSnapshot,
+	loadCachedResponse,
+	DEFAULT_CACHE_TTL_MS,
+} from "./persist.js";
 import type { Page } from "playwright";
 import type { SearchOptions, SearchResponse, SearchResult } from "./types.js";
 
@@ -35,17 +39,14 @@ const SEARCH_BOX = 'textarea[name="q"]';
  *  4. Fallback auf Direkt-URL, falls das Suchfeld fehlt
  * Captcha wird früh erkannt und mit einem Recovery-Ladder behandelt
  * (menschlicher Klick → ggf. neuer Versuch → erst dann Abbruch).
+ *
+ * Kein globaler Lock (S6): jede Suche bekommt eine eigene Page im (warmen)
+ * Broker-Context – 18 parallele Suchen = 18 Pages. Den Aufbau (connect/
+ * launch) schützt der Connect-Singleton in browser.ts; den Throttle
+ * übernimmt der Runner per Stagger. Der Suchlauf hält bewusst keine
+ * seiteneits globalen Zustände – alle Lauf-Zustände sind lokale Variablen.
  */
 export async function googleSearch(
-	query: string,
-	options: SearchOptions = {},
-): Promise<SearchResponse> {
-	// Seriell gegen parallele Tool-Calls (Pi führt Calls parallel aus):
-	// derselbe Chrome/Context verträgt nur einen Suchlauf zur Zeit.
-	return withBrowserLock(() => googleSearchUnlocked(query, options));
-}
-
-async function googleSearchUnlocked(
 	query: string,
 	options: SearchOptions = {},
 ): Promise<SearchResponse> {
@@ -63,6 +64,9 @@ async function googleSearchUnlocked(
 	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern,
 	// damit Google nicht unnötig oft kontaktiert wird. Standard: 24 h TTL,
 	// per cacheTtlMs überschätzbar (0 = immer frisch suchen).
+	// Deep-Links beim Cache-Hit: loadCachedResponse liefert das JSON, das
+	// ein Deferred-Job via upgradeSnapshot() nachgerüstet hat – url/resolvedVia
+	// stehen dann schon auf den Ziel-URLs. Hier ist nichts zu tun.
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		step("Aus dem Cache…");
@@ -114,9 +118,10 @@ async function googleSearchUnlocked(
 		// starb am CORS-Sieg des Cross-Origin-Redirects bzw. am Interstitial
 		// ohne Session-Cookie. Node-fetch kennt kein CORS und bekommt die
 		// Chrome-Profil-Cookies mit -> sauberer 302 bis ans Ziel.
-		// Phase 1 fragt sofort; gehaltene Tokens (CAES-Reifezeit ~60 s)
-		// laufen über resolveDeferred in die Runden-Logik (übergangsweise
-		// noch blocking — S6 macht das non-blocking). Esc wird respektiert.
+		// S6: nur noch Phase 1 läuft hier blocking (sofort-Fragen, < 10 s).
+		// Gehaltene Tokens (CAES-Reifezeit ~60 s) wandern non-blocking in den
+		// Deferred-Job unten (resolveDeferred-Runden-Logik im Hintergrund);
+		// die Antwort liefert inzwischen den cite-Fallback für Unresolved.
 		const gotoHrefs = parsed.results
 			.filter((r) => r.gotoHref)
 			.map((r) => r.gotoHref as string);
@@ -124,12 +129,6 @@ async function googleSearchUnlocked(
 			gotoHrefs.length > 0
 				? await resolveGotoTargets(gotoHrefs, options.signal)
 				: { map: new Map<string, string>(), pending: [] as PendingGoto[] };
-		if (gotoResolved.pending.length > 0) {
-			await resolveDeferred(gotoResolved.pending, {
-				onResolved: (href, link) => gotoResolved.map.set(href, link),
-				signal: options.signal,
-			});
-		}
 		const gotoMap = gotoResolved.map;
 
 		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => {
@@ -140,6 +139,9 @@ async function googleSearchUnlocked(
 				url: target ?? r.url,
 				snippet: r.snippet,
 				resolvedVia: target ? "goto" : r.resolvedVia,
+				// gotoHref spiegeln (S5-Typ): der Deferred-Job (upgradeSnapshot)
+				// findet die Zuordnung erst über gotoHref im Cache-JSON.
+				...(r.gotoHref ? { gotoHref: r.gotoHref } : {}),
 			};
 		});
 
@@ -147,7 +149,15 @@ async function googleSearchUnlocked(
 		// Nur ein SERP, das überhaupt nicht gerendert hat (kein #rso/#search,
 		// keine yuRUbf-Blöcke), ist ein echter Fehler.
 		const notes: string[] = [];
-		const gotoFailed = gotoHrefs.length - gotoMap.size;
+		// Dedupliziert rechnen: Phase 1 meldet held-Delays pro eindeutigem
+		// Token; "nicht auflösbar" = alles außer sofort-302 und Deferred.
+		const uniqueGoto = new Set(gotoHrefs);
+		const gotoFailed = uniqueGoto.size - gotoMap.size - gotoResolved.pending.length;
+		if (gotoResolved.pending.length > 0) {
+			notes.push(
+				`${gotoResolved.pending.length} /goto-Token deferred (Hintergrund-Job)`,
+			);
+		}
 		if (gotoFailed > 0) {
 			notes.push(`${gotoFailed} /goto-URL(s) nicht auflösbar (cite-Fallback)`);
 		}
@@ -175,7 +185,10 @@ async function googleSearchUnlocked(
 		const aiSummary = await page.evaluate(extractAiOverviewFromDom);
 
 		// Snapshot für spätere Offline-Analyse (Parser-Tests, DOM-Debug)
-		// und Cache-Auslieferung speichern. Darf die Suche nie kippen.
+		// und Cache-Auslieferung speichern. Darf die Suche nie kippen
+		// (saveSnapshot schluckt eigene Fehler, liefert null). Der jsonPath
+		// wandert mit in den Deferred-Job: upgradeSnapshot() schreibt die
+		// Deep-Links später in genau dieses JSON.
 		const response: SearchResponse = {
 			query: trimmed,
 			results,
@@ -187,7 +200,14 @@ async function googleSearchUnlocked(
 				notes,
 			},
 		};
-		void saveSnapshot(trimmed, await page.content(), response);
+		const saved = await saveSnapshot(trimmed, await page.content(), response);
+
+		// Deferred-Job (S6): gehaltene /goto-Tokens non-blocking im
+		// Hintergrund reifen lassen; Erfolge werden im Snapshot-JSON
+		// nachgerüstet. Feuert nie in die Suche zurück (fire-and-forget).
+		if (gotoResolved.pending.length > 0) {
+			startDeferredResolution(gotoResolved.pending, saved, gotoResolved.map, options.signal);
+		}
 
 		return response;
 	} catch (err) {
@@ -198,6 +218,76 @@ async function googleSearchUnlocked(
 		await page.close().catch(() => {});
 		scheduleIdleClose();
 	}
+}
+
+/**
+ * Deferred-Job-Registry (S6): alle laufenden Hintergrund-Jobs
+ * (resolveDeferred + Snapshot-Upgrade). Runner awaiten
+ * waitForDeferredResolutions() am Ende (S7). Best-effort: der Job stirbt
+ * mit dem Prozess (die setTimeout-Timer der Runden-Logik halten den
+ * Event-Loop zwar offen, aber beforeExit/SIGINT dürfen nicht endlos
+ * warten — einprocess-Exit verwirft offene Upgrades).
+ */
+const deferredJobs = new Set<Promise<void>>();
+
+/** Job in der Registry sammeln und bei Abschluss wieder entfernen. */
+function registerDeferredJob(job: Promise<void>): void {
+	deferredJobs.add(job);
+	void job.finally(() => deferredJobs.delete(job));
+}
+
+/**
+ * Wartet (best-effort) auf alle laufenden Deferred-Jobs. Der Runner
+ * (tools/validate-bundesliga.ts, test/live.ts) awaitet das am Ende, damit
+ * Cache-Upgrades abgeschlossen sind, bevor der Prozess endet.
+ */
+export async function waitForDeferredResolutions(): Promise<void> {
+	await Promise.allSettled([...deferredJobs]);
+}
+
+/**
+ * Startet einen Hintergrund-Job pro Pending-Set: resolveDeferred() läuft
+ * die Runden-Logik (Reife/Slack/Mop-Up, Budget 400 s) non-blocking ab;
+ * jeder Erfolg wandert per onResolved in die resolutions-Map. Läuft der
+ * Job durch (oder wirft er), wird upgradeSnapshot(jsonPath, resolutions)
+ * aufgerufen — der Cache-JSON bekommt die Deep-Links für nächste
+ * Cache-Hits (loadCachedResponse liefert dann goto-URLs zurück).
+ *
+ * `initial` = die Phase-1-Auflösungen: upgradeSnapshot() zählt die
+ * „nicht auflösbar“-Notes über ALLE gotoHrefs im Snapshot-JSON — ohne
+ * Phase-1-Map würden schon in Phase 1 gelöste Treffer fälschlich als
+ * offen mitgezählt. Die Map wird hier nur gelesen/ergänzt (eigene Kopie).
+ *
+ * Darf die Suche NIEMALS kippen: jeder Fehler wird nur geloggt.
+ * Das Signal der Suche wird durchgereicht (Esc/Stagger-Abbruch killt
+ * den Job mit — dokumentierte Best-effort-Semantik).
+ */
+function startDeferredResolution(
+	pending: PendingGoto[],
+	snapshot: { htmlPath: string; jsonPath: string } | null,
+	initial: Map<string, string>,
+	signal?: AbortSignal,
+): void {
+	const resolutions = new Map(initial);
+	const job = (async () => {
+		try {
+			await resolveDeferred(pending, {
+				onResolved: (href, link) => resolutions.set(href, link),
+				signal,
+			});
+			if (resolutions.size > 0 && snapshot) {
+				const upgraded = await upgradeSnapshot(snapshot.jsonPath, resolutions);
+				console.error(
+					`[goto] deferred upgrade: ${upgraded?.upgraded ?? "?"} Result(s) im Cache-JSON nachgerüstet`,
+				);
+			}
+		} catch (err) {
+			console.error(
+				`[goto] deferred job fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`,
+			);
+		}
+	})();
+	registerDeferredJob(job);
 }
 
 /**
