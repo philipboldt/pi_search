@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import type { SearchResponse } from "./types.js";
+import { CACHE_DIR } from "./paths.js";
 
 /**
  * Persistenz + Cache für SERP-Snapshots:
@@ -21,7 +22,6 @@ import type { SearchResponse } from "./types.js";
  *      2026-12-13T06-08-45.json
  */
 
-const CACHE_DIR = path.resolve(process.cwd(), ".cache", "google");
 /** Pro Query-Slug werden nur die letzten N Snapshots behalten. */
 const MAX_SNAPSHOTS_PER_QUERY = 5;
 /** Maximale Anzahl gecachter Queries (LRU): älteste Slugs werden verworfen. */

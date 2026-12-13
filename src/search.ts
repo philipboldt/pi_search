@@ -7,6 +7,7 @@ import {
 	closeBrowser,
 	withBrowserLock,
 } from "./browser.js";
+import { ARTIFACT_DIR } from "./paths.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
 import { humanScroll, humanPause, humanType } from "./human.js";
@@ -247,7 +248,7 @@ export function assertNoCaptcha(url: string): void {
 async function saveDiagnostics(page: Page, err: unknown, query: string): Promise<void> {
 	try {
 		const fs = await import("node:fs");
-		const dir = path.resolve(process.cwd(), "test-artifacts");
+		const dir = ARTIFACT_DIR;
 		fs.mkdirSync(dir, { recursive: true });
 		const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 		const html = await page.content().catch(() => "");

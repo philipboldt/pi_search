@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
-import * as path from "node:path";
 import { pickHumanViewport, humanApproachAndClick, humanScroll, humanPause } from "./human.js";
+import { PROFILE_DIR } from "./paths.js";
 import { stealthInitScript, stealthLaunchOptions } from "./stealth.js";
 import { isCaptchaUrl } from "./captcha.js";
 import { CaptchaError } from "./errors.js";
@@ -17,7 +17,6 @@ import { CaptchaError } from "./errors.js";
  *    genau wie ein echter Nutzer beim ersten Mal.
  */
 
-const PROFILE_DIR = path.resolve(process.cwd(), ".profile");
 const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten Inaktivität
 const GOOGLE_HOME = "https://www.google.com/";
 
