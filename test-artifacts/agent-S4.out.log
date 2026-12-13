@@ -1,0 +1,26 @@
+## Report S4
+
+**1. Geänderte Dateien**
+- `src/resolveGoto.ts` — Split: `resolveGotoTargets()` ist nur noch Phase 1 (Dedupe, 4 parallel sofort fragen, 302→map, Interstitial→`pending` mit `dueAt = now + heldDelayMs`, Refusal→pending leer, Summary bleibt); die Runden-Logik (Ketten, HELD_ROUNDS/MARGIN/SLACK, Budget, Mop-Up) zog unverändert in neues `resolveDeferred()` (Due-Sortierung, eigene Kette/`state`/Cookies). Neue Typen `PendingGoto` + `DeferredOptions` exportiert.
+- `src/search.ts` — Call-Site minimal: `resolveGotoTargets` liefert jetzt `{map, pending}`; danach übergangsweise `await resolveDeferred(pending, { onResolved: (href, link) => map.set(href, link) })`, Rest (gotoMap-Auswertung, Notes) unverändert. Verhalten bleibt blocking wie vorher.
+
+**2. Signaturen**
+```ts
+export interface PendingGoto { href: string; dueAt: number }
+export interface DeferredOptions { onResolved: (href: string, link: string) => void; signal?: AbortSignal }
+
+export async function resolveGotoTargets(
+  hrefs: string[], _signal?: AbortSignal,
+): Promise<{ map: Map<string, string>; pending: PendingGoto[] }>
+
+export async function resolveDeferred(
+  pending: PendingGoto[], { onResolved, signal }: DeferredOptions,
+): Promise<void>
+```
+(`_signal` bleibt für API-Kompatibilität — Phase 1 bricht wie ehedem nicht ab; Lint-Regex `/^_/`.)
+
+**3. `npm run check`** — grün (lint + typecheck + 17 Tests + offline).
+
+**4. Commit** — `f37ad5b` · „S4: resolveGoto-Split — resolveGotoTargets (Phase 1) + resolveDeferred (Runden-Logik)"
+
+**5. Was S6 aus resolveDeferred macht** — search.ts ruft `resolveDeferred` nicht mehr blocking, sondern startet ihn non-blocking als Registry-Job (`onResolved` upgraded den Cache via `persist.upgradeSnapshot` pro Token); ein Export `waitForDeferredResolutions()` awaited alle offenen Jobs für den Runner.

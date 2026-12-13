@@ -1,0 +1,30 @@
+L1 istimplementiert und committet (`64e7b57` auf `feat/latency-webaio-speed`).
+
+## Was gebaut wurde
+
+**1. Phasen-Timing in `src/search.ts` + `src/types.ts`**
+- Neu: `PhaseTiming { name, ms }`; `SearchResponse` bekommt optionale `phaseTimings?: PhaseTiming[]` und `wallTimeMs?: number` (optional → alte Cache-Snapshots/Tests brechen nicht)
+- `googleSearch()` misst pro Phase: `connect` (getBrowserContext+Throttle), `warmup`, `navigate` (goToResultsPage+Captcha-Check), `serp-wait` (waitForSelector+2,5s-Fix), `scroll`, `extract` (inkl. Retry), `goto-phase1`, `ai`, `snapshot` — per `endPhase()`-Helper; die `step()`-Labels laufen weiter
+- Cache-Treffer: `wallTimeMs` + `phaseTimings: [{ name: "cache", ms }]`
+- Timings werden **nach** `saveSnapshot` angehängt, damit sie nicht ins Cache-JSON wandern
+- `test/live.ts` gibt den Phasen-Breakdown aus, wenn vorhanden
+
+**2. `tools/bench-latency.ts`** (`npm run bench:latency`)
+- CLI: `--samples N` (Default 5), `--query <q>`, `--cold` (`stopBroker()` vorab), `--parallel` (gestaggert, Default = serial), rotierende Bundesliga-Queries mit `cacheTtlMs: 0`
+- Ausgabe: Zeile pro Sample, Aggregat min/p50/p95 (Nearest-Rank) je Phase, `RESULT p50=…s p95=…s`
+
+**3. Verifikation + Baseline**
+- `npm run check` grün (einmal `no-useless-assignment` in search.ts gefixt)
+- Live-Baseline, 5 Samples warm/serial, **5/5 ok**:
+
+| Phase | p50 | p95 |
+|---|---|---|
+| **total** | **23,8 s** | **25,9 s** |
+| connect | 1,1 s | 4,0 s (Sample 1 = Broker cold) |
+| warmup | 5,3 s | 5,9 s |
+| navigate | 6,4 s | 7,8 s |
+| serp-wait | 2,5 s | 2,5 s |
+| scroll | 7,3 s | 7,9 s |
+| extract/goto-phase1/ai/snapshot | ≈0,0–0,6 s | |
+
+**Auffälliger Fund für L2:** `warmup` misst 4–6 s *jede* Suche, obwohl der Broker warm ist — der NID-Cookie-Check in `warmUpProfile()` seemst im CDP-Broker-Context offenbar nicht (oder visitet trotzdem die Startseite). Zusammen mit `navigate` (Home+Tippen) und dem fixen 2,5s-SERP-Timeout deckt das ~16 s der 23,8 s ab. Werte stehen im Commit-Body.

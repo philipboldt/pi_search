@@ -1,0 +1,112 @@
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAEShgEBxC…(186) p1 302 -> https://antybrowser.com/headless-browser-detection-test/headless
+[goto] CAESfAHEIk…(171) p1 302 -> https://mcpservers.org/servers/eurafaeldecarvalho/browser-scrape
+[goto] done 2/2
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESbwHEIk…(154) p1 302 -> https://github.com/microsoft/playwright/issues/26862
+[goto] done 1/1
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESfAHEIk…(171) p1 302 -> https://alterlab.io/blog/selenium-bot-detection-and-how-to-fix-i
+[goto] done 1/1
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAEShgEBxC…(186) p1 302 -> https://developer.chrome.com/docs/devtools/agents/get-started/co
+[goto] CAESgAEBxC…(178) p1 held 3880ms
+[goto] CAEScgHEIk…(158) p1 held 4933ms
+[goto] CAESfQHEIk…(172) p1 302 -> https://chromeenterprise.google/policies/remote-debugging-allowe
+[goto] CAESdgHEIk…(163) p1 held 6897ms
+[goto] CAESZwHEIk…(143) p1 held 11227ms
+[goto] done 2/6 (+4 pending)
+[goto] CAESgAEBxC…(178) p2#1 held 14171ms
+[goto] CAEScgHEIk…(158) p2#1 held 29686ms
+[goto] CAESdgHEIk…(163) p2#1 held 33708ms
+[goto] CAESZwHEIk…(143) p2#1 held 33409ms
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESgAEBxC…(178) p2#2 held 24532ms
+[goto] CAESfgHEIk…(174) p1 302 -> https://developer.chrome.com/blog/removing-headless-old-from-chr
+[goto] CAEScAHEIk…(155) p1 held 4978ms
+[goto] CAESagHEIk…(147) p1 held 3869ms
+[goto] CAESeQHEIk…(167) p1 302 -> https://botbrowser.io/en/blog/chrome-headless-new-vs-old-mode/
+[goto] CAESaAHEIk…(144) p1 held 6959ms
+[goto] CAESbQHEIk…(151) p1 held 11096ms
+[goto] CAESpwEBxC…(230) p1 held 19539ms
+[goto] CAESaQHEIk…(146) p1 held 37433ms
+[goto] done 2/8 (+6 pending)
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESbAHEIk…(150) p1 302 -> https://arcjet.com/learn/detect-headless-browsers
+[goto] CAESbwHEIk…(154) p1 held 4914ms
+[goto] CAESegHEIk…(168) p1 held 3893ms
+[goto] CAESdQHEIk…(162) p1 302 -> https://scrapfly.io/web-scraping-tools/automation-detector
+[goto] CAESbAHEIk…(150) p1 held 6950ms
+[goto] CAESpgEBxC…(228) p1 held 19870ms
+[goto] CAESdAHEIk…(160) p1 held 11292ms
+[goto] done 2/7 (+5 pending)
+[goto] CAESagHEIk…(147) p2#1 held 37042ms
+[goto] CAEScAHEIk…(155) p2#1 held 40508ms
+[goto] CAESaAHEIk…(144) p2#1 held 44079ms
+[goto] CAESegHEIk…(168) p2#1 held 31347ms
+[goto] CAESbwHEIk…(154) p2#1 held 35376ms
+[goto] CAESbQHEIk…(151) p2#1 held 42941ms
+[goto] CAESbAHEIk…(150) p2#1 held 38306ms
+[goto] CAEScgHEIk…(158) p2#2 held 12619ms
+[goto] CAESdAHEIk…(160) p2#1 held 37647ms
+[goto] CAESdgHEIk…(163) p2#2 held 13590ms
+[goto] CAESZwHEIk…(143) p2#2 held 13893ms
+[goto] CAESgAEBxC…(178) p2#3 held 12236ms
+[goto] CAEScgHEIk…(158) p2#3 held 14020ms
+[goto] CAESdgHEIk…(163) p2#3 held 10391ms
+[goto] CAESZwHEIk…(143) p2#3 held 13324ms
+[goto] CAESgAEBxC…(178) p2#4 held 12613ms
+[goto] CAESegHEIk…(168) p2#2 held 13944ms
+[goto] CAESagHEIk…(147) p2#2 held 11575ms
+[goto] CAESbwHEIk…(154) p2#2 held 13768ms
+[goto] CAEScgHEIk…(158) p2#4 held 11991ms
+[goto] CAEScAHEIk…(155) p2#2 held 13750ms
+[goto] CAESdgHEIk…(163) p2#4 held 12661ms
+[goto] CAESbAHEIk…(150) p2#2 held 11917ms
+[goto] CAESaAHEIk…(144) p2#2 held 12137ms
+[goto] CAESdAHEIk…(160) p2#2 held 12744ms
+[goto] CAESbQHEIk…(151) p2#2 held 13086ms
+[goto] CAESZwHEIk…(143) p2#4 held 11800ms
+[goto] CAESagHEIk…(147) p2#3 held 14667ms
+[goto] CAESegHEIk…(168) p2#3 held 12000ms
+[goto] CAESgAEBxC…(178) mop held 8678ms
+[goto] CAESdgHEIk…(163) mop held 12880ms
+[goto] CAESZwHEIk…(143) mop held 21130ms
+[goto] CAEScgHEIk…(158) mop held 24909ms
+[goto] deferred done 0/4
+[goto] deferred upgrade: 2 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESbwHEIk…(154) p2#3 held 13052ms
+[goto] CAEScAHEIk…(155) p2#3 held 10108ms
+[goto] CAESbAHEIk…(150) p2#3 held 13591ms
+[goto] CAESaAHEIk…(144) p2#3 held 14094ms
+[goto] CAESdAHEIk…(160) p2#3 held 15549ms
+[goto] CAESbQHEIk…(151) p2#3 held 12505ms
+[goto] CAESegHEIk…(168) p2#4 held 14680ms
+[goto] CAESagHEIk…(147) p2#4 held 9572ms
+[goto] CAESpgEBxC…(228) p2#1 held 14922ms
+[goto] CAESpwEBxC…(230) p2#1 held 17016ms
+[goto] CAEScAHEIk…(155) p2#4 held 19362ms
+[goto] CAESaQHEIk…(146) p2#1 held 21634ms
+[goto] CAESbwHEIk…(154) p2#4 held 18758ms
+[goto] CAESbAHEIk…(150) p2#4 held 16507ms
+[goto] CAESaAHEIk…(144) p2#4 held 22674ms
+[goto] CAESbQHEIk…(151) p2#4 held 22677ms
+[goto] CAESdAHEIk…(160) p2#4 held 15574ms
+[goto] CAESpgEBxC…(228) p2#2 held 13484ms
+[goto] CAESpwEBxC…(230) p2#2 held 16994ms
+[goto] CAESaQHEIk…(146) p2#2 held 15257ms
+[goto] CAESpgEBxC…(228) p2#3 302 -> https://alterlab.io/blog/how-to-alter-canvas-and-webgl-propertie
+[goto] CAESpwEBxC…(230) p2#3 302 -> https://club.ministryoftesting.com/t/chromes-headless-deprecated
+[goto] CAESegHEIk…(168) mop 302 -> https://scrapfly.io/blog/posts/how-browser-fingerprinting-works
+[goto] CAESdAHEIk…(160) mop 302 -> https://www.sparkproxy.io/blog/headless-browser-detection
+[goto] CAESbAHEIk…(150) mop 302 -> https://cside.com/blog/headless-browser-detection
+[goto] CAESbwHEIk…(154) mop 302 -> https://scrapfly.io/blog/posts/best-stealth-browsers
+[goto] deferred done 5/5
+[goto] deferred upgrade: 6 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESaQHEIk…(146) p2#3 302 -> https://github.com/rstudio/chromote/issues/171
+[goto] CAESagHEIk…(147) mop 302 -> https://github.com/vgalin/html2image/issues/174
+[goto] CAEScAHEIk…(155) mop 302 -> https://github.com/quarto-dev/quarto-cli/issues/10532
+[goto] CAESaAHEIk…(144) mop 302 -> https://www.hyjavacharts.com/chrome-headless/
+[goto] CAESbQHEIk…(151) mop 302 -> https://www.clearcotelabs.com/blog/headless-chrome
+[goto] deferred done 6/6
+[goto] deferred upgrade: 6 Result(s) im Cache-JSON nachgerüstet

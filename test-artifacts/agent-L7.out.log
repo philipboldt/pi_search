@@ -1,0 +1,47 @@
+# L7 — Abschluss-Bericht: Verifikation + Benchmark
+
+**Ausgangslage:** Branch `feat/latency-webaio-speed`, HEAD `b79230f` (L6). Alle Schritte L1–L6 im Log. `npm run check` **grün** (eslint, tsc, 21 Tests, Offline-Kette — Exit 0). Commit `61f88f9` enthält Bericht + Artefakte.
+
+## Ziel vs. Ist
+
+| Metrik | Ziel | Ist | Bewertung |
+|---|---|---|---|
+| **Warm p50** (10 Samples) | ≤ 10 s | **4,2 s** | ✅ (Stretch < 8 s auch) |
+| **Warm p95** | ≤ 15 s | **9,3 s** | ✅ |
+| Cold (3 Samples) | ohne Zielwert | p50 17,3 s / p95 20,5 s | ⚠️ → A1 |
+| **Stealth-Human** (3 Suche) | ohne Zielwert | 10,3 / 13,0 / 9,5 s | ✅ Notausgang funktioniert |
+| **Parallel 18 Suchen** | ≤ ~60 s | **32,2 s** | ✅ (S7: 51,6 s → −38 %) |
+| **Validator** | 18/18 | **18/18**, 0 kaputte URLs | ✅ |
+| **Tests/Check** | grün | grün | ✅ |
+
+## Phasen-Breakdown p50 (warm)
+
+| Phase | p50 | p95 |
+|---|---|---|
+| navigate | 0,5 s | 1,0 s |
+| serp-wait | 0,2 s | 0,2 s |
+| **scroll** | **3,1 s** | **7,6 s** |
+| goto-phase1 | 0,4 s | 0,6 s |
+| extract / snapshot | ~0 s | ≤ 0,1 s |
+| **total** | **4,2 s** | **9,3 s** |
+
+Restkosten dominiert `scroll` (Stabilize-Runden 300–600 ms × ≤3 Runden). Alle übrigen Phasen ≤ 0,5 s — L2/L3/L4/L5/L5-Hebel haben wie geplant gezogen.
+
+## Parallel-Regression-Details
+
+- Wall-Time 32,2 s (pro Suche: min 3,3 / median 5,2 / max 8,2 s).
+- **Deferred-Zähler: 83 deferred, 77 post-deferred aufgelöst.**
+- Via-Verteilung: first-pass `goto: 34, cite: 20`; post-deferred `goto: 51, cite: 3`.
+- 16/18 Läufe `degraded` — Notes ausschließlich Deferred-Zähler (+2× „1 Treffer ohne URL verworfen").
+
+## Abweichungen (Bericht, kein Fix)
+
+- **A1 — Cold-Samples 2+3 mit `connect` 11–13,6 s:** `--cold` killt den Broker nur vor Sample 1; Sample 1 (10,5 s) hinterlässt Deferred-Hintergrundjobs (Budget bis 400 s), die vermutlich Browser-Lock/Page halten → Sample 2/3 blockieren auf `connect` und reißen die 15-s-Deadline (`serp-wait abgeschnitten`). Kein Broker-Start-Problem (Sample 1 connect nur 1,1 s). **Backlog-Kandidat: Deferred-Jobs dürfen den Lock nicht blockieren.**
+- **A2 — scroll variiert 2,0–7,6 s:** SERP-abhängig (Ad-/News-Blöcke verzögern Stabilität); alleinige Ursache des p95 9,3 s.
+- **A3 — degraded-Notes fast überall:** rein informativ; Quality-Verlust nur wenn Runner Deferred nicht awaitet (Validator awaitet → 18/18).
+
+## Judgment
+
+**ZIEL ERREICHT.** Warm p50 4,2 s (Ziel 10 s, Stretch 8 s), p95 9,3 s (Ziel 15 s), Parallel-Regression 32,2 s statt 51,6 s, Validator 18/18, Human-Stichprobe verifiziert, Tests grün. Einziger Auffälliger ist A1 (Cold-Defect), der keinen Zielwert verletzt.
+
+Artefakte: `test-artifacts/bench-l7-{cold,warm,stealth,validate,smoke,smoke-live}.log`, `bench-l7-stealth.ts`, `bench-l7-bericht.md`, `bundesliga-validation.json`. Hinweis: `test-artifacts/` war bisher durchgängig gitignored (auch S/L-Artefakte wurden nie committed) → L7-Dateien per `add -f` committed.

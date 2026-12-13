@@ -1,0 +1,28 @@
+## L6 abgeschlossen — Commit `b79230f`
+
+### Was gebaut wurde
+
+**`src/resolveGoto.ts`** — Phase 1 = reines Sofort-Fragen:
+- `PHASE1_FETCH_TIMEOUT_MS = 2_000`: pro Token genau EIN Ask mit ~2-s-Timeout (Phase 2/Mop-Up behalten `TIMEOUT_MS = 8_000` als Default)
+- `PHASE1_DEADLINE_MS = 2_500`: Gesamt-Cap **intern** in `resolveGotoTargets()` per `AbortSignal.any` verkettet — gilt auch für Aufrufer ohne Signal
+- `askGoto()`: Fetch-Timeout + äußeres Signal in EIN `fetchSignal` verkettet; im Catch wird `signal?.aborted || fetchTimeout.aborted` als `aborted` gewertet → **Timeout/Abbruch = pending** (mit `ABORTED_HELD_FALLBACK_MS`), nie „nicht auflösbar". Outcome-Log unterscheidet `timeout`/`aborted`; Summary zählt jetzt `(+N pending)`
+- Held-Runden-Blocking: war nach S4/S6 teilweise schon raus — L6 macht es final (keine Runden in Phase 1, `dueAt`-Harmonie mit `resolveDeferred` per Check verifiziert, nicht umbaut)
+
+**`src/search.ts`**: Notes-Rechnung (`uniqueGoto − map − pending`) bleibt konsistent (held = pending); Deferred-Start unverändert; Comments auf L6-Stand.
+
+**`tools/validate-bundesliga.ts`**: Deferred-Zähler (`getDeferredStats()`) mit Vorher-Snapshot **vor** den Suchen (der Zähler läuft bei Job-Start hoch — im ersten Vorher-Lauf war der Snapshot sonst 0), Report-Zeile + JSON-Feld.
+
+### Verifikation
+| | VORHER | NACHHER |
+|---|---|---|
+| Validator | 18/18 ok, Wall 32,5 s | 18/18 ok, Wall 32,0 s |
+| goto-phase1 | med ~0,20 / max 0,66 s | med 0,52 / **max 0,59 s** (Cap ≤ 2–3 s ✓) |
+| first-pass via | goto:46, cite:8 | **goto:19**, cite:35 (kippt wie erwartet) |
+| post-deferred | goto:54 | goto:53, cite:1 |
+| Deferred | 37 deferred / 37 resolved | **107 / 105** |
+
+- `npm run check`: grün (exit 0, 21 Tests)
+- `bench:latency --samples 5`: 5/5 ok, total p50 5,3 s / p95 7,4 s, **goto-phase1 p50 0,5 s / p95 0,6 s**
+- Logs: `test-artifacts/validate-vorher-L6.log`, `validate-nachher-L6.log`, `bench-L6.log` (gitignore, lokal)
+
+Anmerkung fürs Commit-Protokoll: Wall-Time blieb warm ~gleich (32 s), weil in diesem Lauf navigate/scroll dominieren — goto-phase1 lag schon vor L6 unter dem Cap; L6 hartnist den Worst Case ab (8-s-Asks × Wellen → 2,5-s-Cap, Timeout = deferred statt cite-Verlust). Verteilungs-Kippen + Deferred-Zunahme genau wie in plan-latency §3 vorhergesagt.

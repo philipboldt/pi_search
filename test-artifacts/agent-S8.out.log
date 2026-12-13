@@ -1,0 +1,10 @@
+## Report S8
+
+**1. Geänderte Dateien**
+- `src/search.ts` — Minimale Deferred-Statistik ergänzt: kumulativer Zähler `deferredStats` (`deferred`/`resolved`), hochgezählt in `startDeferredResolution` (Token-Anzahl beim Jobstart, `+1` pro `onResolved`-Erfolg), plus neuer Export `getDeferredStats()` (Kopie). Keine Such-Logik angetastet; kumulativ statt Reset, damit der Diff auch bei parallelen Suchen/Läufen stimmt.
+- `test/live.ts` — Wall-Time um `googleSearch` gemessen und als „Suchdauer: X,X s" (Komma-Dezimalzahl) ausgegeben; nach `await waitForDeferredResolutions()` die Deferred-Differenz gemeldet („N /goto-Token deferred, davon M nachträglich aufgelöst" bzw. Hinweis bei 0). Bestehende JSON-Ausgabe, KI-Hinweis und Canary-Screening bleiben.
+- `package.json` — `"broker": "tsx tools/broker.ts"` war von S1 schon vorhanden; geprüft und konserviert, keine Änderung nötig.
+
+**2. `npm run check`** — grün: Lint + Typecheck sauber, 22/22 Tests pass, Offline-Test ok (Exit 0).
+
+**3. Commit** — `82f6377` — `S8: broker-Script + live.ts Deferred-Count/Wall-Time` (2 Dateien, +59/−3)

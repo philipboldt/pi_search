@@ -1,0 +1,23 @@
+## S1-Report
+
+**1. Dateien**
+- **`src/broker.ts`** (neu): Broker-Library — Port-File-Helpers (`brokerPortFile`/`read`/`write`/`removeIfOurs` mit pid-Check), `brokerPort()` (Env `GOOGLESEARCH_CDP_PORT`, Default 9333), `brokerAlive()` (Health via fetch + 1,5-s-Timeout), `brokerLaunchOptions()` (geteilter Launch-Options-Bau: headless-Env, `pickHumanViewport`, DE-Locale, Stealth — für S2 exportierbar), `ensureBroker()` (alive → `{cold:false}`, sonst detached Spawn via `node tsx/dist/cli.mjs tools/broker.ts`, CWD=PACKAGE_ROOT, Log → `.profile/broker.log`, Poll bis 60 s), `connectToBroker()` (connectOverCDP + `addInitScript(stealthInitScript)` **pro Client**), `stopBroker()` (SIGTERM, 5-s-Wait, `taskkill /T /F`-Fallback).
+- **`tools/broker.ts`** (neu): Daemon — Port-Precheck (alive → Exit, Spawn-Race), Launch mit chrome→Chromium-Fallback + Retry, Port-File-Schreiben, Health-Wait (15 s), Idle-Close 5 min **ohne Client-Pages** (Launch-Seiten werden ausgenommen, damit Chrome initiale Seite den Daemon nicht am Leben hält), SIGTERM/SIGINT/`close`-Event → sauberer Shutdown + Port-File-Löschung.
+- **`test/broker.test.ts`** (neu): 4 Offline-Tests — Port-Env-Override, Port-File-Roundtrip (Temp-Verzeichnis, pid-Check, kaputtes JSON), `brokerAlive` gegen lokalen HTTP-Server.
+- **`package.json`**: Script `"broker": "tsx tools/broker.ts"` ergänzt.
+
+**2. Live-Test**
+- Daemon manuell gestartet → `curl :9333/json/version` lieferte `{"Browser": "Chrome/159.0.8154.58", "webSocketDebuggerUrl": "ws://127.0.0.1:9333/devtools/browser/…"}`, Port-File `.profile/cdp.json` korrekt (`{port: 9333, pid, startedAt}`).
+- Smoke 1 (warm): `ensureBroker` 9 ms `cold=false` → `connectToBroker` → Page auf example.com → Close → `stopBroker` → tot.
+- Smoke 2 (cold): `ensureBroker` **1040 ms** `cold=true` (Spawn+Bind) → Connect → Page → `stopBroker`. Danach: Port-File weg, 0 Chrome-Prozesse mit `.profile`, Daemon-Prozess weg.
+
+**3. `npm run check`**: grün — eslint ✓, tsc ✓, **17/17 Tests** (13 alt + 4 neu), offline-Parser ✓.
+
+**4. Commit**: `91c6c1c` — „S1: CDP-Broker-Daemon (launch + ensureBroker + connectToBroker)" (4 Dateien, +484).
+
+**5. Annahmen / Offenes für S2**
+- `brokerLaunchOptions()` liegt jetzt in `src/broker.ts` (nicht stealth.ts) — S2 kann sie direkt importieren; browser.ts muss `viewport`/`locale` beim `launchPersistentContext` nur selbst dazumischen (wie bisher).
+- `connectToBroker` liefert `browser.contexts()[0]` (connectOverCDP gibt einen Browser zurück) — bei leerem contexts-Array GoogleSearchError + Browser-Close.
+- Daemon zählt nur **Client-Pages** (außerhalb des Launch-Zustands) für den Idle-Close — Chrome bringt beim Persistent-Launch eine Seite mit, die nicht „offen" zählt. S2 sollte dieselbe Semantik beim Fallback-Pfad spiegeln (Client = Disconnect, nicht Close).
+- `stopBroker()` killt per Port-File-pid; der Daemon räumt sein Port-File selbst weg (idempotent).
+- Stale-Port-File wird in `ensureBroker` vor dem Spawn bedingungslos gelöscht (`removeBrokerPortFileIfOurs(null)`).

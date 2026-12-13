@@ -1,0 +1,24 @@
+**L5 erledigt** — Commit `a31e353` auf `feat/latency-webaio-speed`.
+
+## Was gebaut wurde
+
+**`src/parserDom.js`** — neuer Kombi-Kernel `extractSerpFromDom()`:
+Da `page.evaluate` nur *eine* Funktion serialisiert (keine Module-Scope-Referenzen), werden die Quelltexte der beiden bestehenden Kernel zur Laufzeit per `new Function` zu einer einzigen selbstenthaltenden async-Funktion verkettet — kein Code-Duplizieren, keine externen Referenzen im Browser-Kontext. Die Einzel-Kernel `extractResultsFromDom`/`extractAiOverviewFromDom` bleiben exportiert (`aiSearch.ts` nutzt weiterhin den AI-Kernel).
+
+**`src/parser.ts`** — `ParsedSerp { results, aiSummary, stats }` + typisierter Boundary-Cast `extractSerpFromDom`.
+
+**`src/search.ts`**:
+- Extraktions-Block (inkl. Retry-Loop) ruft nur noch `page.evaluate(extractSerpFromDom)`
+- `aiSummary: parsed.aiSummary` — der separate evaluate-Aufruf + Phase `"ai"` entfallen
+- Retry-Logik unverändert (greift bei `results.length === 0`)
+
+**Tests/Harness**:
+- `test/parser.test.ts`: 4 Tests → 3 — zwei Kombi-Tests gegen beide echten Fixtures (je ein evaluate prüft results + stats + aiSummary), plus ein Test, dass die Einzel-Kernels eigenständig bleiben
+- `test/offline.ts`: auf Kombi-Funktion umgestellt (deckungsgleich zum Live-Pfad)
+- `tools/bench-latency.ts`: `"ai"` aus `PHASE_ORDER`; `types.ts`-Doku angepasst
+
+## Verifikation
+- `npm run check`: **exit 0**, 21/21 Tests, Lint/Typecheck sauber (eine verwaiste `no-new-func`-Disable-Direktive bereinigt)
+- Live-Smoke (`L5 Smoke Kombi-Extraktion`): 11,6 s, Phasen `connect 1,1s … extract 0,0s … snapshot 0,1s` (kein `ai` mehr), 6 Treffer, **aiSummary kam durch den Kombi-Kernel** (im Cache-JSON verifiziert)
+
+Eine Anmerkung fürs Protokoll: Im dritten Parser-Test musste die Canary-Assertion auf `stats.entries` weichen — der alte Fixture `serp.html` hat keine `yuRUbf`/`UWckNb`-Anker, sein Canary ist korrekterweise `"drift"` (vor L5 wurde Canary nur auf `serp2` geprüft).

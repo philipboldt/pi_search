@@ -1,0 +1,17 @@
+## Report S6
+
+**1. Geänderte Dateien**
+- `src/search.ts` — `withBrowserLock` raus (`googleSearch` = direkter Aufruf, `googleSearchUnlocked` eingezogen); Phase-1-only goto + cite-Fallback + `gotoHref`-Spiegelung; Deferred-Note statt Blockierung; `saveSnapshot` wird awaited (`jsonPath` für Upgrade); Deferred-Job-Registry mit `startDeferredResolution()` + Export `waitForDeferredResolutions()`; Cache-Hit-Kommentar zu Deep-Links.
+- `src/browser.ts` — nur Doku: `withBrowserLock`-Kommentar aktualisiert (Lock bleibt für aiSearch, nicht mehr für googleSearch).
+- `aiSearch.ts` — unverändert: Lock bleibt (per Brief erlaubt), Cold-Flag-Throttle stand schon aus S3.
+
+**2. Deferred-Registry-Verdrahtung**
+Nach `resolveGotoTargets()` (Phase 1, blocking < 10 s) werden Results sofort gebaut: `map`-Treffer mit `resolvedVia:"goto"`, gehaltene Tokens fallen auf cite-Fallback, jeder Result spiegelt sein `gotoHref` (S5-Typ, Grundlage für das Upgrade). `saveSnapshot` liefert `{htmlPath, jsonPath}`, und falls pending > 0 startet `startDeferredResolution(pending, snapshot, initialMap, signal)` fire-and-forget einen Job in der Modul-`Set`-Registry: `resolveDeferred()` läuft die Runden-/Mop-Up-Logik im Hintergrund, `onResolved` sammelt in eine Map, die mit der Phase-1-Map **gesedt** wird (sonst zählt `upgradeSnapshot` bereits gelöste Treffer als „nicht auflösbar" — im Live-Smoke aufgefallen und gefixt). Am Ende ruft der Job `upgradeSnapshot(jsonPath, resolutions)` auf; Fehler werden nur geloggt. Runner awaiten `waitForDeferredResolutions()` (`Promise.allSettled`); Best-effort-Semantik (Prozess-Exit killt Jobs, Esc-Signal wird durchgereicht) ist im JSDoc dokumentiert.
+
+**3. Verifikation**
+- `npm run check`: lint + typecheck + **22/22 Tests** + test:offline — grün.
+- `test:live`: 26 s (war > 90 s mit Blockierung); Parallel-Regression (`test:parallel`): beide Suchen ok.
+- End-to-End-Smoke: Phase 1 = 2/8, Antwort mit „6 /goto-Token deferred (Hintergrund-Job)", `waitForDeferredResolutions()` → deferred 6/6 → `upgradeSnapshot` → **5 Results im Cache-JSON auf Deep-Links**, deferred-Note sauber entfernt.
+
+**4. Commit**
+`9e091c6` — `S6: search.ts — Page pro Suche, cold-Flag, Deferred-Job-Registry`

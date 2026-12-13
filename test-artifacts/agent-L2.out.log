@@ -1,0 +1,25 @@
+**L2 erledigt** — Commit `6a05e19` auf `feat/latency-webaio-speed`.
+
+## Änderungen (`src/search.ts`, +69/−23)
+
+1. **Warmup nur bei Cold-Start**: `warmUpProfile()` wandert in den `brokerWasCold()`-Zweig (direkt neben dem Throttle-Zweig). Warmer Broker = Profil schon aufgewärmt → Phase entfällt komplett.
+
+2. **Readiness-Poll**: `waitForTimeout(2_500)` → `waitForSerpReadiness(page)` — Poll alle 150 ms, Early-Exit sobald h3-Count ≥ 3 über zwei aufeinanderfolgenden Proben stabil, Cap 4 s. DRY über neuen Helper `countResultsIn(page)` (deckungsgleicher Selektor wie in `scrollUntilResultsStabilize`).
+
+3. **Scroll-Fastpath**: Runden-Cap 6→3, Early-Exit ab 10 Treffern bei *einer* stabilen Runde (sonst zwei), Warte-Fenster 700+random(1200) → 300+random(300). `humanPause()` nach dem Scroll entfernt; Labels auf „SERP-Readiness abwarten…“ / „SERP scrollen (Fastpath)…“ angepasst.
+
+## Verifikation
+
+- `npm run check` grün (Lint, Typecheck, 22 Tests, Offline-Smoke)
+- `npm run bench:latency --samples 5` (warm, serial):
+
+| | L1-Baseline | L2 | Δ |
+|---|---|---|---|
+| **total p50** | 23,8 s | **10,7 s** | **−13,1 s** |
+| total p95 | 25,9 s | 14,6 s | −11,3 s |
+| warmup | 5,3 s | — (entfällt) | |
+| serp-wait | 2,5 s | 0,2 s | −2,3 s |
+| scroll | 7,3 s | 3,9 s | −3,4 s |
+| navigate | 6,4 s | 7,2 s | (+0,8, Rauschen) |
+
+5/5 Samples ok, alle mit 3 Treffern. Ziel −5 s übertroffen; p50 sitzt fast exakt an der 10-s-Grenze. Keine Over-Tuning-Anpassungen nötig — die restlichen Hebel (navigate = L3 Direkt-URL, goto-Caps = L4/L6) liegen wie geplant in den Folgeschritten.

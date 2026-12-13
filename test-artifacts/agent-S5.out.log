@@ -1,0 +1,20 @@
+## Report S5
+
+**1. Geänderte Dateien**
+- `src/types.ts` — `SearchResult` bekommt `gotoHref?: string` mit JSDoc (Diagnostik + Deferred-Upgrade-Basis für `upgradeSnapshot`; Parser liefert es bereits via RawResult).
+- `src/persist.ts` — Neu: `upgradeSnapshot()` (JSON-Rewrite: gotoHref → Ziel-URL + `resolvedVia: "goto"`, /goto-Notes korrigieren, `degraded` → `ok` bei leeren Notes, 2-Space-Rewrite, Fehler geschluckt). Additionally extracted helper `latestResponseJson(query)` (newest snapshot path), which `loadCachedResponse` now reuses (semantically unchanged — it only ever read the newest stamp anyway).
+- `test/persist-upgrade.test.ts` — New offline test (node:test, temp directory): URL upgrade + resolvedVia, note fix (goto-note removed, other notes preserved → stays degraded), `degraded` → `ok` when no notes remain, remaining unresolved gets note count rewritten, swallow-read on broken path/JSON.
+
+**2. Signatur**
+```ts
+export async function upgradeSnapshot(
+	jsonPath: string,
+	resolutions: Map<string, string> | Record<string, string>,
+	options: { touch?: boolean } = {},
+): Promise<{ upgraded: number } | null>
+```
+(`touch` = LRU-touch on the slug directory, default true; null = read/parse error.)
+
+**3. `npm run check`** — Green: Lint ✓, Typecheck ✓, Tests **22/22 pass** (old 17 + new 5), test:offline ✓
+
+**4. Commit** — `cd1a5ad` · `S5: SearchResult.gotoHref + persist.upgradeSnapshot` (3 files, +303/−8)

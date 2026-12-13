@@ -1,0 +1,57 @@
+[bench] --cold: Broker stoppen (erste Suche wird cold starten)…
+[bench] ▶ Sample 1/3 «Bayern München News» …
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESUAHEIk…(112) p1 302 -> https://fcbinside.de/
+[goto] CAESwAEBxC…(263) p1 held 3960ms
+[goto] CAESmwEBxC…(214) p1 held 5028ms
+[goto] CAEScgHEIk…(158) p1 held 7000ms
+[goto] CAESwgEBxC…(266) p1 held 11312ms
+[goto] CAESngEBxC…(218) p1 302 -> https://www.bild.de/sport/fussball/bayern-muenchen/startseite-fc
+[goto] CAESUgHEIk…(115) p1 held 19602ms
+[goto] CAESXQHEIk…(130) p1 held 37426ms
+[goto] CAESdwHEIk…(164) p1 held 42071ms
+[goto] done 2/9 (+7 pending)
+[bench]   9.6 s total | connect 1.0 s | warmup 0.0 s | navigate 0.7 s | serp-wait 0.2 s | scroll 6.9 s | extract 0.0 s | goto-phase1 0.7 s | snapshot 0.1 s | 3 Treffer (degraded: 7 /goto-Token deferred (Hintergrund-Job))
+[bench] ▶ Sample 2/3 «Borussia Dortmund News» …
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESZwHEIk…(143) p1 302 -> https://www.bvb.de/de/de/aktuelles/news.html
+[goto] CAEScQHEIk…(156) p1 held 3929ms
+[goto] CAESoQEBxC…(222) p1 held 5028ms
+[goto] CAESVQHEIk…(119) p1 held 7065ms
+[goto] CAESxQEBxC…(270) p1 302 -> https://www.spox.com/fussball/news/nicht-zu-akzeptieren-ole-book
+[goto] CAESbAHEIk…(150) p1 held 11302ms
+[goto] CAESTgHEIk…(110) p1 held 20130ms
+[goto] done 2/7 (+5 pending)
+[bench]   3.7 s total | connect 0.0 s | warmup 0.0 s | navigate 0.8 s | serp-wait 0.2 s | scroll 2.2 s | extract 0.0 s | goto-phase1 0.4 s | snapshot 0.1 s | 3 Treffer (degraded: 5 /goto-Token deferred (Hintergrund-Job); 1 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 3/3 «Bayer Leverkusen News» …
+[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen
+[goto] CAESwAEBxC…(263) p2#1 held 41590ms
+[goto] CAESmwEBxC…(214) p2#1 held 43821ms
+[goto] CAEScgHEIk…(158) p2#1 held 48012ms
+[goto] CAEScQHEIk…(156) p2#1 held 31561ms
+[goto] CAESoQEBxC…(222) p2#1 held 35156ms
+[goto] CAESlwEBxC…(208) p1 302 -> https://www.bild.de/sport/fussball/bayer-leverkusen/startseite-l
+[goto] CAESbgHEIk…(152) p1 held 3915ms
+[goto] CAESfAHEIk…(171) p1 held 4943ms
+[goto] CAESeAHEIk…(166) p1 held 7009ms
+[goto] CAESjAEBxC…(194) p1 held 19991ms
+[goto] CAESVwHEIk…(122) p1 302 -> https://www.bayer04.de/de-de
+[goto] CAEScAHEIk…(155) p1 held 11098ms
+[goto] CAESpAEBxC…(226) p1 held 37064ms
+[goto] done 2/8 (+6 pending)
+[bench]   7.7 s total | connect 0.0 s | warmup 0.0 s | navigate 0.7 s | serp-wait 0.2 s | scroll 6.2 s | extract 0.0 s | goto-phase1 0.6 s | snapshot 0.0 s | 3 Treffer (degraded: 6 /goto-Token deferred (Hintergrund-Job))
+
+──────────────────────────────
+Bench-Latency: 3/3 Samples ok (Modus serial, cold)
+
+total        min 3.7 s  p50 7.7 s  p95 9.6 s
+connect      min 0.0 s  p50 0.0 s  p95 1.0 s
+warmup       min 0.0 s  p50 0.0 s  p95 0.0 s
+navigate     min 0.7 s  p50 0.7 s  p95 0.8 s
+serp-wait    min 0.2 s  p50 0.2 s  p95 0.2 s
+scroll       min 2.2 s  p50 6.2 s  p95 6.9 s
+extract      min 0.0 s  p50 0.0 s  p95 0.0 s
+goto-phase1  min 0.4 s  p50 0.6 s  p95 0.7 s
+snapshot     min 0.0 s  p50 0.1 s  p95 0.1 s
+
+RESULT p50=7.7s p95=9.6s

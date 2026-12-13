@@ -1,0 +1,79 @@
+
+> googlesearch@0.1.0 check
+> npm run lint && npm run typecheck && npm test && npm run test:offline
+
+
+> googlesearch@0.1.0 lint
+> eslint .
+
+
+> googlesearch@0.1.0 typecheck
+> tsc --noEmit
+
+
+> googlesearch@0.1.0 test
+> tsx --test test/*.test.ts
+
+✔ brokerPort: Default 9333, Env-Override gewinnt (0.586ms)
+✔ brokerPortFile/brokerUrl: Konventionen (0.2102ms)
+✔ Port-File: schreiben → lesen → löschen (pid-Check) (12.0669ms)
+✔ brokerAlive: lokaler Server antwortet, leerer Port nicht (16.2119ms)
+✔ Human: Viewport im menschlichen Desktop-Bereich (0.604ms)
+✔ Human: Pause innerhalb der Grenzen (860.0687ms)
+✔ Human: Scroll-Animation auf SERP-Fixture (1530.6345ms)
+✔ Human: Tippen füllt das Eingabefeld komplett (5880.5456ms)
+✔ Human: Maus-Approach-Klick auf Fixture-Button (1120.2949ms)
+✔ withBrowserLock serialisiert überlappende Aufrufe (90.1371ms)
+✔ withBrowserLock gibt Fehler durch und blockiert die Chain nicht (0.6ms)
+✔ Parser (L5-Kombi): Treffer + AI-Overview aus SERP-Fixture in einem evaluate (168.2644ms)
+✔ Parser (L5-Kombi): aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs) + KI-Label (157.5291ms)
+✔ Parser: Einzel-Kernels bleiben eigenständig nutzbar (aiSearch-Pfad + Tests) (145.4098ms)
+✔ upgradeSnapshot setzt Ziel-URLs + resolvedVia "goto" (6.4592ms)
+✔ upgradeSnapshot korrigiert Notes + Level (alles aufgelöst → ok) (2.9232ms)
+✔ upgradeSnapshot setzt Level auf "ok", wenn nur /goto-Notes übrig waren (2.322ms)
+✔ upgradeSnapshot behält offene /goto-Notes mit korrigierter Anzahl (2.1399ms)
+✔ upgradeSnapshot schluckt Lesefehler (kaputter Pfad/JSON) (1.452ms)
+✔ Stealth: Init-Script patcht alle Automation-Marker (143.4098ms)
+✔ Stealth: chrome.csi/loadTimes liefern plausible Werte (128.8771ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9897.4945
+
+> googlesearch@0.1.0 test:offline
+> tsx test/offline.ts
+
+Snapshot: C:\Users\phili\googlesearch\.cache\google\real-madrid-transfer-geruchte-dezember\2026-12-13T16-42-59-854Z.html
+
+Treffer: 8
+Diagnose: entries=10 dropped=0 gotoPending=10 canary=ok (werden node-seitig via resolveGoto.ts aufgelöst)
+  1. Real Madrid heiß auf Winter-Deal mit Liverpool-Star [cite]
+     https://www.90min.de/Transfer
+     vor 3 Tagen — Fußball-Transfergerüchte heute: Real Madrid heiß auf Winter-Deal mit Liverpool-Star – …
+  2. Transfer-Ticker: XXL-Deal? Milliarden-Offerte für Vini Jr. [cite]
+     https://www.sport.de/news
+     vor 5 Tagen — +++ 8. Dezember: Milliarden-Offerte für Vinicius Jr. +++. Der saudi-arabische Klub Al-…
+  3. Könnte Vinícius Real verlassen? Sein Umfeld drängt ihn ... [cite]
+     https://zamin.uz/Nachrichten/Sport
+     vor 4 Stunden — Laut der spanischen Zeitung Marca wünschen sich Vinícius nahestehende Personen, dass…
+  4. Real Madrid bestätigt Tchouaméni-Verlängerung [cite]
+     https://www.realtotal.de/Nachrichten
+     19.11.2026 — Jetzt ist es offiziell: Aurélien Tchouaméni verlängert seinen Vertrag bei Real Madrid. …
+  5. Real Madrid - Gerüchte zum Verein [cite]
+     https://www.transfermarkt.de/real-madrid/geruechte
+     Gerüchte um Zugänge ; Gianluigi Donnarumma. Torwart. Italien, Manchester City ; Kike Salas. Innenver…
+  6. Real-Abschied von Vinícius Júnior zeitnah möglich [cite]
+     https://www.4-4-2.com/LA%20LIGA/Real%20Madrid
+     vor 8 Stunden — Vinícius Júnior hat seinen Vertrag bei Real Madrid langfristig bis 2032 verlängert. …
+  7. "Arbeite jeden Tag daran": Milan-Boss äußert sich zu Endrick [cite]
+     https://www.fussballeuropa.com/News/Milan
+     vor 2 Tagen — Gerry Cardinale hat bei Milan den Hut auf – und Endrick zum Toptransferziel für den Wi…
+  8. Mourinhos Entscheidung zu Real Madrids Wintertransfers ... [cite]
+     https://www.fussballdaten.de/Fu%C3%9Fball%20News
+     27.11.2026 — Mourinhos Entscheidung zu Real Madrids Wintertransfers ist klar. José Mourinho hat bisl…
+
+AI Overview: Im Sommer 2026 sind für die Saison 2026/27 unter anderem Yan Diomande , Marc Cucurella , Carlos Espí , Denzel Dumfries , Ibrahima Konaté , Bernardo Silva und Endrick (nach Leihende) zu Real Madrid gewechselt. Spiegel +2 Wichtige Neuzugänge 2026 Yan Diomande (von RB Leipzig, ca. 125 Mio. €) Marc Cucu…

@@ -1,0 +1,6 @@
+
+> googlesearch@0.1.0 broker
+> tsx tools/broker.ts --headless
+
+[broker 2026-12-13T20:23:49.221Z] Chrome läuft – Profil C:\Users\phili\googlesearch\.profile, Port 9333, PID 9484, Modus headless=new
+[broker 2026-12-13T20:23:49.226Z] Health-Endpoint live: http://127.0.0.1:9333/json/version

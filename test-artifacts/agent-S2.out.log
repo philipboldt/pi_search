@@ -1,0 +1,24 @@
+## Report S2
+
+**1. Geänderte Dateien**
+- `src/browser.ts` — `getBrowserContext()` jetzt Broker-first (`ensureBroker()` → `connectToBrokerBrowser()`), mit Connect-Singleton (`connecting`-Promise, Race-sicher wie `withBrowserLock`), `launchPersistentContext` als try/catch-Fallback (nutzt jetzt `sharedLaunchOptions()`). `closeBrowser()` = bei CDP-Verbindung `browser.close()` (Disconnect, Daemon bleibt warm), beim lokalen Fallback echtes `ctx.close()`. Idle-Close + `withBrowserLock` unverändert exportiert.
+- `src/stealth.ts` — neue gemeinsame Funktion `sharedLaunchOptions()` (headless-Flag + `pickHumanViewport` + de-DE + Stealth-Args/Headers) für Daemon UND Fallback; S1's `brokerLaunchOptions` aus `broker.ts` hierhergezogen.
+- `src/broker.ts` — `brokerLaunchOptions` entfernt; neu `connectToBrokerBrowser(url) → {browser, context}` (Browser-Handle für Disconnect-Semantik), `connectToBroker()` bleibt als Context-Wrapper erhalten.
+- `tools/broker.ts` — importiert `sharedLaunchOptions` aus `src/stealth.js` statt `brokerLaunchOptions` aus `src/broker.js`.
+
+**2. Live-Test** (Skript `s2-live.ts`, danach gelöscht)
+- Cold-Run: Daemon gespawnt, Connect ok. Warm-Run: connect 38 ms.
+- `ctxA === ctxB` bei zwei parallelen `getBrowserContext()` → Singleton ✓
+- `browser.isConnected()` = true, `browser.process()` = **null** → CDP-Remote, kein Local-Launch ✓
+- `ctx.cookies("https://www.google.com")` = 4 Cookies (connectOverCDP-Context, resolveGoto-pfadtauglich) ✓
+- `closeBrowser()` → 3 ms Disconnect, `brokerAlive()` danach **true**, Port-File unverändert ✓ — danach via `stopBroker()` aufgeräumt.
+
+**3. `npm run check`**: EXIT 0 — lint + typecheck + 17/17 Tests + offline ✓
+
+**4. Commit**: `183364b` — „S2: browser.ts broker-first (connectOverCDP + Fallback)"
+
+**5. Annahmen / Offenes für S3–S6**
+- `connectToBroker()` (nur Context) wird bisher von niemandem aufgerufen — S6/Runner können es oder direkt `connectToBrokerBrowser()` nutzen.
+- `cold`-Flag aus `ensureBroker()` wird in S2 noch nicht durchgereicht (S3 steuert damit `throttleSearch()`); `acquireContext()` verwirft es bewusst.
+- Fallback-Pfad wird per `console.error` geloggt; ein stiller Modus/Env-Switch („broker only") wäre optional für später.
+- Client-Idle-Timer (5 min) disconnectet jetzt nur noch; der echte Browser-Close happens daemon-seitig (Idle ohne Client-Pages / SIGTERM) — wie in §2.A vorgesehen.

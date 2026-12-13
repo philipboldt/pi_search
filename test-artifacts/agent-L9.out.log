@@ -1,0 +1,26 @@
+**L9 abgeschlossen** — Commit `f8c7b84`.
+
+## Umsetzung
+
+| Datei | Änderung |
+|---|---|
+| `src/browser.ts` | `profileHasHistory()` exportiert (DRY aus `warmUpProfile()`); `warmUpProfile()` nutzt den Helper intern weiter |
+| `src/search.ts` | Cold-Zweig: `brokerWasCold()` **und** `!profileHasHistory()` → erst dann `throttleSearch()`; diagnostische Logs für gegriffen/übersprungen |
+| `src/aiSearch.ts` | Gleiches Gate (geteilter Cold-Pfad, Konsistenz) |
+| `src/rateLimit.ts` | Nur Kommentar: Gate = cold + frisch |
+
+## Wesentlicher Befund während der Verifikation
+
+Der strikte NID-Check allein hätte **nie** gegriffen: Empirisch (Cookie-Dump gegen den laufenden Broker) fehlte das NID auch nach Homepage- und `/search`-Besuchen — im Profil liegen nur `AEC`, `SOCS`, `__Secure-ENID`. Grund: Unser Consent-Weg ist „Alle ablehnen", und danach setzt Google das NID kaum noch — **`__Secure-ENID` (ENID = verschlüsseltes NID) übernimmt** (bestätigt durch searxng#5286). Das Gate prüft daher `NID | __Secure-ENID | SOCS | AEC`; ein frischprofil hat keines davon.
+
+Zweitens: Samples 2–5 im Bench waren „cold", weil der Bench zwischen Samples nie `closeBrowser()` aufruft — der Context bleibt cached, `brokerWasCold()` behält den Wert aus Sample 1. Das Gate wird pro Suche eh neu ausgewertet, also harmlos.
+
+## Verifikation
+
+1. **`npm run check`**: grün, 21 Tests, 0 Fail ✅
+2. **Cold-Bench** (`--samples 3 --cold`): Sample-1 `connect` **1,0 s** (vorher 10–13 s, L7-A1), Gate-Log „Throttle übersprungen" in allen 3 Samples, `RESULT p50=7.7s p95=9.6s` ✅
+3. **Frischprofil-Test** (`.profile` zur Seite, Broker gekillt): Gate feuert — `[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s` ✅
+
+Logs: `test-artifacts/bench-l9-cold.log`, `test-artifacts/l9-frischtest.log`.
+
+**Nebenbefund** (im Commit-Body vermerkt, bewusst nicht angefasst — „Interval-Logik unverändert"): `lastSearchAt=0` bewirkt, dass `throttleSearch()` im *ersten* Suchaufruf eines Prozesses ein No-Op ist (`waitMs` negativ). Der Throttle schützt damit aktuell nur Suchen ab der zweiten im selben Prozess — Kandidat für einen Folgeschritt.

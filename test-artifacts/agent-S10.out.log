@@ -1,0 +1,24 @@
+## Report
+
+**1. Geänderte Dateien**
+
+`project.md` (+160/−45):
+- **Header/Footer**: Stand → „Broker-Architektur S1–S10, HEAD `82f6377`"
+- **§2 Architektur**: Diagramm neu (Client → `search.ts` → `browser.ts` broker-first → **CDP-Broker-Daemon** mit Port-File `.profile/cdp.json`, Health `:9333/json/version`, 18 Pages; Fallback-Pfad notiert) + Absatz „Broker-first (S1–S3)"; **Modultabelle**: `src/resolveGoto.ts`, `src/broker.ts`, `tools/broker.ts` neu, `search.ts`/`browser.ts`/`rateLimit.ts`/`persist.ts`/`types.ts` aktualisiert; **Invarianten**: #2 umgebaut (Connect-Singleton/Port-Precheck statt Lock), #4 präzisiert, **#5 Stealth-InitScript pro CDP-Client**, **#6 Deferred = Best-effort** neu; neuer Abschnitt **„Deferred-/goto-Auflösung (S4–S6)"** mit ASCII-Fluss (Phase 1 foreground → Hintergrund-Job → `upgradeSnapshot` → Cache-Hit mit Deep-Links)
+- **§3 Suchablauf**: Schritte korrigiert (Cache → Verbindung → Cold-Start-Rate-Limit → Page/Warmup; Deferred + Disconnect-Cleanup)
+- **§5 Chronik**: Eintrag **#10** (2026-12-13): 3 Bottlenecks → S1–S10-Fix, ~13–22 s/Search, 18/18 in ~40–50 s
+- **§6.2**: Validator auf Parallel-Default (Stagger, `--serial`) + Wall-Time/via-Verteilung aktualisiert
+- **§7.3**: „Kein CDP-Broker" durchgestrichen → „inzwischen erledigt (R7 ✅)"
+- **§9 Betrieb**: Broker-Block (`npm run broker`, Health-`curl`), Env-Variable `GOOGLESEARCH_CDP_PORT`, „Broker im Detail" (Port-File, Idle-Close 5 min, Spawn-Race-Schutz, Fallback ohne Broker)
+- **§10 Git-Historie**: Zeile `fa82865`…`82f6377` (S1–S9) ergänzt
+- **§11 Backlog**: **R7 → ✅** (mit Kurzverweis), R1 verfeinert (deferred-bewusste Notes), R2 verfeinert (`upgradeSnapshot`-Upgrade), P3-Checkbox abgehakt
+
+`next.md` (+40/−2):
+- **Header**: Update-Hinweis S1–S10
+- **§3 B**: „✅ umgesetzt (S4–S6)" + Best-effort-Semantik; „Entschieden: A" mit Revisions-Hinweis (Plan entschied sich für B)
+- **§5**: R7-Zeile ✅; „Nebenbei"-Punkte als erledigt markiert
+- **Neu §6 „Status-Update"**: Tabelle Option B / Rate-Limit-Policy / R7 mit Commit-Referenzen + Ergebnis (S9)
+
+**2. Commit**: `ba06738` — `S10: project.md/next.md — Broker-Doku + Chronik + R7 ✅`
+
+**3. `npm run check`**: ✅ grün (lint + tsc + **22 Tests pass / 0 fail** + offline-Kette; Exit 0)

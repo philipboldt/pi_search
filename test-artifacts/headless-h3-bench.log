@@ -1,0 +1,113 @@
+
+> googlesearch@0.1.0 bench:latency
+> tsx tools/bench-latency.ts --samples 7
+
+[bench] ▶ Sample 1/7 «Bayern München News» …
+[goto] CAESmwEBxC…(214) p1 302 -> https://fcbayern.com/de/news/2026/12/der-gegner-des-fc-bayern-im
+[goto] CAESUAHEIk…(112) p1 held 3898ms
+[goto] CAESwAEBxC…(263) p1 held 4810ms
+[goto] CAESngEBxC…(218) p1 302 -> https://www.bild.de/sport/fussball/bayern-muenchen/startseite-fc
+[goto] CAESwgEBxC…(266) p1 held 7000ms
+[goto] CAEScgHEIk…(158) p1 held 11241ms
+[goto] CAESdwHEIk…(164) p1 held 20040ms
+[goto] CAESUgHEIk…(115) p1 held 36622ms
+[goto] CAESXQHEIk…(130) p1 held 41118ms
+[goto] done 2/9 (+7 pending)
+[bench]   5.6 s total | connect 0.0 s | navigate 0.6 s | serp-wait 0.2 s | scroll 3.7 s | extract 0.0 s | goto-phase1 0.9 s | snapshot 0.1 s | 3 Treffer (degraded: 7 /goto-Token deferred (Hintergrund-Job))
+[bench] ▶ Sample 2/7 «Borussia Dortmund News» …
+[goto] CAEScQHEIk…(156) p1 302 -> https://www.sport.de/fussball/te258/borussia-dortmund/
+[goto] CAESZwHEIk…(143) p1 held 3941ms
+[goto] CAESVQHEIk…(119) p1 held 4942ms
+[goto] CAESxQEBxC…(270) p1 302 -> https://www.spox.com/fussball/news/nicht-zu-akzeptieren-ole-book
+[goto] CAESTgHEIk…(110) p1 held 6923ms
+[goto] CAESbAHEIk…(150) p1 held 11259ms
+[goto] done 2/6 (+4 pending)
+[bench]   3.4 s total | connect 0.0 s | navigate 0.7 s | serp-wait 0.2 s | scroll 2.0 s | extract 0.0 s | goto-phase1 0.5 s | snapshot 0.1 s | 3 Treffer (degraded: 4 /goto-Token deferred (Hintergrund-Job); 2 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 3/7 «Bayer Leverkusen News» …
+[goto] CAESUAHEIk…(112) p2#1 held 40705ms
+[goto] CAESwAEBxC…(263) p2#1 held 44875ms
+[goto] CAESwgEBxC…(266) p2#1 held 47803ms
+[goto] CAESZwHEIk…(143) p2#1 held 13865ms
+[goto] CAESVQHEIk…(119) p2#1 held 30252ms
+[goto] CAESbgHEIk…(152) p1 302 -> https://www.kicker.de/bayer-04-leverkusen/team-news
+[goto] CAESfAHEIk…(171) p1 challenge(595)
+[goto] CAESVwHEIk…(122) p1 challenge(594)
+[goto] CAESlwEBxC…(208) p1 302 -> https://www.bild.de/sport/fussball/bayer-leverkusen/startseite-l
+[goto] CAESTgHEIk…(110) p2#1 held 33213ms
+[goto] CAESeAHEIk…(166) p1 challenge(595)
+[goto] CAEScAHEIk…(155) p1 challenge(594)
+[goto] CAESjAEBxC…(194) p1 challenge(595)
+[goto] CAESpAEBxC…(226) p1 challenge(595)
+[goto] done 2/8
+[bench]   8.8 s total | connect 0.0 s | navigate 0.6 s | serp-wait 0.2 s | scroll 7.3 s | extract 0.0 s | goto-phase1 0.6 s | snapshot 0.0 s | 3 Treffer (degraded: 6 /goto-URL(s) nicht auflösbar (cite-Fallback))
+[bench] ▶ Sample 4/7 «RB Leipzig News» …
+[goto] CAEScgHEIk…(158) p2#1 held 48971ms
+[goto] CAESbAHEIk…(150) p2#1 held 34590ms
+[goto] CAESaQHEIk…(146) p1 302 -> https://rbleipzig.com/de/news-alle-neuigkeiten
+[goto] CAEShgEBxC…(186) p1 held 3929ms
+[goto] CAESYAHEIk…(134) p1 held 4978ms
+[goto] CAESywEBxC…(278) p1 302 -> https://www.bild.de/sport/fussball/bundesliga-irrer-feldhandball
+[goto] CAESUgHEIk…(115) p1 held 6906ms
+[goto] CAEScAHEIk…(155) p1 held 11234ms
+[goto] CAESbAHEIk…(150) p1 held 19666ms
+[goto] done 2/7 (+5 pending)
+[bench]   4.8 s total | connect 0.0 s | navigate 0.6 s | serp-wait 0.2 s | scroll 3.4 s | extract 0.0 s | goto-phase1 0.5 s | snapshot 0.1 s | 3 Treffer (degraded: 5 /goto-Token deferred (Hintergrund-Job); 1 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 5/7 «Eintracht Frankfurt News» …
+[goto] CAEShgEBxC…(186) p2#1 held 30882ms
+[goto] CAES6AEBxC…(316) p1 302 -> https://www.hessenschau.de/sport/fussball/eintracht-frankfurt/ne
+[goto] CAESaQHEIk…(146) p1 held 3906ms
+[goto] CAESsgEBxC…(244) p1 held 4988ms
+[goto] CAESYAHEIk…(134) p2#1 held 34815ms
+[goto] CAESmAEBxC…(210) p1 302 -> https://profis.eintracht.de/news/viertelfinale-gegen-freiburg-df
+[goto] CAESgwEBxC…(182) p1 held 6860ms
+[goto] CAESXwHEIk…(132) p1 held 19699ms
+[goto] CAESbAHEIk…(150) p1 held 11351ms
+[goto] CAESvAEBxC…(258) p1 held 36338ms
+[goto] done 2/8 (+6 pending)
+[bench]   7.0 s total | connect 0.0 s | navigate 1.0 s | serp-wait 0.2 s | scroll 5.1 s | extract 0.0 s | goto-phase1 0.6 s | snapshot 0.1 s | 3 Treffer (degraded: 6 /goto-Token deferred (Hintergrund-Job); 1 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 6/7 «VfB Stuttgart News» …
+[goto] CAESUgHEIk…(115) p2#1 held 38707ms
+[goto] CAESaQHEIk…(146) p2#1 held 35497ms
+[goto] CAESZwHEIk…(143) p2#2 held 25780ms
+[goto] CAEScAHEIk…(155) p2#1 held 39756ms
+[goto] CAESsgEBxC…(244) p2#1 held 39932ms
+[goto] CAESkQEBxC…(200) p1 302 -> https://www.sport.de/news/ne17534736/hoeness-beben-beim-vfb-stut
+[goto] CAESaAHEIk…(144) p1 held 3892ms
+[goto] CAESXAHEIk…(128) p1 held 4919ms
+[goto] CAESTgHEIk…(110) p1 302 -> https://www.vfb.de/
+[goto] CAESrAEBxC…(236) p1 held 11176ms
+[goto] CAESmAEBxC…(210) p1 held 6881ms
+[goto] CAESeQHEIk…(167) p1 held 19990ms
+[goto] CAESyAEBxC…(274) p1 held 36334ms
+[goto] done 2/8 (+6 pending)
+[bench]   8.2 s total | connect 0.0 s | navigate 0.7 s | serp-wait 0.2 s | scroll 6.6 s | extract 0.0 s | goto-phase1 0.6 s | snapshot 0.1 s | 3 Treffer (degraded: 6 /goto-Token deferred (Hintergrund-Job))
+[bench] ▶ Sample 7/7 «Bayern München News» …
+[goto] CAESgwEBxC…(182) p2#1 held 43024ms
+[goto] CAESbAHEIk…(150) p2#1 held 44051ms
+[goto] CAESaAHEIk…(144) p2#1 held 36022ms
+[goto] CAESXAHEIk…(128) p2#1 held 39796ms
+[goto] CAESmwEBxC…(214) p1 302 -> https://fcbayern.com/de/news/2026/12/der-gegner-des-fc-bayern-im
+[goto] CAESngEBxC…(218) p1 held 4999ms
+[goto] CAESwAEBxC…(263) p1 held 3941ms
+[goto] CAESUAHEIk…(112) p1 302 -> https://fcbinside.de/
+[goto] CAESwgEBxC…(266) p1 held 6969ms
+[goto] CAESUgHEIk…(115) p1 held 19522ms
+[goto] CAEScgHEIk…(158) p1 held 11183ms
+[goto] CAESdwHEIk…(164) p1 held 37331ms
+[goto] CAESXQHEIk…(130) p1 held 40927ms
+[goto] done 2/9 (+7 pending)
+[bench]   7.6 s total | connect 0.0 s | navigate 0.6 s | serp-wait 0.2 s | scroll 6.0 s | extract 0.0 s | goto-phase1 0.7 s | snapshot 0.1 s | 3 Treffer (degraded: 7 /goto-Token deferred (Hintergrund-Job))
+
+──────────────────────────────
+Bench-Latency: 7/7 Samples ok (Modus serial, warm)
+
+total        min 3.4 s  p50 7.0 s  p95 8.8 s
+connect      min 0.0 s  p50 0.0 s  p95 0.0 s
+navigate     min 0.6 s  p50 0.6 s  p95 1.0 s
+serp-wait    min 0.2 s  p50 0.2 s  p95 0.2 s
+scroll       min 2.0 s  p50 5.1 s  p95 7.3 s
+extract      min 0.0 s  p50 0.0 s  p95 0.0 s
+goto-phase1  min 0.5 s  p50 0.6 s  p95 0.9 s
+snapshot     min 0.0 s  p50 0.1 s  p95 0.1 s
+
+RESULT p50=7.0s p95=8.8s

@@ -1,0 +1,67 @@
+{
+  "mode": "headed",
+  "channel": "chrome",
+  "viewport": {
+    "width": 1382,
+    "height": 907
+  },
+  "locale": "de-DE",
+  "chromeCmdline": "",
+  "httpHeaders": {
+    "https://httpbin.org/user-agent": {
+      "accept-language": "de-DE",
+      "upgrade-insecure-requests": "1",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": "\"Windows\""
+    },
+    "https://httpbin.org/echo-headers": {
+      "sec-ch-ua-platform": "\"Windows\"",
+      "referer": "https://httpbin.org/user-agent",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+      "accept-language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+      "sec-ch-ua-mobile": "?0"
+    }
+  },
+  "fingerprint": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+    "plugins": 5,
+    "pluginNames": [
+      "Chrome PDF Viewer",
+      "Chromium PDF Viewer",
+      "Microsoft Edge PDF Viewer",
+      "JetBrains PDF Viewer",
+      "PDF Viewer"
+    ],
+    "mimeTypes": 2,
+    "languages": [
+      "de-DE",
+      "de",
+      "en-US",
+      "en"
+    ],
+    "vendor": "Google Inc.",
+    "platform": "Win32",
+    "maxTouchPoints": 0,
+    "pdfViewerEnabled": true,
+    "hardwareConcurrency": 16,
+    "uaDataBrands": "(fehlend)",
+    "uaDataPlatform": "(fehlend)",
+    "uaDataRaw": "typeof=undefined json=undefined",
+    "chromeObj": "object",
+    "outerWidth": 1398,
+    "outerHeight": 1041,
+    "innerWidth": 1382,
+    "innerHeight": 907,
+    "screenWidth": 1382,
+    "screenHeight": 907,
+    "availWidth": 1382,
+    "availHeight": 907,
+    "colorDepth": 24,
+    "webglVendor": "Google Inc. (AMD)",
+    "webglRenderer": "ANGLE (AMD, AMD Radeon RX 7800 XT (0x0000747E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "notifications": "denied"
+  }
+}

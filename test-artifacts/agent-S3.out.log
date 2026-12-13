@@ -1,0 +1,13 @@
+## Report S3
+
+**1. Geänderte Dateien**
+- `src/browser.ts` — Neues Modul-Flag `coldStart` + Export `brokerWasCold()`. `acquireContext()` setzt `coldStart = cold` aus `ensureBroker()` beim Broker-Pfad bzw. `true` im Local-Launch-Fallback; `closeBrowser()` resetzt es auf `false`.
+- `src/search.ts` — Vor dem Throttle jetzt `await getBrowserContext()` (Connection aufbauen), dann `throttleSearch()` nur wenn `brokerWasCold()`. `step("Rate-Limit…")` erscheint damit nur bei Cold-Start.
+- `src/aiSearch.ts` — identische Änderung wie search.ts (Lock bleibt, wie in S6 vorgesehen).
+- `src/rateLimit.ts` — nur Kommentar: Modul ist jetzt Cold-Start-only; Stagger übernimmt S7.
+
+**2. `npm run check`** — grün (Lint, Typecheck, 17/17 Tests, offline-Test; exit 0).
+
+**3. Commit** — `02f563e` — „S3: throttleSearch nur bei Cold-Start".
+
+**4. Wie das cold-Flag durchgereicht wird** — `ensureBroker()` liefert bereits `{url, cold}` zurück (S1). `browser.ts` fängt dieses `cold` in `acquireContext()` ab und verankert es im Singleton-Flag `coldStart` (Fallback-Launch = per Definition cold → `true`). Da search.ts/aiSearch.ts das Limit *vor* dem ersten Google-Besuch brauchen, das Flag aber erst beim Context-Aufbau bekannt ist, rufen sie zunächst `getBrowserContext()` auf (Connect-Singleton, idempotent — `warmUpProfile()` nutzt denselben Singleton) und entscheiden anschließend über `brokerWasCold()`: warm (Broker lief schon) → kein Throttle; cold (Daemon gerade gespawned oder Local-Launch) → Step „Rate-Limit…" + 8–25 s. `closeBrowser()` setzt das Flag zurück, damit ein späterer Neu-Aufbau/es erneut bewertet wird.

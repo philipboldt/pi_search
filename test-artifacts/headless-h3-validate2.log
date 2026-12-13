@@ -1,0 +1,241 @@
+
+> googlesearch@0.1.0 validate:bundesliga
+> tsx tools/validate-bundesliga.ts
+
+[t+0.0 s] ▶ Bayern München («Bayern München News») …
+[t+1.5 s] ▶ Borussia Dortmund («Borussia Dortmund News») …
+[t+3.0 s] ▶ Bayer Leverkusen («Bayer Leverkusen News») …
+[t+4.5 s] ▶ SC Freiburg («SC Freiburg News») …
+[goto] CAESmwEBxC…(214) p1 302 -> https://fcbayern.com/de/news/2026/12/der-gegner-des-fc-bayern-im
+[goto] CAESUAHEIk…(112) p1 held 3890ms
+[goto] CAESwAEBxC…(263) p1 held 4940ms
+[goto] CAESngEBxC…(218) p1 302 -> https://www.bild.de/sport/fussball/bayern-muenchen/startseite-fc
+[goto] CAESfwHEIk…(175) p1 held 7053ms
+[t+6.0 s] ▶ RB Leipzig («RB Leipzig News») …
+[goto] CAEScgHEIk…(158) p1 held 11425ms
+[goto] CAESUgHEIk…(115) p1 held 19395ms
+[goto] CAEScQHEIk…(156) p1 302 -> https://www.sport.de/fussball/te258/borussia-dortmund/
+[goto] CAESwgEBxC…(266) p1 refused(body 1103B)
+[goto] CAESVQHEIk…(119) p1 302 -> https://www.ruhr24.de/bvb/
+[goto] CAESTgHEIk…(110) p1 302 -> https://www.bvb.de/
+[goto] CAESXQHEIk…(130) p1 refused(body 1103B)
+[goto] done 2/9 (+5 pending) (exit refused)
+[goto] CAESZwHEIk…(143) p1 refused(body 1103B)
+[t+6.6 s] ✓ Bayern München (6.6 s, 3 Treffer, via goto ⚠ degraded)
+    Der Gegner des FC Bayern im DFB-Pokal-Viertelfinale
+    https://fcbayern.com/de/news/2026/12/der-gegner-des-fc-bayern-im-dfb-pokal-viertelfinale-2026-27
+[goto] CAESxQEBxC…(270) p1 refused(body 1103B)
+[goto] CAESbAHEIk…(150) p1 refused(body 1103B)
+[goto] done 3/6 (exit refused)
+[t+6.9 s] ✓ Borussia Dortmund (5.4 s, 3 Treffer, via cite ⚠ degraded)
+    BVB-News | Aktuelle Nachrichten von Borussia Dortmund
+    https://www.bvb.de/aktuelles/news
+[t+7.5 s] ▶ SV Werder Bremen («SV Werder Bremen News») …
+[goto] CAESmgEBxC…(212) p1 302 -> https://www.kicker.de/zu-lieb-war-gestern-freiburg-und-ein-weite
+[goto] CAESjwEBxC…(198) p1 refused(body 1103B)
+[goto] CAESoQEBxC…(222) p1 skip(refused)
+[goto] CAESpAEBxC…(226) p1 skip(refused)
+[goto] CAESfQHEIk…(172) p1 skip(refused)
+[goto] CAESngEBxC…(218) p1 refused(body 1103B)
+[goto] CAESkwEBxC…(203) p1 302 -> https://www.bild.de/sport/fussball/sc-freiburg/startseite-sc-fre
+[goto] CAESewHEIk…(170) p1 refused(body 1103B)
+[goto] done 2/8 (exit refused)
+[t+8.9 s] ✓ SC Freiburg (4.4 s, 3 Treffer, via cite ⚠ degraded)
+    Alle Nachrichten
+    https://www.scfreiburg.com/aktuell/alle-nachrichten
+[t+9.0 s] ▶ Eintracht Frankfurt («Eintracht Frankfurt News») …
+[goto] CAESywEBxC…(278) p1 302 -> https://www.bild.de/sport/fussball/bundesliga-irrer-feldhandball
+[goto] CAESUgHEIk…(115) p1 refused(body 1103B)
+[goto] CAEScAHEIk…(155) p1 skip(refused)
+[goto] CAESbAHEIk…(150) p1 skip(refused)
+[goto] CAESYAHEIk…(134) p1 refused(body 1103B)
+[goto] CAESaQHEIk…(146) p1 refused(body 1103B)
+[goto] CAEShgEBxC…(186) p1 refused(body 1103B)
+[goto] done 1/7 (exit refused)
+[goto] CAESlwEBxC…(208) p1 302 -> https://www.bild.de/sport/fussball/bayer-leverkusen/startseite-l
+[t+9.8 s] ✓ RB Leipzig (3.8 s, 3 Treffer, via cite ⚠ degraded)
+    RB Leipzig News - Aktuelle Nachrichten zu RB ...
+    https://rbleipzig.com/news-alle-neuigkeiten
+[goto] CAESVwHEIk…(122) p1 302 -> https://www.bayer04.de/de-de
+[goto] CAESeAHEIk…(166) p1 302 -> https://www.ligainsider.de/bayer-04-leverkusen/4/verein/news/
+[goto] CAESjAEBxC…(194) p1 302 -> https://www.goal.com/de/team/bayer-leverkusen/meldungen/7ad69ngb
+[goto] CAESpAEBxC…(226) p1 302 -> https://www.sportschau.de/fussball/vereine/bayer-04-leverkusen,b
+[goto] CAESfAHEIk…(171) p1 refused(body 1103B)
+[goto] CAESbgHEIk…(152) p1 refused(body 1103B)
+[goto] CAEScAHEIk…(155) p1 refused(body 1103B)
+[goto] done 5/8 (exit refused)
+[t+10.4 s] ✓ Bayer Leverkusen (7.4 s, 3 Treffer, via goto ⚠ degraded)
+    Bayer 04 Leverkusen: Aktuelle News, Transfergerüchte & ...
+    https://www.bild.de/sport/fussball/bayer-leverkusen/startseite-leverkusen-31074446.bild.html
+[t+10.5 s] ▶ FC Augsburg («FC Augsburg News») …
+[goto] CAESlwEBxC…(208) p1 302 -> https://www.bild.de/sport/fussball/werder-bremen/startseite-werd
+[goto] CAEShwEBxC…(187) p1 302 -> https://www.werder.de/news/maenner/2026-2027/aufstellung-leverku
+[goto] CAESZQHEIk…(140) p1 refused(body 1103B)
+[goto] CAESnQEBxC…(216) p1 skip(refused)
+[goto] CAESWgHEIk…(126) p1 refused(body 1103B)
+[goto] CAEScwHEIk…(159) p1 refused(body 1103B)
+[goto] CAESdQHEIk…(162) p1 refused(body 1103B)
+[goto] done 2/7 (exit refused)
+[t+11.4 s] ✓ SV Werder Bremen (3.9 s, 3 Treffer, via goto ⚠ degraded)
+    SV Werder Bremen: Aktuelle News, Transfergerüchte & mehr
+    https://www.bild.de/sport/fussball/werder-bremen/startseite-werder-bremen-31074414.bild.html
+[t+12.0 s] ▶ Mainz 05 («Mainz 05 News») …
+[t+13.5 s] ▶ SV Elversberg («SV Elversberg News») …
+[goto] CAESkwEBxC…(203) p1 302 -> https://www.bild.de/sport/fussball/fc-augsburg/startseite-fc-aug
+[goto] CAESxgEBxC…(271) p1 refused(body 1103B)
+[goto] CAESYAHEIk…(134) p1 skip(refused)
+[goto] CAESlQEBxC…(206) p1 skip(refused)
+[goto] CAESWQHEIk…(124) p1 302 -> https://www.fcaugsburg.de/news
+[goto] CAESZgHEIk…(142) p1 refused(body 1103B)
+[goto] CAESdQHEIk…(162) p1 refused(body 1103B)
+[goto] done 2/7 (exit refused)
+[t+14.4 s] ✓ FC Augsburg (3.9 s, 3 Treffer, via cite ⚠ degraded)
+    FC Augsburg in der Bundesliga – Was macht die ...
+    https://www.augsburger-allgemeine.de/fc-augsburg
+[t+15.0 s] ▶ Hamburger SV («Hamburger SV News») …
+[goto] CAES6AEBxC…(316) p1 302 -> https://www.hessenschau.de/sport/fussball/eintracht-frankfurt/ne
+[goto] CAESmAEBxC…(210) p1 refused(body 1103B)
+[goto] CAESbAHEIk…(150) p1 skip(refused)
+[goto] CAESXwHEIk…(132) p1 skip(refused)
+[goto] CAESvAEBxC…(258) p1 skip(refused)
+[goto] CAESaQHEIk…(146) p1 302 -> https://www.kicker.de/eintracht-frankfurt/info
+[goto] CAESsgEBxC…(244) p1 refused(body 1103B)
+[goto] CAESgwEBxC…(182) p1 refused(body 1103B)
+[goto] done 2/8 (exit refused)
+[t+16.2 s] ✓ Eintracht Frankfurt (7.2 s, 3 Treffer, via goto ⚠ degraded)
+    Eintracht im Pokal-Viertelfinale daheim gegen Freiburg
+    https://www.hessenschau.de/sport/fussball/eintracht-frankfurt/news-zu-eintracht-frankfurt--eintracht-im-pokal-viertelfinale-daheim-gegen-freiburg,bundesliga-ticker-104.html
+[t+16.5 s] ▶ VfB Stuttgart («VfB Stuttgart News») …
+[goto] CAESZAHEIk…(139) p1 302 -> https://sv07elversberg.de/aktuelles/news/
+[goto] CAESuQEBxC…(254) p1 refused(body 1103B)
+[goto] CAESdwHEIk…(164) p1 skip(refused)
+[goto] CAESaAHEIk…(144) p1 skip(refused)
+[goto] CAESzAEBxC…(279) p1 held 3777ms
+[goto] CAESiQIBxC…(360) p1 302 -> https://www.spox.com/fussball/news/der-ex-oberliga-knipser-und-d
+[goto] CAEScgHEIk…(158) p1 held 4845ms
+[goto] done 2/7 (+2 pending) (exit refused)
+[t+17.2 s] ✓ SV Elversberg (3.7 s, 3 Treffer, via goto ⚠ degraded)
+    News - SV 07 Elversberg
+    https://sv07elversberg.de/aktuelles/news/
+[t+18.0 s] ▶ 1. FC Köln («1. FC Köln News») …
+[goto] CAESxQEBxC…(270) p1 302 -> https://www.allgemeine-zeitung.de/sport/fussball/fussball-bundes
+[goto] CAESngEBxC…(218) p1 refused(body 1103B)
+[goto] CAESrQEBxC…(238) p1 skip(refused)
+[goto] CAESmgEBxC…(212) p1 skip(refused)
+[goto] CAESsAEBxC…(242) p1 refused(body 1103B)
+[goto] CAEStQEBxC…(248) p1 302 -> https://www.bundesliga.com/de/bundesliga/news/1-fsv-mainz-05-spo
+[goto] CAEStwEBxC…(251) p1 refused(body 1103B)
+[goto] done 2/7 (exit refused)
+[t+18.6 s] ✓ Mainz 05 (6.6 s, 3 Treffer, via cite ⚠ degraded)
+    Müssen akzeptieren, wo wir aktuell stehen
+    https://www.mainz05.de/news
+[t+19.5 s] ▶ SC Paderborn («SC Paderborn News») …
+[goto] CAEStAEBxC…(247) p1 302 -> https://www.bild.de/sport/fussball/hsv-der-hsv-braucht-definitiv
+[goto] CAESZwHEIk…(143) p1 held 3901ms
+[goto] CAESUgHEIk…(115) p1 held 4921ms
+[goto] CAESdgHEIk…(163) p1 302 -> https://www.bundesliga.com/de/bundesliga/clubs/hamburger-sv
+[goto] CAESmgEBxC…(212) p1 held 6984ms
+[goto] CAESbgHEIk…(152) p1 held 11403ms
+[t+21.0 s] ▶ TSG Hoffenheim («TSG Hoffenheim News») …
+[goto] CAESXwHEIk…(132) p1 refused(body 1103B)
+[goto] done 2/7 (+4 pending) (exit refused)
+[t+21.3 s] ✓ Hamburger SV (6.3 s, 3 Treffer, via goto ⚠ degraded)
+    HSV: „Der HSV braucht definitiv …“ Transfer-Ansage von ...
+    https://www.bild.de/sport/fussball/hsv-der-hsv-braucht-definitiv-transfer-ansage-von-hsv-legende-6b1e7e078324fcf23b742cf6
+[goto] CAESjAEBxC…(194) p1 302 -> https://www.bild.de/sport/fussball/1-fc-koeln/startseite-koeln-3
+[goto] CAESUwHEIk…(116) p1 refused(body 1103B)
+[goto] CAESqgEBxC…(234) p1 skip(refused)
+[goto] CAESVwHEIk…(122) p1 refused(body 1103B)
+[goto] CAESaAHEIk…(144) p1 302 -> https://www1.wdr.de/sport/fc-koeln/index.html
+[goto] CAESUgHEIk…(115) p1 held 3695ms
+[goto] done 2/6 (+1 pending) (exit refused)
+[t+22.5 s] ▶ Schalke 04 («Schalke 04 News») …
+[t+22.6 s] ✓ 1. FC Köln (4.6 s, 3 Treffer, via cite ⚠ degraded)
+    Alle News zum 1. FC Köln
+    https://fc.de/Aktuelles
+[goto] CAESkQEBxC…(200) p1 302 -> https://www.sport.de/news/ne17534736/hoeness-beben-beim-vfb-stut
+[goto] CAESXAHEIk…(128) p1 302 -> https://www.zvw.de/vfb-stuttgart/
+[goto] CAESTgHEIk…(110) p1 302 -> https://www.vfb.de/
+[goto] CAESeQHEIk…(167) p1 302 -> https://www.transfermarkt.de/vfb-stuttgart/geruechte/verein/79
+[goto] CAESyAEBxC…(274) p1 302 -> https://www.stuttgarter-nachrichten.de/sport/vfb-stuttgart/vfb-s
+[goto] CAESmAEBxC…(210) p1 refused(body 1103B)
+[goto] CAESaAHEIk…(144) p1 refused(body 1103B)
+[goto] CAESrAEBxC…(236) p1 refused(body 1103B)
+[goto] done 5/8 (exit refused)
+[t+23.8 s] ✓ VfB Stuttgart (7.3 s, 3 Treffer, via goto ⚠ degraded)
+    Hoeneß-Beben beim VfB Stuttgart? Das sagt Wehrle
+    https://www.sport.de/news/ne17534736/hoeness-beben-beim-vfb-stuttgart-das-sagt-wehrle/
+[t+24.0 s] ▶ Union Berlin («Union Berlin News») …
+[goto] CAESqQEBxC…(232) p1 302 -> https://www.kicker.de/abwehrchef-schellers-ueberzeugung-wir-werd
+[goto] CAESlwEBxC…(208) p1 held 3940ms
+[goto] CAESkgEBxC…(202) p1 302 -> https://www.bild.de/sport/fussball/sc-paderborn/startseite-pader
+[goto] CAESaQHEIk…(146) p1 refused(body 1103B)
+[goto] CAESaQHEIk…(146) p1 held 4832ms
+[goto] CAEScAHEIk…(155) p1 held 7006ms
+[goto] CAESkgEBxC…(202) p1 held 11069ms
+[goto] done 2/7 (+4 pending) (exit refused)
+[t+24.6 s] ✓ SC Paderborn (5.1 s, 3 Treffer, via goto ⚠ degraded)
+    SC Paderborn: "Wir werden wieder eine Reaktion zeigen"
+    https://www.kicker.de/abwehrchef-schellers-ueberzeugung-wir-werden-wieder-eine-reaktion-zeigen-1280693/artikel
+[t+25.5 s] ▶ Borussia Mönchengladbach («Borussia Mönchengladbach News») …
+[goto] CAESaQHEIk…(146) p1 302 -> https://www.kicker.de/tsg-hoffenheim/team-news
+[goto] CAESrgEBxC…(239) p1 held 3863ms
+[goto] CAESgwEBxC…(182) p1 302 -> https://www.sport.de/news/ne17533986/fc-bayern-patzt-auch-in-hof
+[goto] CAESZwHEIk…(143) p1 held 4836ms
+[goto] CAESyAEBxC…(274) p1 refused(body 1103B)
+[goto] CAEStwEBxC…(251) p1 skip(refused)
+[goto] CAESxgEBxC…(271) p1 held 6827ms
+[goto] CAES3wEBxC…(304) p1 held 10858ms
+[goto] CAESyAEBxC…(274) p1 held 20020ms
+[goto] done 2/9 (+5 pending) (exit refused)
+[t+26.8 s] ✓ TSG Hoffenheim (5.8 s, 3 Treffer, via goto ⚠ degraded)
+    TSG Hoffenheim News | Aktuelle Nachrichten & Infos
+    https://www.kicker.de/tsg-hoffenheim/team-news
+[goto] CAESZQHEIk…(140) p1 302 -> https://schalke04.de/aktuelles/newscenter/
+[goto] CAESlQEBxC…(206) p1 302 -> https://www.kicker.de/so-kriegt-schalke-zum-jahresende-doch-noch
+[goto] CAESpQEBxC…(227) p1 refused(body 1103B)
+[goto] CAESUwHEIk…(116) p1 skip(refused)
+[goto] CAESZwHEIk…(143) p1 refused(body 1103B)
+[goto] CAESwgEBxC…(266) p1 302 -> https://www.ruhr24.de/s04/fc-schalke-04-kommentar-meinung-auswae
+[goto] CAESmQEBxC…(211) p1 refused(body 1103B)
+[goto] done 3/7 (exit refused)
+[t+28.7 s] ✓ Schalke 04 (6.2 s, 3 Treffer, via goto ⚠ degraded)
+    Königsblaue News aus erster Hand - Fußball - Schalke 04
+    https://schalke04.de/aktuelles/newscenter/
+[goto] CAES-gEBxC…(340) p1 302 -> https://www.welt.de/sport/fussball/bundesliga/1-fc-union-berlin/
+[goto] CAESbwHEIk…(154) p1 refused(body 1103B)
+[goto] CAEScAHEIk…(155) p1 skip(refused)
+[goto] CAESkgEBxC…(202) p1 skip(refused)
+[goto] CAESWgHEIk…(126) p1 refused(body 1103B)
+[goto] CAESjgEBxC…(196) p1 302 -> https://www.bild.de/sport/fussball/union-berlin/startseite-union
+[goto] CAESwQEBxC…(264) p1 refused(body 1103B)
+[goto] done 2/7 (exit refused)
+[t+31.4 s] ✓ Union Berlin (7.4 s, 3 Treffer, via goto ⚠ degraded)
+    Union Berlin: „Stellt sich über die Mannschaft“
+    https://www.welt.de/sport/fussball/bundesliga/1-fc-union-berlin/article6b1e480a8324fcf23b74287f/union-berlin-stellt-sich-ueber-die-mannschaft-die-scharfe-kritik-von-union-trainer-thorup.html
+[goto] CAESVwHEIk…(122) p1 302 -> https://www.borussia.de/news
+[goto] CAESmwEBxC…(214) p1 302 -> https://www.gladbachlive.de/news/effenberg-mahnt-nach-gladbach-w
+[goto] CAESwgEBxC…(266) p1 302 -> https://www.bild.de/sport/fussball/borussia-moenchengladbach-flo
+[goto] CAESeQHEIk…(167) p1 302 -> https://www1.wdr.de/sport/borussia-moenchengladbach/index.html
+[goto] CAESeQHEIk…(167) p1 302 -> https://www.sport.de/fussball/te253/borussia-moenchengladbach/
+[goto] CAESvgEBxC…(260) p1 302 -> https://www.transfermarkt.de/castrop-jens-8-00-mio-euro-borussia
+[goto] CAESVwHEIk…(122) p1 refused(body 1103B)
+[goto] CAESTwHEIk…(111) p1 refused(body 1103B)
+[goto] done 6/8 (exit refused)
+[t+32.3 s] ✓ Borussia Mönchengladbach (6.8 s, 3 Treffer, via goto ⚠ degraded)
+    Effenberg mahnt nach Gladbach-Wette: „Nicht mehr ...
+    https://www.gladbachlive.de/news/effenberg-mahnt-nach-gladbach-wette-nicht-mehr-erlauben-1439026
+
+Deferred-Jobs abwarten (waitForDeferredResolutions) …
+Deferred-Jobs fertig (0.0 s Wartezeit): 0 deferred, 0 post-deferred aufgelöst.
+
+──────────────────────────────
+Ergebnis: 18/18 Teams mit validem Top-Treffer
+Wall-Time: 32.3 s gesamt (Modus parallel, Stagger 1500 ms) — pro Suche: min 3.7 / median 6.0 / max 7.4 s
+Deferred-Wartezeit nach letzter Suche: 0.0 s
+Deferred-Zähler: 0 Tokens deferred, 0 davon post-deferred aufgelöst
+URL-Auflösung first-pass:  goto: 29, cite: 25
+URL-Auflösung post-deferred: goto: 29, cite: 25
+Canary/Status: 18 degraded-Läufe: Bayern München, Borussia Dortmund, Bayer Leverkusen, SC Freiburg, RB Leipzig, SV Werder Bremen, Eintracht Frankfurt, FC Augsburg, Mainz 05, SV Elversberg, Hamburger SV, VfB Stuttgart, 1. FC Köln, SC Paderborn, TSG Hoffenheim, Schalke 04, Union Berlin, Borussia Mönchengladbach
+
+Details: C:\Users\phili\googlesearch\test-artifacts/bundesliga-validation.json

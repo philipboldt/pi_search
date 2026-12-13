@@ -1,0 +1,33 @@
+[goto] CAESaQHEIk…(146) p1 302 -> https://kukie.io/blog/google-cookies-explained
+[goto] CAESZAHEIk…(139) p1 held 3919ms
+[goto] CAEScQHEIk…(156) p1 held 4937ms
+[goto] CAESfQHEIk…(172) p1 held 6942ms
+[goto] CAESmAEBxC…(210) p1 held 11281ms
+[goto] CAESeQHEIk…(167) p1 302 -> https://github.com/searxng/searxng/issues/5286?timeline_page=1
+[goto] CAESYQHEIk…(135) p1 held 20085ms
+[goto] done 2/7 (+5 pending)
+[goto] CAESZAHEIk…(139) p2#1 held 30926ms
+[goto] CAEScQHEIk…(156) p2#1 held 34538ms
+[goto] CAESfQHEIk…(172) p2#1 held 38885ms
+[goto] CAESmAEBxC…(210) p2#1 held 39894ms
+[goto] CAESZAHEIk…(139) p2#2 held 14524ms
+[goto] CAEScQHEIk…(156) p2#2 held 13815ms
+[goto] CAESfQHEIk…(172) p2#2 held 13324ms
+[goto] CAESmAEBxC…(210) p2#2 held 12154ms
+[goto] CAESZAHEIk…(139) p2#3 held 10087ms
+[goto] CAEScQHEIk…(156) p2#3 held 12975ms
+[goto] CAESfQHEIk…(172) p2#3 held 10449ms
+[goto] CAESmAEBxC…(210) p2#3 held 13561ms
+[goto] CAESZAHEIk…(139) p2#4 held 15285ms
+[goto] CAESYQHEIk…(135) p2#1 held 17567ms
+[goto] CAEScQHEIk…(156) p2#4 held 15550ms
+[goto] CAESfQHEIk…(172) p2#4 held 17259ms
+[goto] CAESmAEBxC…(210) p2#4 held 15393ms
+[goto] CAESYQHEIk…(135) p2#2 held 13123ms
+[goto] CAESYQHEIk…(135) p2#3 302 -> https://www.eepos.de/en/cookie-policy/
+[goto] CAESmAEBxC…(210) mop 302 -> https://www.smashingmagazine.com/2025/05/reliably-detecting-thir
+[goto] CAESZAHEIk…(139) mop 302 -> https://wp-space.de/en/cookie-richtlinie/
+[goto] CAESfQHEIk…(172) mop held 5774ms
+[goto] CAEScQHEIk…(156) mop 302 -> https://stape.io/news/google-chrome-cookie-deprecation
+[goto] deferred done 4/5
+[goto] deferred upgrade: 5 Result(s) im Cache-JSON nachgerüstet

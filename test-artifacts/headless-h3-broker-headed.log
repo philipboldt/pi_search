@@ -1,0 +1,12 @@
+
+> googlesearch@0.1.0 broker
+> tsx tools/broker.ts
+
+[broker 2026-12-13T20:27:58.490Z] Chrome läuft – Profil C:\Users\phili\googlesearch\.profile, Port 9333, PID 18464, Modus headed
+[broker 2026-12-13T20:27:58.499Z] Health-Endpoint live: http://127.0.0.1:9333/json/version
+
+> googlesearch@0.1.0 broker
+> tsx tools/broker.ts
+
+[broker 2026-12-13T20:32:00.686Z] Chrome läuft – Profil C:\Users\phili\googlesearch\.profile, Port 9333, PID 9784, Modus headed
+[broker 2026-12-13T20:32:00.696Z] Health-Endpoint live: http://127.0.0.1:9333/json/version

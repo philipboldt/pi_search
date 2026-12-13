@@ -1,0 +1,30 @@
+L4 ist implementiert und committet (`364356c`, Branch `feat/latency-webaio-speed`).
+
+## Was gebaut wurde
+
+**`src/types.ts`**
+- `SearchOptions.deadlineMs?: number` (Default 15_000)
+- `PhaseTiming.capped?: boolean` (optional, markiert gestutzte/abgeschnittene Phasen)
+
+**`src/search.ts`** — Hard-Budget nach Cache-Check:
+- `deadline = Date.now() + deadlineMs`, Helper `remainingMs()` / `phaseCap(ms)` / `noteDeadlineIfOver(phase)`
+- **Phasen-Caps**: `waitForSelector`-Timeout (20 s) + Readiness-Poll-Cap (4 s) → Rest-Budget; Scroll-Schleife bricht pro Runde bei Budget ≤ 0 ab; Extraction-Retry-Warten (2,5 s) gecappt — die Extraktion selbst läuft **wendestens einmal**, auch bei überschrittenem Budget
+- **Goto-Phase-1-Cap ~3 s**: `AbortSignal.any([options.signal, AbortSignal.timeout(min(3 s, remaining))])`; bei Budget ≤ 0 vor Phase 1 werden alle Tokens direkt in den Deferred-Job geschickt
+- **Teilergebnis statt Wurf**: erste überschnittene Phase → Note `"Deadline erreicht: <Phase> abgeschnitten"` über die bestehende Notes-Mechanik (`status.level: "degraded"`); Fehlerpfad bleibt nur bei 0 Treffern **und** fehlendem SERP
+
+**`src/resolveGoto.ts`** — Phase 1 jetzt abortfähig:
+- `askGoto` verkettet das äußere Signal per `AbortSignal.any` mit dem 8-s-Fetch-Timeout; Abbruch ⇒ `{ aborted: true }` (kein Refusal!)
+- Abgebrochene Tokens → `pending` mit `ABORTED_HELD_FALLBACK_MS = 60_000` (exportiert, auch von search.ts genutzt) — nie „nicht auflösbar"
+
+**Extension + Harness**
+- `deadlineMs`-Parameter durchgereicht (Description wie im Brief)
+- `bench:latency --deadline MS` + Status-Notes im Sample-Log
+
+## Verifikation
+
+| Check | Ergebnis |
+|---|---|
+| `npm run check` | grün (22/22 Tests, Lint, Typecheck, Offline) |
+| Abort-Handling offline (lokale HTTP-Server: sofort-302, Abort→pending, Mischfall) | 3/3 ✓ (dueDelta 60 312 ms ≈ Fallback) |
+| `bench:latency --samples 5` (warm) | **p50 6,8 s / p95 8,2 s** — 15-s-Default greift nirgends ein, kein Regression-Drift (20-s-Default nicht nötig) |
+| `--deadline 3000` | 3 Treffer + Note „Deadline erreicht: scroll/goto-phase1 abgeschnitten", Tokens deferred — **kein Wurf** |

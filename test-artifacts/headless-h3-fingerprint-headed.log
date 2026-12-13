@@ -1,0 +1,30 @@
+=== JS-Fingerabdruck ===
+{
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "webdriverType": "undefined",
+  "pluginsLength": 5,
+  "languages": [
+    "de-DE",
+    "de",
+    "en-US",
+    "en"
+  ],
+  "platform": "Win32",
+  "outerWidth": 1701,
+  "outerHeight": 1171,
+  "innerWidth": 1685,
+  "innerHeight": 1037,
+  "screenWidth": 1685,
+  "screenHeight": 1037,
+  "webglVendor": "Google Inc. (AMD)",
+  "webglRenderer": "ANGLE (AMD, AMD Radeon RX 7800 XT (0x0000747E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "hasChrome": true
+}
+=== HTTP-Header (google.com-Dokument) ===
+{
+  "accept-language": "de-DE",
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+  "sec-ch-ua-mobile": "?0",
+  "sec-ch-ua-platform": "\"Windows\""
+}

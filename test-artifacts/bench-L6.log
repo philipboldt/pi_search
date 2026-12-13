@@ -1,0 +1,86 @@
+npm warn "5" is being parsed as a normal command line argument.
+npm warn Unknown cli config "--samples". This will stop working in the next major version of npm.
+
+> googlesearch@0.1.0 bench:latency
+> tsx tools/bench-latency.ts 5
+
+[bench] ▶ Sample 1/5 «Bayern München News» …
+[goto] CAESjQEBxC…(195) p1 302 -> https://www.sport.de/news/ne17533722/transfer-hammer-fc-bayern-w
+[goto] CAESVwHEIk…(122) p1 held 3932ms
+[goto] CAESwAEBxC…(263) p1 held 5016ms
+[goto] CAESUAHEIk…(112) p1 held 6964ms
+[goto] CAESjwEBxC…(198) p1 held 11273ms
+[goto] CAESmQEBxC…(211) p1 302 -> https://www.fussballdaten.de/news/bayern-droht-olise-verlust-sec
+[goto] CAESswEBxC…(246) p1 held 19809ms
+[goto] done 2/7 (+5 pending)
+[bench]   5.3 s total | connect 0.0 s | navigate 1.2 s | serp-wait 0.2 s | scroll 3.3 s | extract 0.0 s | goto-phase1 0.5 s | snapshot 0.1 s | 3 Treffer (degraded: 5 /goto-Token deferred (Hintergrund-Job))
+[bench] ▶ Sample 2/5 «Borussia Dortmund News» …
+[goto] CAESVQHEIk…(119) p1 302 -> https://www.ruhr24.de/bvb/
+[goto] CAESZwHEIk…(143) p1 held 3946ms
+[goto] CAESxQEBxC…(270) p1 held 4944ms
+[goto] CAES5AEBxC…(311) p1 held 7019ms
+[goto] CAEScQHEIk…(156) p1 302 -> https://www.sport.de/fussball/te258/borussia-dortmund/
+[goto] CAESbAHEIk…(150) p1 held 11352ms
+[goto] CAESYQHEIk…(135) p1 held 20172ms
+[goto] done 2/7 (+5 pending)
+[bench]   5.2 s total | connect 0.0 s | navigate 0.9 s | serp-wait 0.2 s | scroll 3.5 s | extract 0.0 s | goto-phase1 0.5 s | snapshot 0.1 s | 3 Treffer (degraded: 5 /goto-Token deferred (Hintergrund-Job); 1 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 3/5 «Bayer Leverkusen News» …
+[goto] CAESVwHEIk…(122) p2#1 held 31825ms
+[goto] CAESwAEBxC…(263) p2#1 held 34607ms
+[goto] CAESUAHEIk…(112) p2#1 held 37400ms
+[goto] CAESZwHEIk…(143) p2#1 held 31037ms
+[goto] CAESZwHEIk…(143) p1 302 -> https://www.bayer04.de/de-de/page/newscenter
+[goto] CAESbgHEIk…(152) p1 held 3976ms
+[goto] CAESfAHEIk…(171) p1 held 5070ms
+[goto] CAESeAHEIk…(166) p1 held 7044ms
+[goto] CAEScAHEIk…(155) p1 held 11350ms
+[goto] CAESjAEBxC…(194) p1 held 20092ms
+[goto] CAESlwEBxC…(208) p1 302 -> https://www.bild.de/sport/fussball/bayer-leverkusen/startseite-l
+[goto] CAESYAHEIk…(134) p1 held 37109ms
+[goto] CAEScAHEIk…(155) p1 held 42012ms
+[goto] done 2/9 (+7 pending)
+[bench]   6.5 s total | connect 0.0 s | navigate 1.1 s | serp-wait 0.2 s | scroll 4.6 s | extract 0.0 s | goto-phase1 0.6 s | snapshot 0.1 s | 3 Treffer (degraded: 7 /goto-Token deferred (Hintergrund-Job))
+[bench] ▶ Sample 4/5 «RB Leipzig News» …
+[goto] CAESxQEBxC…(270) p2#1 held 34847ms
+[goto] CAESjwEBxC…(198) p2#1 held 39086ms
+[goto] CAES5AEBxC…(311) p2#1 held 39256ms
+[goto] CAESaQHEIk…(146) p1 302 -> https://rbleipzig.com/de/news-alle-neuigkeiten
+[goto] CAESqQEBxC…(232) p1 held 3935ms
+[goto] CAESYAHEIk…(134) p1 held 5043ms
+[goto] CAESUwHEIk…(116) p1 held 7129ms
+[goto] CAESjwEBxC…(198) p1 held 20266ms
+[goto] CAESTQHEIk…(108) p1 held 11113ms
+[goto] CAEShgEBxC…(186) p1 302 -> https://www.goal.com/de/team/rb-leipzig/meldungen/9gefq4dz9b2hl8
+[goto] done 2/7 (+5 pending)
+[bench]   3.8 s total | connect 0.0 s | navigate 0.9 s | serp-wait 0.2 s | scroll 2.3 s | extract 0.0 s | goto-phase1 0.4 s | snapshot 0.0 s | 3 Treffer (degraded: 5 /goto-Token deferred (Hintergrund-Job); 1 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 5/5 «Eintracht Frankfurt News» …
+[goto] CAESbgHEIk…(152) p2#1 held 41471ms
+[goto] CAESbAHEIk…(150) p2#1 held 39946ms
+[goto] CAESfAHEIk…(171) p2#1 held 44539ms
+[goto] CAESeAHEIk…(166) p2#1 held 46695ms
+[goto] CAESqQEBxC…(232) p2#1 held 30988ms
+[goto] CAESYAHEIk…(134) p2#1 held 35797ms
+[goto] CAESvAEBxC…(258) p1 302 -> https://www.fr.de/eintracht-frankfurt/schiedsrichter-glueck-eint
+[goto] CAESoAEBxC…(220) p1 held 3970ms
+[goto] CAESzwEBxC…(283) p1 held 4967ms
+[goto] CAEShAEBxC…(183) p1 held 6962ms
+[goto] CAESjgEBxC…(196) p1 held 11142ms
+[goto] CAESnAEBxC…(215) p1 302 -> https://www.sport.de/news/ne17534262/eintracht-frankfurt-ebnouta
+[goto] CAEStwEBxC…(251) p1 held 19876ms
+[goto] CAESXwHEIk…(132) p1 held 36395ms
+[goto] done 2/8 (+6 pending)
+[bench]   7.4 s total | connect 0.0 s | navigate 1.0 s | serp-wait 0.2 s | scroll 5.6 s | extract 0.0 s | goto-phase1 0.5 s | snapshot 0.1 s | 3 Treffer (degraded: 6 /goto-Token deferred (Hintergrund-Job))
+
+──────────────────────────────
+Bench-Latency: 5/5 Samples ok (Modus serial, warm)
+
+total        min 3.8 s  p50 5.3 s  p95 7.4 s
+connect      min 0.0 s  p50 0.0 s  p95 0.0 s
+navigate     min 0.9 s  p50 1.0 s  p95 1.2 s
+serp-wait    min 0.2 s  p50 0.2 s  p95 0.2 s
+scroll       min 2.3 s  p50 3.5 s  p95 5.6 s
+extract      min 0.0 s  p50 0.0 s  p95 0.0 s
+goto-phase1  min 0.4 s  p50 0.5 s  p95 0.6 s
+snapshot     min 0.0 s  p50 0.1 s  p95 0.1 s
+
+RESULT p50=5.3s p95=7.4s

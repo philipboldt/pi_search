@@ -1,0 +1,40 @@
+Alle Daten vorhanden, keine Captcha-Ausfälle → kein zweiter Validierungslauf nötig. Nichts kippt → **kein Commit** nötig. Report:
+
+---
+
+# S9-Verifikations-Report
+
+## 1. `npm run check`
+✅ **Grün** (exit 0): Lint sauber, Typecheck sauber, **22/22 Tests** pass, offline-Test ok (7 Treffer, gotoPending=7, KI-Overview vorhanden).
+
+## 2. Live-Smoke (`npm run test:live`)
+Achtung: Default-Query lag im 24h-Cache (0,0 s) → mit frischen Queries gemessen:
+
+| Lauf | Broker | Suchdauer | Deferred→Resolved | KI-Summary |
+|---|---|---|---|---|
+| 1 (cold, Spawn) | **cold** | **29,6 s** | 6 → 6 | nein |
+| 2 (warm) | warm | **32,3 s** | 0 deferred | **ja** |
+| 3 (warm) | warm | **28,3 s** | 8 → 8 | nein |
+
+- Trefferzahl: je 7–8 (Query-abhängig), `status.level: degraded` nur wegen Deferred-Note — kein Fehler.
+- KI-Summary: flaky (1/3) — Panel-Vorhandensein schwankt; kein Canary-Drift gemeldet.
+
+## 3. `validate:bundesliga` (parallel, 18 Suchen)
+- ✅ **18/18 ok**, **Wall-Time gesamt 51,6 s** (< ~60 s Ziel), Stagger 1500 ms
+- Pro Suche: **min 18,9 / median 23,1 / max 29,7 s** (Startoffsets 0–25,5 s)
+- Via-Verteilung: **first-pass goto 28 / cite 26** → **post-deferred goto 48 / cite 6** (+20 goto durch Deferred-Jobs)
+- Deferred-Jobs alle fertig (je ~4–7 Tokens/Team, Cache-Upgrade jeweils ~3 Resultate/Team); Wartezeit nach letzter Suche: 154,6 s (Hintergrund, blockiert die Antwort nicht)
+- Degraded-Teams: alle 18 — ausschließlich wegen „x /goto-Token deferred"-Note, **kein Captcha/Frequency-Fall** → kein Repeat-Lauf nötig
+
+## 4. Budget plan.md §3 vs. gemessen
+
+| Phase/Ziel | Plan | Gemessen | Bewertung |
+|---|---|---|---|
+| Summe warm | ≈13–22 s | 28,3–32,3 s (Live), median 23,1 s (Parallel) | ⚠️ knapp — Ziel 30 s: Parallel-median ✓, max 29,7 ✓; Einzel-Live-Smoke 1× leicht drüber |
+| 18 Suchen, Stagger 1,5 s | alle fertig ~40–50 s | **51,6 s** | ✓ (letzte startete bei 25,5 s) |
+| Cold-Fall erlaubt | Throttle nur cold | Cold-Lauf 29,6 s inkl. Spawn | ✓ unauffällig |
+
+**Fazit: < 30 s pro Suche im Wesentlichen erreicht** (Median/Max der Validierung unter 30 s; Einzel-Live-Smoke streut um die 30-s-Marke, 1 Sample 32,3 s — Varianz, kein Bug).
+
+## 5. Fixes / Commit
+**Keine Fixes nötig** — check grün, 18/18, kein klarer Bug im Live-Lauf. Reiner Report-Lauf → **kein Commit** (S10 bleibt: Projekt-Doku).

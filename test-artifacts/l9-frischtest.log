@@ -1,0 +1,12 @@
+[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s
+[goto] CAEScwHEIk…(159) p1 aborted
+[goto] CAESdAHEIk…(160) p1 aborted
+[goto] CAESpwEBxC…(230) p1 aborted
+[goto] done 0/3 (+3 pending)
+[l9-test] done: 3 Treffer, connect=1068 ms
+[goto] CAEScwHEIk…(159) p2#1 302 -> https://www.profilgate.com/de/service/profilgate-testen/
+[goto] CAESdAHEIk…(160) p2#1 held 3901ms
+[goto] CAESpwEBxC…(230) p2#1 302 -> https://evautos25.de/li-auto-l9-livis-800-volt-aktivfahrwerk-ers
+[goto] CAESdAHEIk…(160) p2#2 302 -> https://www.amazon.de/9-hole-peg-test/s?k=9+hole+peg+test
+[goto] deferred done 3/3
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet

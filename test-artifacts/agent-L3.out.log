@@ -1,0 +1,26 @@
+**L3 fertig** — Commit `f703b77` auf `feat/latency-webaio-speed`.
+
+## Was gebaut wurde
+
+**1. `src/types.ts`**
+- Neu: `StealthMode = "balanced" | "human"` + `SearchOptions.stealth?: StealthMode` (Default `balanced`).
+
+**2. `src/search.ts`**
+- `goToResultsPage(page, query, hl, stealth = "balanced")`:
+  - **balanced**: `goToResultsViaUrl()` (Direkt-URL `/search?q=…&hl=…&num=20`, Consent auf SERP-Seite) als ERSTEN Versuch; `serpRendered(page)`-Helper (Poll 150 ms, Cap 2 s, prüft h3-Anker + `div.yuRUbf`) entscheidet. Nichts Renderbares → Fallback auf Human-Pfad.
+  - **human**: alter Codepfad, unverändert in `goToResultsViaHome()` extrahiert (Startseite + Consent + Box-Check + humanType + Enter, Direkt-URL nur als internen Fallback).
+- `assertNoCaptchaPage()` unverändert — der Restart-Fallback nutzt wie geplant `goToResultsViaUrl` (pfadunabhängig).
+- JSDoc der Navigations-Strategie aktualisiert.
+
+**3. `.pi/extensions/google-search.ts`**
+- Tool-Parameter `stealth` (`Union[Literal("balanced"), Literal("human")]`) mit deutscher Description, durchgereicht an `googleSearch()`.
+
+**4. `tools/validate-bundesliga.ts`**
+- Flag `--stealth human|balanced` (Default balanced), durchgereicht an `googleSearch()`; Rest unverändert.
+
+## Verifikation
+| Check | Ergebnis |
+|---|---|
+| `npm run check` | grün (Lint, Typecheck, 22/22 Tests, Offline) |
+| `bench:latency --samples 5` | **navigate p50 0,9 s** (vorher ~4–8 s), Gesamt p50 6,1 s / p95 7,0 s, 5/5 ok |
+| `validate:bundesliga` | **18/18 ok**, Wall-Time **32,0 s** (S7-Baseline 51,6 s), Median 4,8 s/Suche, post-deferred 52/54 goto — keine Stealth-Regression, kein Over-Tuning |

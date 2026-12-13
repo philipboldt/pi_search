@@ -1,0 +1,18 @@
+**H1 abgeschlossen** — Commit `09d25fe`, `docs/headless-analysis.md` (308 Zeilen), `npm run check` grün.
+
+## Was gemacht wurde
+
+**1. pi-webaio-Analyse (Clone)** — `bin/launch.mjs` (alle 14 Flags einzeln mit Warum), `shouldUseHeadless()`/Mode-Marker-File/Kill-and-Relaunch-Logik, `getChromeVersion()` (bei uns verifiziert: `159.0.8154.58` im Application-Ordner), das komplette Stealth-Script-Inventar (`extractors/stealth-script.mjs`: `delete` statt Getter, prototype-korrekte Plugins, userAgentData-Ableitung, outer/screen-Spoofs, WebGL-Intel-Spoof, Canvas/Audio-Noise, toString-Masking), Issue-#111-`/sorry/`-Historie → Lehre: webaio's dokumentierter Headless-Block ist **Rate-Limiting, nicht Fingerprint**.
+
+**2. Live-Messung** (einmalig, `test-artifacts/headless-probe.ts` → gitignored, Rohdaten in `probe-headless.json`/`probe-headed.json`): Playwright 1.66 + echtes Chrome 159, exakt unsere `sharedLaunchOptions()` + Init-Script, beide Modi, JS- **und** HTTP-Vektoren + echte Prozess-Args per PowerShell-CIM.
+
+**Zentrale Befunde:**
+- **`HeadlessChrome/159.0.0.0` leckt in JS-UserAgent UND HTTP-Header** — unser detectionsrelevantes Delta Nr. 1
+- **`sec-ch-ua` sagt trotzdem „Google Chrome"** → server-seitiger Konsistenz-Widerspruch ohne ein JS-Wort
+- **`srgb` war schon erledigt** (Playwright-Default) — H2 muss nicht doppelt arbeiten
+- **WebGL = echtes AMD/D3D11 auch headless** → kein SwiftShader-Spoofing nötig
+- Playwright fährt `--headless` (nackt; ab M132 ≙ `=new`), `--window-size` fehlt, `userAgentData` ist in Chrome 159 in *beiden* Modi `undefined`
+
+**3. H2-Entscheidungs-Liste:** P0 UA-Override **als Playwright-Context-Option** (verifiziert: `calculateUserAgentMetadata` im coreBundle → Client-Hints ziehen automatisch nach — sauberer als webaio's Flag+JS-Spoof), P1 DevToolsPrivacyUI, P2 window-size (erst nach H3-Messung), P3 srgb/WebGL/userAgentData = dokumentiert nichts tun, P4 Stealth-Upgrade vertagt.
+
+**4. Betriebs-Empfehlung:** Headless-Härtung in H2, `GOOGLESEARCH_HEADLESS` bleibt bidirektionaler Schalter, **Headless-Default erst nach H3-Beweis** (Validator ×2 + captcha-Zähler), Notausgang = invertiertes Env-Flag. „Echter Chrome" aus project.md §1 überlebt: alle 16 Vektoren sind JS/HTTP-Signale, kein Fenster-Signal.

@@ -1,0 +1,31 @@
+## H2 fertig — Commit `d6d0ba5`
+
+### Umsetzung (H1 §4-Arbeitsliste)
+
+**`src/stealth.ts`**
+- **P0 UA-Override (headless-only)**: Playwright-**Context-Option** `userAgent` (H1 entschied explizit dagegen, rohes `--user-agent`-Flag zu nehmen → `userAgentMetadata` wird abgeleitet, `sec-ch-ua` zieht automatisch nach). Neu: `getChromeMajor()` als webaio-`getChromeVersion()`-Port (versioniertes Subdirectory im Application-Ordner, memoisiert, höchstes Version-Verzeichnis; Fallback `chrome --version` für macOS/Linux; letzte Reserve „136"), `headlessUserAgent()` mit plattformabhängigem Token (Windows-Host → `Windows NT 10.0; Win64; x64` ≙ `navigator.platform: Win32`).
+- **P1** `--disable-features=DevToolsPrivacyUI` + **P3** `--force-color-profile=srgb` in `stealthLaunchArgs` (beide Modi).
+- **P2** `--window-size=1920,1080` nur headless (H1: headed-Messung plausibel → headed unverändert).
+- **WebGL nicht gespoofet** (H1: echtes AMD-Rendering auch headless; Betriebs-Notiz für GPU-lose Server bleibt stehen).
+
+**`tools/broker.ts`** — `--headless`-Flag setzt `GOOGLESEARCH_HEADLESS=1` in der Daemon-Env + Modus in der Log-Zeile (`headless=new`/`headed`). Port-File unberührt.
+
+**`src/browser.ts`** — verifiziert: Fallback läuft über `sharedLaunchOptions()`, `userAgent` kommt per Spread mit.
+
+**Tests** — 4 neue Fälle (`test/stealth.test.ts`): headless-UA ohne Token + window-size, headed bleibt UA-frei, Common-Flags in beiden Modi, Major-Plausibilität.
+
+### Verifikation
+1. ✅ `npm run check` grün (Lint, Typecheck, Tests, Offline-Suche: 7 Treffer)
+2. ✅ **Fingerprint-Smoke** (Probe gitignored in `test-artifacts/`):
+
+| Vektor | vorher (H1) | nachher |
+|---|---|---|
+| `navigator.userAgent` | `HeadlessChrome/159.0.0.0` | **`Chrome/159.0.0.0`** ✓ |
+| HTTP-`User-Agent` | `HeadlessChrome/159.0.0.0` | **`Chrome/159.0.0.0`** ✓ |
+| `sec-ch-ua` | Brand-Whrspruch | `"Google Chrome";v="159"` konsistent ✓ |
+| `webdriver` / `plugins` | undefined / 5 | unverändert ✓ |
+| `outerWidth/Height` | 1439/1439, ΔH 90 | 1657×819 / inner 1657×729, ΔH 90 ✓ |
+| WebGL-Renderer | AMD D3D11 | `ANGLE (AMD, AMD Radeon RX 7800 XT … D3D11)` — kein SwiftShader ✓ |
+3. ✅ **Such-Smoke headless**: `test/live.ts` → 9 Treffer, kein `/sorry`, 8,6 s
+
+Headless bleibt bewusst **Option**, nicht Default (entscheidet H3/H4).

@@ -1,0 +1,16 @@
+## Report S7
+
+**1. Geänderte Dateien**
+- `tools/validate-bundesliga.ts` — Parallel-Default (18 Suchen gestaggers à `i * staggerMs`, Default 1500 ms, `--stagger <ms>` inkl. `--stagger=`, `--serial` für Legacy-Modus), Wall-Time-Messung (gesamt + pro Team, min/median/max), `waitForDeferredResolutions()` vor Report-Finalisierung, via-Verteilung first-pass vs. post-deferred in Konsole + JSON (`wall`- und `viaDistribution`-Abschnitt).
+- `src/persist.ts` — nur `latestResponseJson` von privat auf export gehoben; der Runner löst den Snapshot-Pfad post-deferred per Query-Slug im Cache-Verzeichnis auf (mit `cacheTtlMs: 0` ist der neueste Snapshot immer der eigene Lauf) — kein Durchreichen durch Response/Typen nötig, im Header dokumentiert.
+
+**2. `npm run check`** — grün (22 Tests pass, 0 fail, exit 0).
+
+**3. Live-Lauf** (parallel, Stagger 1500 ms)
+- **18/18 ok**, Exit-Code 0, kein Captcha/Retry nötig
+- **Wall-Time gesamt: 68,4 s** (Ziel ~60 s, leicht darüber; letzte Suche startete bei t+25,5 s und lief 42,9 s — Stagger 18×1,5 s = 25,5 s Versatz dominiert; pro Suche min 23,9 / median 37,5 / max 47,4 s). Liegt knapp über Ziel, aber im Rahmen — nicht nachgetunt (per Anweisung).
+- Deferred-Wartezeit nach letzter Suche: 145,7 s (Held-Tokens reifen ~60 s; alle 18 Jobs upgradeSnapshots erfolgreich)
+- **via-Verteilung first-pass:** goto 28, cite 26 → **post-deferred:** goto 52, cite 2 (24 cite-Treffer nachgerüstet)
+- Canary: alle 18 Läufe als „degraded" markiert (erwartet — Deferred-Notes setzen den Status; post-deferred sind die Notes korrigiert)
+
+**4. Commit** — `bf3c2e8` — `S7: validate-bundesliga — Parallel-Default + Stagger + Wall-Time`
