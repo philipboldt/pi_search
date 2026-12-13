@@ -2,19 +2,41 @@
  * Live-Validierung des Parsers: 1 News-Suche pro Team der 1. Bundesliga
  * (Saison 2026/27, Stand via Google-KI-Übersicht bestätigt).
  *
- *   npm run validate:bundesliga
+ *   npm run validate:bundesliga [--stagger <ms>] [--serial]
+ *
+ * Modus (S7):
+ *  - parallel (Default): alle 18 Teams starten gleichzeitig, aber
+ *    gestaggers — Suche i startet bei i * staggerMs (Default 1500 ms,
+ *    0 erlaubt). Der Stagger ersetzt den 8–25-s-Throttle im Warm-Fall
+ *    (18 Tabs in einer Session = Frequency-Signatur-Risiko).
+ *  - --serial: Legacy-Modus — ein Team nach dem anderen.
  *
  * Prüft pro Team:
  *  - mindestens 1 Treffer (numResults: 3)
  *  - Titel nicht leer
  *  - URL: http(s), extern (nicht google.*), kein "…"/"..."-Trümmer
  *  - Snippet nicht leer
+ *  - Wall-Time: gesamt (erster Start → letzte Suche fertig) + Einzelzeit
+ *  - via-Verteilung first-pass (aus der Response) vs. post-deferred
+ *    (aus dem Cache-JSON nach waitForDeferredResolutions())
+ *
+ * Post-deferred-Verteilung: der Snapshot-Pfad wird NICHT durch die
+ * Response durchgereicht, sondern per Query-Slug im Cache-Verzeichnis
+ * aufgelöst (persist.latestResponseJson). Da hier cacheTtlMs: 0 läuft
+ * (immer frisch), ist der neueste Snapshot genau der Lauf dieses Reports.
+ *
  * Ergebnis: Konsole-Tabelle + test-artifacts/bundesliga-validation.json
  */
 import * as fs from "node:fs";
-import { googleSearch, registerShutdownHooks } from "../src/search.js";
+import * as fsp from "node:fs/promises";
+import {
+	googleSearch,
+	registerShutdownHooks,
+	waitForDeferredResolutions,
+} from "../src/search.js";
+import { latestResponseJson } from "../src/persist.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
-import type { SearchResponse } from "../src/types.js";
+import type { SearchResponse, SearchResult } from "../src/types.js";
 
 /** Die 18 Teams der 1. Bundesliga 2026/27. */
 const TEAMS = [
@@ -38,6 +60,23 @@ const TEAMS = [
 	"Borussia Mönchengladbach",
 ];
 
+// ── CLI-Argumente (S7) ────────────────────────────────────────────────
+let staggerMs = 1500; // Default-Versatz pro Suche (plan.md §2.C)
+let serial = false; // Legacy: ein Team nach dem anderen
+for (let i = 2; i < process.argv.length; i++) {
+	const arg = process.argv[i];
+	if (arg === "--serial") {
+		serial = true;
+	} else if (arg === "--stagger") {
+		const parsed = Number(process.argv[++i]);
+		if (Number.isFinite(parsed)) staggerMs = Math.max(0, parsed);
+	} else if (arg.startsWith("--stagger=")) {
+		const parsed = Number(arg.slice("--stagger=".length));
+		if (Number.isFinite(parsed)) staggerMs = Math.max(0, parsed);
+	}
+}
+const mode: "parallel" | "serial" = serial ? "serial" : "parallel";
+
 interface Check {
 	team: string;
 	ok: boolean;
@@ -46,9 +85,21 @@ interface Check {
 	statusLevel?: string;
 	top?: { title: string; url: string; snippet: string; resolvedVia?: string };
 	response?: SearchResponse;
+	/** Wall-Time der Einzel-Suche in ms (S7). */
+	durationMs?: number;
 }
 
-function checkResult(team: string, response: SearchResponse): Check {
+/** Ein gefahrener Team-Lauf: Check oder Fehler + Zeiten für die Wall-Time. */
+interface TeamRun {
+	team: string;
+	query: string;
+	check?: Check;
+	error?: string;
+	startMs: number;
+	endMs: number;
+}
+
+function checkResult(team: string, response: SearchResponse, durationMs: number): Check {
 	const problems: string[] = [];
 	if (response.results.length === 0) problems.push("keine Treffer");
 	const top = response.results[0];
@@ -72,52 +123,116 @@ function checkResult(team: string, response: SearchResponse): Check {
 			resolvedVia: top.resolvedVia,
 		},
 		response,
+		durationMs,
 	};
 }
 
-registerShutdownHooks();
-
-const checks: Check[] = [];
-for (const team of TEAMS) {
+/** Eine Suche fahren und als TeamRun vermessen (wirft bei Suchfehlern). */
+async function searchTeam(team: string, wallStart: number): Promise<TeamRun> {
 	const query = `${team} News`;
-	process.stdout.write(`\n=== ${team} («${query}») … `);
+	const startMs = Date.now();
+	process.stdout.write(
+		`[t+${((startMs - wallStart) / 1000).toFixed(1)} s] ▶ ${team} («${query}») …\n`,
+	);
 	try {
 		const response = await googleSearch(query, {
 			numResults: 3,
 			cacheTtlMs: 0, // immer frisch suchen
 		});
-		const check = checkResult(team, response);
-		checks.push(check);
+		const durationMs = Date.now() - startMs;
+		const check = checkResult(team, response, durationMs);
 		console.log(
-			check.ok
-				? `OK (${response.results.length} Treffer${check.top?.resolvedVia ? `, via ${check.top.resolvedVia}` : ""}${check.statusLevel === "degraded" ? " ⚠ degraded" : ""})\n    ${check.top!.title}\n    ${check.top!.url}`
-				: `PROBLEME: ${check.problems.join(" | ")}`,
+			`[t+${((Date.now() - wallStart) / 1000).toFixed(1)} s] ${check.ok ? "✓" : "⚠"} ${team} (${(durationMs / 1000).toFixed(1)} s, ${response.results.length} Treffer${check.top?.resolvedVia ? `, via ${check.top.resolvedVia}` : ""}${check.statusLevel === "degraded" ? " ⚠ degraded" : ""})\n    ${check.top!.title}\n    ${check.top!.url}`,
 		);
+		return { team, query, check, startMs, endMs: startMs + durationMs };
 	} catch (err) {
-		checks.push({ team, ok: false, problems: [`Suchfehler: ${err instanceof Error ? err.message : String(err)}`] });
-		console.log(`FEHLER: ${err instanceof Error ? err.message : String(err)}`);
+		const durationMs = Date.now() - startMs;
+		const message = err instanceof Error ? err.message : String(err);
+		console.log(
+			`[t+${((Date.now() - wallStart) / 1000).toFixed(1)} s] ✗ ${team} (${(durationMs / 1000).toFixed(1)} s): ${message}`,
+		);
+		return {
+			team,
+			query,
+			error: message,
+			check: { team, ok: false, problems: [`Suchfehler: ${message}`], durationMs },
+			startMs,
+			endMs: startMs + durationMs,
+		};
 	}
 }
 
+registerShutdownHooks();
+
+const wallStart = Date.now();
+const runs: TeamRun[] = [];
+if (serial) {
+	// Legacy-Serial-Modus: ein Team nach dem anderen (alter Codepfad).
+	for (const team of TEAMS) {
+		runs.push(await searchTeam(team, wallStart));
+	}
+} else {
+	// Parallel-Default (S7): alle Teams starten gleichzeitig, aber gestaggers.
+	// Promise.all — searchTeam fängt eigene Fehler, also kippt nie was.
+	const settled = await Promise.all(
+		TEAMS.map(async (team, i) => {
+			if (staggerMs > 0 && i > 0) await sleep(i * staggerMs);
+			return searchTeam(team, wallStart);
+		}),
+	);
+	// Reihenfolge unabhängig vom Fertigstellungsmoment: TEAMS-Reihenfolge.
+	runs.push(...settled);
+}
+const wallEnd = Date.now();
+const wallMs = wallEnd - wallStart;
+const durations = runs.map((r) => r.endMs - r.startMs).sort((a, b) => a - b);
+const minMs = durations[0];
+const maxMs = durations[durations.length - 1];
+const medianMs = durations.length % 2 === 1
+	? durations[(durations.length - 1) / 2]
+	: Math.round((durations[durations.length / 2 - 1] + durations[durations.length / 2]) / 2);
+
+const checks: Check[] = runs.map((r) => r.check!);
 const passed = checks.filter((c) => c.ok).length;
+
+// ── Deferred-Jobs abwarten (S7), BEVOR der Report finalisiert wird ────
+// Held-Tokens reifen erst nach ~60 s; upgradeSnapshot() schreibt die
+// Deep-Links dann in die Cache-JSONs. Danach wird post-deferred gelesen.
+const deferredStart = Date.now();
+console.log(`\nDeferred-Jobs abwarten (waitForDeferredResolutions) …`);
+await waitForDeferredResolutions();
+const deferredMs = Date.now() - deferredStart;
+console.log(`Deferred-Jobs fertig (${(deferredMs / 1000).toFixed(1)} s Wartezeit).`);
+
+// ── resolvedVia-Verteilung: first-pass vs. post-deferred ──────────────
+// first-pass:  direkt aus den Response-Results der laufenden Suche.
+// post-deferred: aus dem Cache-JSON des Laufs, per Query-Slug aufgelöst
+// (cacheTtlMs: 0 ⇒ jüngster Snapshot = dieser Lauf).
+const firstPass = viaDistribution(checks.flatMap((c) => c.response?.results ?? []));
+
+const postDeferred: Record<string, number> = {};
+for (const run of runs) {
+	const jsonPath = await latestResponseJson(run.query);
+	if (!jsonPath) continue;
+	try {
+		const cached = JSON.parse(await fsp.readFile(jsonPath, "utf8")) as SearchResponse;
+		for (const [via, n] of Object.entries(viaDistribution(cached.results ?? []))) {
+			postDeferred[via] = (postDeferred[via] ?? 0) + n;
+		}
+	} catch {
+		/* kaputtes Snapshot-JSON ignorieren */
+	}
+}
+
+// ── Konsole-Report ────────────────────────────────────────────────────
 console.log(`\n──────────────────────────────`);
 console.log(`Ergebnis: ${passed}/${checks.length} Teams mit validem Top-Treffer`);
-
-// resolvedVia-Verteilung über ALLE Treffer aller Suchen (R2-Diagnostik):
-// zeigt, wie oft Google /goto-Tokens aussendet und wie oft der cite-Fallback
-// eingreifen musste.
-const viaCounts: Record<string, number> = {};
-for (const c of checks) {
-	for (const r of c.response?.results ?? []) {
-		const via = r.resolvedVia ?? "(unbekannt)";
-		viaCounts[via] = (viaCounts[via] ?? 0) + 1;
-	}
-}
-const viaLine = Object.entries(viaCounts)
-	.sort((a, b) => b[1] - a[1])
-	.map(([via, n]) => `${via}: ${n}`)
-	.join(", ");
-console.log(`URL-Auflösung über alle Treffer: ${viaLine || "(keine Treffer)"}`);
+console.log(
+	`Wall-Time: ${(wallMs / 1000).toFixed(1)} s gesamt (Modus ${mode}, Stagger ${staggerMs} ms) — pro Suche: min ${(minMs / 1000).toFixed(1)} / median ${(medianMs / 1000).toFixed(1)} / max ${(maxMs / 1000).toFixed(1)} s`,
+);
+console.log(`Deferred-Wartezeit nach letzter Suche: ${(deferredMs / 1000).toFixed(1)} s`);
+console.log(`URL-Auflösung first-pass:  ${viaLine(firstPass)}`);
+console.log(`URL-Auflösung post-deferred: ${viaLine(postDeferred)}`);
 
 const degraded = checks.filter((c) => c.statusLevel === "degraded");
 console.log(
@@ -130,12 +245,62 @@ for (const c of checks.filter((x) => !x.ok)) {
 	console.log(`  ✗ ${c.team}: ${c.problems.join(" | ")}`);
 }
 
+// ── JSON-Artefakt ─────────────────────────────────────────────────────
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 fs.writeFileSync(
 	path_join(ARTIFACT_DIR, "bundesliga-validation.json"),
-	JSON.stringify({ checkedAt: new Date().toISOString(), passed, total: checks.length, checks }, null, 2),
+	JSON.stringify(
+		{
+			checkedAt: new Date().toISOString(),
+			passed,
+			total: checks.length,
+			wall: {
+				mode,
+				staggerMs,
+				totalMs: wallMs,
+				deferredWaitMs: deferredMs,
+				minMs,
+				medianMs,
+				maxMs,
+				perSearch: runs.map((r) => ({
+					team: r.team,
+					startOffsetMs: r.startMs - wallStart,
+					durationMs: r.endMs - r.startMs,
+				})),
+			},
+			viaDistribution: { firstPass, postDeferred },
+			checks,
+		},
+		null,
+		2,
+	),
 );
 console.log(`\nDetails: ${path_join(ARTIFACT_DIR, "bundesliga-validation.json")}`);
+
+// ── Helpers ───────────────────────────────────────────────────────────
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** resolvedVia → Anzahl über alle übergebenen Treffer (R2-Diagnostik). */
+function viaDistribution(results: SearchResult[]): Record<string, number> {
+	const counts: Record<string, number> = {};
+	for (const r of results) {
+		const via = r.resolvedVia ?? "(unbekannt)";
+		counts[via] = (counts[via] ?? 0) + 1;
+	}
+	return counts;
+}
+
+/** Map-artige Verteilung als kompakte Konsole-Zeile. */
+function viaLine(counts: Record<string, number>): string {
+	const entries = Object.entries(counts);
+	if (entries.length === 0) return "(keine Treffer)";
+	return entries
+		.sort((a, b) => b[1] - a[1])
+		.map(([via, n]) => `${via}: ${n}`)
+		.join(", ");
+}
 
 function path_join(...p: string[]): string {
 	return p.join("/").replace(/\/+/g, "/");

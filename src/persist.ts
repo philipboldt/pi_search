@@ -191,8 +191,13 @@ export async function loadCachedResponse(
  * Neuestes Response-JSON für eine Query finden (Pfad, nicht Inhalt).
  * null, wenn kein Snapshot existiert. loadCachedResponse nutzt dasselbe
  * Schema (dirFor + listStamps, jüngster Stamp zuerst).
+ *
+ * Exportiert (S7), damit Runner wie tools/validate-bundesliga.ts den
+ * Snapshot-Pfad einer Suche per Query-Slug im Cache-Verzeichnis auflösen
+ * können — ohne dass der Pfad durch SearchResponse/Response durchgereicht
+ * werden müsste (post-deferred-Analyse nach waitForDeferredResolutions).
  */
-async function latestResponseJson(query: string): Promise<string | null> {
+export async function latestResponseJson(query: string): Promise<string | null> {
 	try {
 		const dir = dirFor(query);
 		const stamps = await listStamps(dir);
