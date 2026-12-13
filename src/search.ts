@@ -112,11 +112,15 @@ export async function googleSearch(
 	}
 	endPhase("connect", phaseStart);
 
-	// Cold-Profil? Erst die Startseite „anfahren", dann suchen.
-	step("Profil aufwarmsen…");
-	phaseStart = Date.now();
-	await warmUpProfile();
-	endPhase("warmup", phaseStart);
+	// Cold-Profil? Erst die Startseite „anfahren", dann suchen (L2):
+	// Warmup NUR beim Cold-Start — warmer Broker bedeutet aufgewärmtes
+	// Profil, das Vorbeibringen kostet sonst 4–6 s je Suche.
+	if (brokerWasCold()) {
+		step("Profil aufwarmsen…");
+		phaseStart = Date.now();
+		await warmUpProfile();
+		endPhase("warmup", phaseStart);
+	}
 
 	step("Browser öffnen…");
 	const page = await newPage();
@@ -127,20 +131,23 @@ export async function googleSearch(
 		assertNoCaptchaPage(page);
 		endPhase("navigate", phaseStart);
 
-		step("Ergebnisse abwarten…");
+		step("SERP-Readiness abwarten…");
 		phaseStart = Date.now();
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
-		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
-		await page.waitForTimeout(2_500);
+		// Readiness-Poll (L2) statt Fix-Timeout: h3-Treffer zählen und
+		// Early-Exit, sobald der Count ≥ 3 über zwei aufeinanderfolgenden
+		// Proben stabil ist (Cap 4 s — der Extraction-Retry fängt
+		// Unsauberkeit auf).
+		await waitForSerpReadiness(page);
 		endPhase("serp-wait", phaseStart);
 
 		// Lazy-Loading: Google lädt weitere Treffer erst beim Scrollen nach.
-		// Also so lange wie ein Mensch lesen würde weiterscrollen, bis keine
-		// neuen Treffer mehr nachkommen (max. 6 Runden, 2 stabile Runden genügen).
-		step("SERP scrollen…");
+		// Fastpath (L2): max. 3 Runden; ab 10 Treffern genügt EINE stabile
+		// Runde. Kein humanPause() danach mehr — nur der Readiness-Poll
+		// braucht Stabilität (L3-Schalter für den Human-Modus).
+		step("SERP scrollen (Fastpath)…");
 		phaseStart = Date.now();
 		await scrollUntilResultsStabilize(page);
-		await humanPause();
 		endPhase("scroll", phaseStart);
 
 		// Extraktion mit Retry: ein halb gerendertes SERP (Lazy-Loading,
@@ -363,23 +370,62 @@ function startDeferredResolution(
 }
 
 /**
- * Scroll-Schleife für Lazy-Loaded Results: scrollt naturbelassen weiter,
- * bis die Treffer-Zahl zwei Runden stabil bleibt (oder das Limit greift).
+ * Treffer-Zähler (DRY, L2): deckungsgleicher Selektor für Readiness-Poll
+ * und Scroll-Schleife — zählt die h3-Treffer-Anker im SERP.
+ */
+async function countResultsIn(page: Page): Promise<number> {
+	return page.evaluate(
+		() =>
+			document.querySelectorAll(
+				'a[href] h3, a[href] [role="heading"][aria-level="3"]',
+			).length,
+	);
+}
+
+/** Readiness-Schwellen (L2): Poll-Raster, Early-Exit-Schwelle, Cap. */
+const SERP_POLL_INTERVAL_MS = 150;
+const SERP_READY_MIN_HITS = 3;
+const SERP_READY_CAP_MS = 4_000;
+
+/**
+ * Readiness-Poll (L2) statt Fix-Wait: zählt die h3-Treffer alle ~150 ms
+ * und exited früh, sobald der Count ≥ SERP_READY_MIN_HITS über zwei
+ * aufeinanderfolgenden Proben stabil ist. Cap ~4 s (Dann weiter wie
+ * bisher — der Extraction-Retry fängt Unsauberkeit auf).
+ */
+async function waitForSerpReadiness(page: Page): Promise<void> {
+	const deadline = Date.now() + SERP_READY_CAP_MS;
+	let lastCount = -1;
+	while (Date.now() < deadline) {
+		const count = await countResultsIn(page);
+		if (count >= SERP_READY_MIN_HITS && count === lastCount) return;
+		lastCount = count;
+		await page.waitForTimeout(SERP_POLL_INTERVAL_MS);
+	}
+}
+
+/** Scroll-Fastpath-Schwellen (L2): Runden-Cap + Early-Exit-Schwelle. */
+const SCROLL_MAX_ROUNDS = 3;
+const SCROLL_FAST_PATH_MIN_HITS = 10;
+
+/**
+ * Scroll-Schleife für Lazy-Loaded Results (Fastpath, L2): scrollt
+ * weiter, bis die Treffer-Zahl stabil bleibt. Ab SCROLL_FAST_PATH_MIN_HITS
+ * Treffern genügt EINE stabile Runde, sonst zwei; Runden-Cap 3,
+ * Warte-Fenster pro Runde 300–600 ms (vorher 700–1900).
  */
 async function scrollUntilResultsStabilize(page: Page): Promise<void> {
-	const countResults = () =>
-		document.querySelectorAll(
-			'a[href] h3, a[href] [role="heading"][aria-level="3"]',
-		).length;
-
-	let lastCount = await page.evaluate(countResults);
+	let lastCount = await countResultsIn(page);
 	let stableRounds = 0;
-	for (let round = 0; round < 6 && stableRounds < 2; round++) {
+	for (let round = 0; round < SCROLL_MAX_ROUNDS; round++) {
+		// Ab 10 Treffern ist der SERP i. d. R. komplett gerendert.
+		const requiredStable = lastCount >= SCROLL_FAST_PATH_MIN_HITS ? 1 : 2;
 		await humanScroll(page);
-		await page.waitForTimeout(700 + Math.floor(Math.random() * 1_200));
-		const count = await page.evaluate(countResults);
+		await page.waitForTimeout(300 + Math.floor(Math.random() * 300));
+		const count = await countResultsIn(page);
 		if (count === lastCount) {
 			stableRounds++;
+			if (stableRounds >= requiredStable) return;
 		} else {
 			stableRounds = 0;
 			lastCount = count;
