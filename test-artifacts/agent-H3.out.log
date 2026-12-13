@@ -1,0 +1,46 @@
+Commit `f4290e3`, Tree clean, headed-Broker läuft auf 9333. **Final-Output für den Orchestrator:**
+
+---
+
+# H3 — Headless-Validierung: Ergebnis
+
+## Vergleichstabelle
+
+| Ziel | headed (L7/L9) | headless (H3) | Befund |
+|---|---|---|---|
+| Bench warm p50 / p95 | 4,2 / 9,3 s | **7,0 / 8,8 s** (7/7 ok) | p50 +2,8 s — allein scroll-Phase; p95 gleichwertig, min identisch (3,4 vs 3,5 s) |
+| Validator Wall | 32,2 s | **31,9 / 32,3 s** (×2) | identisch |
+| Validator ok | 18/18 | **18/18 / 18/18** | 36/36 |
+| sorry/captcha (Logs) | 0 | **0 / 0** | grep über beide Logs: 0 Treffer; über alle 55 headless-Suchen der Sitzung null |
+| Deferred held→resolved | 83→77 | 79→**0** · 0→0 | Google-seitige 302-Streuung, nicht headless-spezifisch |
+| via first-pass | goto 34/cite 20 | goto 33/cite 21 · goto 29/cite 25 | im Rauschen |
+
+Phasen: navigate/serp-wait/goto/snapshot **identisch**; einziger Unterschied scroll p50 3,1→5,1 s (Lazy-Load-Timing unter headless=new-Rasterizing — Charakter, nicht Zuverlässigkeit).
+
+## Fingerprint (H1-Matrix, live gemessen)
+
+| Vektor | headed | headless |
+|---|---|---|
+| UA (JS + HTTP) | Chrome/159.0.0.0 | **Chrome/159.0.0.0** — kein „HeadlessChrome"-Token ✓ |
+| sec-ch-ua / -platform | Chrome v159 / Windows | identisch, konsistent ✓ |
+| webdriver / plugins / languages | undefined / 5 / de-DE… | identisch ✓ |
+| outer/inner | 1701×1171 / 1685×1037 (ΔH 134 = Fenster-Rahmen) | 1759×868 / 1759×778 (gespiegelte Viewport-Geometrie, kein Fenster) |
+| WebGL | ANGLE (AMD RX 7800 XT, D3D11) | **dasselbe** — echtes GPU-Rendering, kein SwiftShader ✓ |
+
+## Broker-Flag + Mischbetrieb
+- `npm run broker -- --headless` → Log `Modus headless=new`, Health 200, Fenster weg (outer==inner-Breite); danach headed zurück (`Modus headed`, Fensterrahmen-Δ bestätigt).
+- Mischbetrieb (9333 headed ↔ 9334 headless, 6 Query-Paare): Ø 5,3 vs 5,4 s, 12/12 ok, **Status-Notes pro Paar identisch**.
+
+## Auffälligkeiten
+1. Scroll-p50-Versatz im Einzelbench (kosmetisch, parallel/Validator unsichtbar).
+2. Deferred-Streuung Validator (Lauf 1: 79 held, Lauf 2: 0 held) — Google-seitig.
+3. Canary degraded 18/18 (L7: 16/18) — bestehende Status-Notes, keine Fehler.
+4. `/json/version` meldet lokal „HeadlessChrome" im Info-String — CDP-Endpoint-Feld, kein Seiten-Fingerprint.
+
+## Judgment: **HEITLESS PRODUKTIVREIF**
+36/36 Validator + 19 Einzelsuchen ohne einen Block, Fingerprint lückenlos headless=headed, Walls identisch.唯一… — ehrliches Limit: Block-Rate nur n = 2×18+19 belegt (pi-webaio fährt headless produktiv als externer Beleg). Kein Code-Umbau nötig.
+
+## Empfehlung H4: **Option, nicht Default**
+`GOOGLESEARCH_HEADLESS=1` bleibt Opt-in: Zuverlässigkeit ist bewiesen, aber der einzige Messunterschied ist Desktop-Timing-Charakter, und headed ist auf diesem Host der konservativere Warm-Profil-Pfad — headless ist der Wechsel für fensterlose/Server-Betriebe, nicht der neue Normalzustand.
+
+**Artefakte:** `test-artifacts/headless-h3-{bericht.md, bench.log, validate1.log, validate2.log, fingerprint-headless.log, fingerprint-headed.log, broker.log, broker-headed.log, broker-mix.log, mixed.log}`, Probe `h3-mixed-search.ts` — Commit `f4290e3`, `npm run check` grün.

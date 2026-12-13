@@ -10,7 +10,10 @@ Direkt-URL oder Warmup+Tippen (je nach `stealth`-Modus) → Consent-Modal →
 SERP → Parser → Snapshot, **ohne Captcha**. **Latency-Arbeit abgeschlossen
 (L1–L8):** Warm **p50 4,2 s / p95 9,3 s** (Ziel ≤ 10/15 s) und **18 parallele
 Suchen in 32,2 s** (Bundesliga-Validierung: 18/18). SERP-Snapshots
-eröglichen Parser-/DOM-Analyse komplett offline.
+eröglichen Parser-/DOM-Analyse komplett offline. **Headless-Arbeit H1–H4
+abgeschlossen:** Headless-Modus gehärtet (`GOOGLESEARCH_HEADLESS=1` /`npm run broker -- --headless`) und validiert (36/36 Validator, 0 Captcha,
+Fingerprint ≙ headed) — bleibt bewusst **Option**, headed ist der Default
+(s. [`docs/headless-analysis.md`](docs/headless-analysis.md)).
 
 **Workflow-Regeln:** Vor jedem Commit `npm run lint`, `npm run typecheck` und
 `npm test` laufen lassen (alles muss grün sein); DOM-/Parser-Änderungen zuerst
@@ -131,6 +134,9 @@ npm run test:live "Deine Anfrage"
 npm run test:offline              # Parser gegen gespeicherten Snapshot (headless)
 npm run validate:bundesliga       # Live: 18 Team-Suchen parallel (--serial, --stagger <ms>)
 npm run broker                    # CDP-Broker-Daemon manuell starten (:9333)
+npm run broker -- --headless      # Broker headless (setzt GOOGLESEARCH_HEADLESS=1)
+GOOGLESEARCH_HEADLESS=1 npm run test:live   # beliebiger Pfad: Env-Variable
+                                  # schaltet sharedLaunchOptions() auf headless
 npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
                                   # (--samples N, --cold, --parallel, --deadline MS)
@@ -259,6 +265,13 @@ playwright-stealth, adaptiert für Playwright + Google:
    Checkbox-Klick → ein Neustart → erst dann `CaptchaError`.
 7. **Kein aggressives Spoofing**: WebGL/GPU/Media-Codecs bleiben echt
    (sichtbarer Chrome auf echter Hardware).
+8. **Headless-Modus gehärtet** (H1–H4): `GOOGLESEARCH_HEADLESS=1` bzw.
+   `npm run broker -- --headless` fährt Chrome headless — mit UA-Override
+   ohne „HeadlessChrome"-Token (Playwright-Context-Option, `sec-ch-ua` zieht
+   per Client-Hint-Metadata nach), `--window-size`, `DevToolsPrivacyUI`,
+   `srgb`; WebGL bleibt echt (Betriebs-Notiz GPU-lose Server: s.
+   `docs/headless-analysis.md` §4). H3-Judgment: **produktivreif** — bleibt
+   aber bewusst **Option**, headed ist der Default.
 
 **Grenzen**: IP-Reputation und TLS-Fingerprinting (JA4) liegen unterhalb
 aller JS-Patches – bei blockierter IP hilft nur ein Netzwerkwechsel.

@@ -10,3 +10,5 @@
 
 [broker 2026-12-13T20:32:00.686Z] Chrome läuft – Profil C:\Users\phili\googlesearch\.profile, Port 9333, PID 9784, Modus headed
 [broker 2026-12-13T20:32:00.696Z] Health-Endpoint live: http://127.0.0.1:9333/json/version
+[broker 2026-12-13T20:38:25.176Z] Idle 5 min ohne Client-Pages – Close + Exit.
+[broker 2026-12-13T20:38:25.177Z] Shutdown (idle).

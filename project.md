@@ -1,9 +1,9 @@
 # project.md — Googlesearch
 
 Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: nach Latency-Arbeit L1–L8
-(2026-12-13); früherer Stand: Broker-Architektur S1–S10
-(`82f6377`).
+Wettbewerbsrecherche und Learnings. Stand: nach Headless-Arbeit H1–H4
+(2026-12-13); früherer Stand: Latency-Arbeit L1–L8, davor Broker-
+Architektur S1–S10 (`82f6377`).
 
 ---
 
@@ -79,10 +79,10 @@ Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
 | `src/parser.ts` | Parse-Orchestrierung: Aufruf von `parserDom.js` via `page.evaluate()` + Nachbearbeitung |
 | `src/parserDom.js` | **Der SERP-Parser** (plain JS, läuft *im Browser* via `page.evaluate`) |
 | `src/resolveGoto.ts` | Node-seitige `/goto`-Auflösung (`redirect: "manual"` + Location-Header, Chrome-Profil-Cookies): Phase 1 `resolveGotoTargets()` (sofort-Fragen, 4 parallel, < 10 s) + `resolveDeferred()` (Runden-/Slack-/Mop-Up-Logik für gehaltene Tokens) |
-| `src/browser.ts` | Browser-Lifecycle: **Broker-first** (`getBrowserContext()`: `ensureBroker()` → `connectOverCDP`, Connect-Singleton, `brokerWasCold()`-Flag), Fallback `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min (Client = Disconnect) |
+| `src/browser.ts` | Browser-Lifecycle: **Broker-first** (`getBrowserContext()`: `ensureBroker()` → `connectOverCDP`, Connect-Singleton, `brokerWasCold()`-Flag), Fallback `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min (Client = Disconnect); Headless-Härtung (H2) läuft über `sharedLaunchOptions()` |
 | `src/broker.ts` | CDP-Broker-Anbindung: Port-File `.profile/cdp.json`, Health-Check (`/json/version`), `ensureBroker()` (detached Spawn + `cold`-Flag), `connectToBrokerBrowser()` (Stealth-InitScript **pro Client**), `stopBroker()` |
 | `tools/broker.ts` | **Der Daemon** (`npm run broker`): `launchPersistentContext` + `--remote-debugging-port`, Port-Precheck (Spawn-Race-Schutz), Idle-Close 5 min ohne Client-Pages, SIGTERM/Disconnect-Shutdown |
-| `src/stealth.ts` | Launch-Args + Init-Script: `navigator.webdriver`, `window.chrome`-Emulation, plugins, languages, Permissions-API, `--disable-blink-features=AutomationControlled` |
+| `src/stealth.ts` | Launch-Args + Init-Script: `navigator.webdriver`, `window.chrome`-Emulation, plugins, languages, Permissions-API, `--disable-blink-features=AutomationControlled`; **Headless-Härtung (H2):** UA-Override ohne „HeadlessChrome"-Token (Playwright-Context-Option → `sec-ch-ua` zieht per Client-Hint-Metadata nach) + `--window-size` |
 | `src/human.ts` | Viewport-Jitter (1280–1920 × 720–1080), Lesepausen, schrittweises Scrollen, Maus-Approach vor Klicks, Zeichen-für-Zeichen-Tippen |
 | `src/captcha.ts` | `/sorry`-Erkennung + reCAPTCHA-Checkbox mit menschlicher Maus-Approach, Retry-Ladder |
 | `src/rateLimit.ts` | Zufällige Sperrzeit 8–25 s (Anti-Frequency-Signatur) — **nur noch Cold-Start** (S3); den Versatz paralleler Suchen übernimmt der Runner per Stagger |
@@ -433,6 +433,13 @@ Engines** (DDG/Brave/Bing) samt **Consensus-Ranking** und Engine-Health-
 Cooldowns → gehören zum Fallback-Provider und bleiben damit **R8**; die
 `?start=`-Pagination bleibt **R6**.
 
+**Headless (H1–H4):** webaio fährt seinen Broker **Default-headless**
+(sichtbar nur per `GREEDY_SEARCH_VISIBLE=1`-Opt-in); bei uns bleibt der
+Headless-Modus bewusst **Option** (`GOOGLESEARCH_HEADLESS=1` / `npm run
+broker -- --headless`) — H3-Judgment „Headless produktivreif", aber headed
+ist auf diesem Host der konservativere Default — Analyse + H2-/H3-Nachzug:
+`docs/headless-analysis.md` §7.
+
 ---
 
 ## 8. Learnings (die eigentlichen Merkpunkte)
@@ -499,6 +506,7 @@ npm run test:offline     # Parser gegen Cache-Snapshots
 
 # CDP-Broker (S1–S3)
 npm run broker                          # Daemon manuell starten (Default-Port 9333)
+npm run broker -- --headless            # Daemon headless (setzt GOOGLESEARCH_HEADLESS=1)
 curl http://127.0.0.1:9333/json/version # Health-Endpoint des Daemons
 
 # Live
@@ -528,7 +536,7 @@ Umgebungsvariablen:
 
 | Variable | Wirkung |
 |---|---|
-| `GOOGLESEARCH_HEADLESS=1` | Headless-Modus (Default: sichtbar, Anti-Detection) |
+| `GOOGLESEARCH_HEADLESS=1` | Headless-Modus (Default: sichtbar; **Option, nicht Default** — s. Headless-Block unten) |
 | `GOOGLESEARCH_HOME` | Pfad-Anker überschreiben (Profil/Cache/Artefakte) |
 | `GOOGLESEARCH_CDP_PORT` | Broker-Port überschreiben (Default 9333) |
 
@@ -542,6 +550,28 @@ Broker im Detail:
 - **Fallback ohne Broker**: nicht erreichbar/spawnbar (Chrome fehlt, Port
   belegt) → lokaler `launchPersistentContext` in diesem Prozess (alter
   Codepfad) — dann wieder mit 8–25-s-Throttle (Cold-Start).
+
+Headless-Modus (H1–H4, `plan-headless.md`) im Detail:
+- **Schalter**: `GOOGLESEARCH_HEADLESS=1` (liest `sharedLaunchOptions()`,
+  gilt für Daemon UND Local-Launch-Fallback) bzw. `npm run broker -- --headless`
+  (Flag setzt die Env im Daemon; Log-Zeile nennt `Modus headless=new`/`headed`).
+- **Was er härtet** (H2, Arbeitsliste aus H1 §4): UA-Override ohne
+  „HeadlessChrome"-Token als Playwright-**Context-Option** (Playwright leitet
+  die Client-Hint-Metadata ab → `sec-ch-ua` zieht automatisch nach; Major via
+  `getChromeMajor()` aus dem versionierten Chrome-Installationsordner),
+  `--window-size=1920,1080` (nur headless), `--disable-features=DevToolsPrivacyUI`,
+  `--force-color-profile=srgb` (beide Modi). WebGL bleibt ungespoofed —
+  echtes GPU-Rendering auch headless; Betriebs-Notiz für GPU-lose Server:
+  `docs/headless-analysis.md` §4.
+- **H3-Validierung**: Validator ×2 headless = **36/36 ok**, Wall 31,9/32,3 s
+  (headed: 32,2 s), **0 sorry/captcha** über 55 headless-Suchen der H3-Sitzung,
+  Fingerprint headless ≙ headed; einziger Messdifferenz: scroll-p50 im
+  Einzelbench (+2,8 s, Timing-Charakter, nicht Zuverlässigkeit). Bericht:
+  `test-artifacts/headless-h3-bericht.md`.
+- **Entscheidung (H3-Judgment „Headless produktivreif")**: **Option, nicht
+  Default** — headed bleibt der Default auf diesem Host (konservativerer,
+  „menschlicher" Zustand); headless ist der Wechsel für Fenster-lieblose/
+  server-seitige Betriebe. Analyse komplett: `docs/headless-analysis.md`.
 
 `bench:latency` im Detail: alle Samples laufen mit `cacheTtlMs: 0`
 (immer frisch), rotierende Bundesliga-Test-Queries (`--query <q>` für
@@ -567,6 +597,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 | `8d9e4ff` | **Parser v2**: yuRUbf/VwiC3b-Extraktion, gehärtete `/goto`-Auflösung, Live-Validierung |
 | `fa82865`…`82f6377` | **Broker-Architektur S1–S9**: goto-Auflösung node-seitig, resolveGoto v3–v3.5, resolveGoto-Split (Phase 1/Deferred), Broker-Daemon, broker-first, Cold-Start-Throttle, Deferred-Job-Registry, Parallel-Runner |
 | `64e7b57`…`61f88f9` | **Latency-Arbeit L1–L7**: Phasen-Profiling + `bench:latency`, Fix-Waits→Readiness-Poll, Direkt-URL + stealth-Modi, Deadline-Architektur, AI-Overview einrundig, Goto-Phase-1-Tuning, Benchmark-Abschluss (p50 4,2 s / p95 9,3 s warm) |
+| `09d25fe`…`f4290e3` | **Headless-Arbeit H1–H4**: H1 Analyse + Detection-Matrix (`docs/headless-analysis.md`), H2 Härtung (UA-Override, window-size, DevToolsPrivacyUI, srgb, `broker --headless`), H3 Validierung (36/36 Validator, 0 Captcha, Fingerprint ≙ headed — Judgment: produktivreif, bleibt Option) |
 
 ---
 
@@ -618,6 +649,6 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ---
 
-*Stand: Latency-Arbeit L1–L8 + pi-webaio-Deep-Dive (§7.4). Diese Datei ist die
-Referenz für "Warum ist es so gebaut wie es ist" — bei Änderungen an Parser,
-Browser, Broker oder Walls hier mit nachziehen.*
+*Stand: Headless-Arbeit H1–H4 + Latency-Arbeit L1–L8 + pi-webaio-Deep-Dive
+(§7.4). Diese Datei ist die Referenz für "Warum ist es so gebaut wie es ist"
+— bei Änderungen an Parser, Browser, Broker oder Walls hier mit nachziehen.*

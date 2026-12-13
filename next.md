@@ -7,6 +7,10 @@ Suchen) vollständig umgesetzt — Option B + Rate-Limit-Policy + R7 ✅ (s. §6
 **Update L1–L8 (2026-12-13):** Plan `plan-latency.md` (webaio-Latenz:
 p50 ≤ 10 s warm, p95 ≤ 15 s) abgeschlossen — Warm p50 4,2 s / p95 9,3 s,
 18 parallel in 32,2 s (s. §7).
+**Update H1–H4 (2026-12-13):** Plan `plan-headless.md` (Headless-Option) —
+H3-Judgment **HEADLESS PRODUKTIVREIF**, Default-Empfehlung: bleibt
+**Option** (`GOOGLESEARCH_HEADLESS=1` / `npm run broker -- --headless`),
+s. §8.
 
 ---
 
@@ -206,5 +210,46 @@ anderen Phasen ≤ 0,6 s. Stealth-Human-Notausgang verifiziert (3 Suchen:
    warteten 11–13,6 s auf `connect`, weil Deferred-Hintergrundjobs aus
    Sample 1 den Browser zu halten schienen) — Backlog-Kandidat, keine
    Zielwert-Verletzung.
-5. **CI-Kette** (P4): `bench:latency` ✅ erledigt; GitHub Action /
-   Pre-Commit-Hook für `npm run check` bleibt offen.
+5. **CI-Kette** (P4): `bench:latency` ✅ erledigt; GitHub Action / Pre-Commit-Hook für `npm run check` bleibt offen.
+
+---
+
+## 8. Status-Update (2026-12-13): Headless-Arbeit H1–H4 abgeschlossen
+
+Der Plan `plan-headless.md` („Können wir headless fahren?" — webaio fährt
+seinen Broker BEHARRLICH headless, wir hatten `GOOGLESEARCH_HEADLESS=1`
+zwar schon, aber ungehärtet) ist komplett umgesetzt (Branch
+`feat/headless-option`, Base `f8c7b84` = L9-Stand):
+
+| Commit | Inhalt |
+|---|---|
+| `09d25fe` | **H1** Headless-Analyse — pi-webaio-Strategie im Detail, live gemessene Headless-Fingerabdrücke (2× P0-Vektoren: „HeadlessChrome"-UA + Client-Hint-Widerspruch), Detection-Matrix 2025/26, H2-Arbeitsliste → `docs/headless-analysis.md` |
+| `d6d0ba5` | **H2** Härtung — UA-Override ohne „HeadlessChrome"-Token (Playwright-Context-Option → `sec-ch-ua` zieht nach, Major via `getChromeMajor()`), `--window-size` (headless-only), DevToolsPrivacyUI, srgb, `npm run broker -- --headless`; 4 neue Stealth-Tests + Fingerprint-Smoke |
+| `f4290e3` | **H3** Validierung — Bench + Validator ×2 + Mischbetrieb headless vs. headed → `test-artifacts/headless-h3-bericht.md` |
+| (H4) | Doku — `project.md`/`README.md`/`next.md`/`docs/headless-analysis.md` §7 |
+
+**H3-Ergebnis (Judgment: HEADLESS PRODUKTIVREIF):**
+
+| Metrik | headed (L7/L9) | headless (H3) |
+|---|---|---|
+| Bench warm p50 / p95 | 4,2 s / 9,3 s | 7,0 s / 8,8 s — einziger Unterschied scroll-Phase (+2,8 s, Timing-Charakter) |
+| Validator Wall / ok | 32,2 s / 18/18 | 31,9 / 32,3 s / 36/36 (×2) |
+| sorry/captcha | 0 | 0 (über 55 headless-Suchen der H3-Sitzung) |
+| Fingerprint | — | headless ≙ headed (UA/Client-Hints/WebGL/Geometrie) |
+
+**Entscheidung: Option, nicht Default** (H3 §7) — `GOOGLESEARCH_HEADLESS=1`
+bzw. `npm run broker -- --headless` bleibt Opt-in; headed ist auf diesem
+Host der konservativere Default. Der Nachzug liegt in
+`docs/headless-analysis.md` §7.
+
+**Was jetzt offen ist (Headless-spezifisch):**
+
+1. **Headless als Default umschalten** — nur bei Bedarf (server-seitiger
+   Betrieb / Fenster-lieblos): webaio-Semantik übernehmen (Default headless,
+   `GOOGLESEARCH_HEADLESS=0` als Single-Env-Notausgang). H3 liefert die
+   Evidenz; die Block-Rate ist mit n = 2×18 + 19 ehrlich, aber nicht
+   erschöpfend belegt.
+2. **CI mit Headless-Lane** — `npm run check`/Bench/Validator auch headless
+   laufen lassen (ergänzt die offene CI-Kette aus §7).
+3. **GPU-lose Server**: SwiftShader-Renderer ⇒ WebGL-Spoof-Regel aus
+   `docs/headless-analysis.md` §4 dort greifen lassen (Betriebs-Notiz).

@@ -306,3 +306,65 @@ unser `captcha.ts`/`assertNoCaptchaUrl` deckt URL-Erkennung schon, webaio's
 [chrome-old]: https://developer.chrome.com/blog/removing-headless-old-from-chrome
 [intoli]: https://intoli.com/blog/not-possible-to-block-chrome-headless/
 [scrapfly-detector]: https://scrapfly.io/web-scraping-tools/automation-detector
+---
+
+## 7. Entscheidung + Nachzug (H2–H4)
+
+Stand: 2026-12-13, Branch `feat/headless-option` (H1 `09d25fe` → H2
+`d6d0ba5` → H3 `f4290e3` → H4 Doku). Diese Sektion ist der Nachzug auf
+§4/§5 nach Umsetzung und Validierung.
+
+### 7.1 H2 — Härtung umgesetzt (Commit `d6d0ba5`)
+
+Arbeitsliste aus §4 vollständig abgearbeitet:
+
+| Punkt | Umsetzung |
+|---|---|
+| **P0 UA-Override** | Playwright-**Context-Option** `userAgent` (nicht rohes Flag), nur im Headless-Zweig — `sec-ch-ua` zieht per `userAgentMetadata` automatisch nach. Major via `getChromeMajor()` (Port aus webaio's `getChromeVersion()`: versioniertes Subverzeichnis im Chrome-Application-Ordner, memoisiert; Fallback `chrome --version` auf macOS/Linux, letzte Reserve `136`). Plattform-Token per `process.platform` abgeleitet (Windows-Host → Windows-UA ≙ `Win32`). |
+| **P1 DevToolsPrivacyUI** | `--disable-features=DevToolsPrivacyUI` in `stealthLaunchArgs` (beide Modi). |
+| **P1/P3 srgb** | `--force-color-profile=srgb` explizit in `stealthLaunchArgs` (Playwright 1.66 fährt es eh schon mit; explizit wie webaio für den Chromium-Fallback-Pfad). |
+| **P2 window-size** | `--window-size=1920,1080` **nur headless** (webaio-Bauart; headed liefert der Window-Manager ohnehin — Messung #7 war plausibel, headed unverändert). |
+| **P3 WebGL/SwiftShader** | **Nicht gespoofet** (H1: echtes AMD-Rendering auch headless). Betriebs-Notiz für GPU-lose Server bleibt (§4). |
+| **Broker** | `tools/broker.ts`: `--headless`-Flag setzt `GOOGLESEARCH_HEADLESS=1` in der Daemon-Env (`sharedLaunchOptions()` liest sie); Log-Zeile nennt `Modus headless=new`/`headed`. Port-File/Daemon-Verhalten unverändert. Local-Launch-Fallback läuft automatisch über `sharedLaunchOptions()`. |
+
+Tests: 4 neue Fälle in `test/stealth.test.ts` (headless-UA + window-size,
+headed bleibt UA-frei, Common-Flags in beiden Modi, Major-Plausibilität).
+Fingerprint-Smoke headless (google.com, vorher → nachher): UA/HTTP-UA
+`HeadlessChrome/159` → `Chrome/159` ✓, `sec-ch-ua`-Widerspruch → konsistent ✓,
+webdriver/plugins unverändert ✓, Geometrie plausibel ✓, WebGL echtes
+AMD/D3D11 ✓.
+
+### 7.2 H3 — Validierung headed vs. headless (Commit `f4290e3`)
+
+Vergleich gegen die L7/L9-Baselines (Bericht:
+`test-artifacts/headless-h3-bericht.md`):
+
+| Metrik | headed (L7/L9) | headless (H3) |
+|---|---|---|
+| Bench warm p50 | 4,2 s | **7,0 s** (+2,8 s — allein scroll-Phase, Lazy-Load-Timing unter headless=new-Rasterizing) |
+| Bench warm p95 / min | 9,3 s / 3,5 s | **8,8 s / 3,4 s** (gleichwertig) |
+| Validator Wall / ok | 32,2 s / 18/18 | **31,9 / 32,3 s / 36/36** (×2 Läufe) |
+| sorry/captcha-Zähler | 0 | **0** (grep über alle Logs; 55 headless-Suchen der H3-Sitzung ohne einen einzigen Treffer) |
+| Mischbetrieb (6 Query-Paare) | Ø 5,3 s | Ø 5,4 s — identische Status-Notes pro Paar |
+| Fingerprint (H1-Matrix) | — | jeder Vektor headless ≙ headed (§3 des H3-Berichts) |
+
+### 7.3 Judgment + Default-Empfehlung
+
+**Judgment (H3 §6): HEADLESS PRODUKTIVREIF.** Zuverlässigkeit bewiesen
+(36/36, Wall identisch, 0 sorry/captcha), Fingerprint headless ≙ headed,
+einzige Messdifferenz ist ein Timing-Charakter-Unterschied (scroll-p50).
+Streitbar-Ehrlichkeit trägt der Bericht selbst: die Block-Rate ist mit
+n = 2×18 + 19 Einzelsuchen belegt, nicht erschöpfend (pi-webaio fährt
+headless beharrlich produktiv — externer Beleg).
+
+**Empfehlung (H3 §7, folgt dem H3-Judgment): Option, nicht Default.**
+`GOOGLESEARCH_HEADLESS=1` bleibt Opt-in; headed ist auf diesem Host der
+konservativere, „menschlichere" Default (sichtbares Fenster, bewährter
+Warm-Profil-Pfad). Headless ist der Wechsel für Fenster-lieblose/
+server-seitige Betriebe. (pi-webaio invertiert die Default-Entscheidung
+aus Focus-Diebstahl/CI-Gründen — dort gilt der Argumentsumkehr-Halbsatz;
+Betriebs-Notiz GPU-lose Server: §4.)
+
+**Offen bleibt (H4/next.md):** Headless-Default-Umschaltung (nur bei
+Bedarf — webaio-Semantik mit invertiertem Notausgang `GOOGLESEARCH_HEADLESS=0`),
+CI mit Headless-Lane, WebGL-Spoof-Regel für GPU-lose Server.
