@@ -35,6 +35,12 @@ import { getBrowserContext } from "./browser.js";
  *  Smoke v3.2 (2/8): der Re-Fetch wird mit 25–44 s NEU gehalten —
  *  jeder Ask verlängert das Fenster. Ab Runde 2 wird deshalb mit
  *  +5 s Slack gefragt (diag13s 302 hatte 2 s Slack, der Smoke 1.5 s).
+ *  Diag15/Smoke v3.4 (6/10, 190 s): die Re-Arm-Delays laufen gegen Ende
+ *  ihrer Fenster gegen null — "held 29937ms" in Runde 4, Sekunden später
+ *  derselbe Token mit 302 -> Mop-Up-Phase (8 s + letzter Ask).
+ *  Challenge-Variante (challengeString ~595 Zeichen, Fenster ~10 min):
+ *  wird nicht gewartet, sondern gemeldet (cite-Fallback) — Backlog:
+ *  Browser-Tab-Resolution oder Deferred Resolution.
  *  Jeder Ask loggt sein Outcome per stderr (serpmaven-artige
  *  Outcomes-Telemetrie), damit hängende Läufe sich selbst erklären.
  *
@@ -75,6 +81,13 @@ const HELD_MARGIN_MS = 1500;
 const HELD_SLACK_MS = 5000;
 /** Gesamtbudget für Phase 2: drei Runden à ≤120 s Delay + Margin/Slack. */
 const PHASE2_BUDGET_MS = 400_000;
+/**
+ * Mop-Up: unverändert gehaltene Tokens nach den Runden noch einmal fragen.
+ * Diag15: ein Token meldete in Runde 4 "held 29937ms" — Sekunden später
+ * lieferte derselbe Token 302. Die Re-Arm-Delays laufen gegen Ende der
+ * Fenster gegen null; 8 s Warten + ein Ask holen die Reste.
+ */
+const MOPUP_WAIT_MS = 8_000;
 const USER_AGENT =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REFERER = "https://www.google.com/search";
@@ -126,6 +139,8 @@ function isDestination(url: string): boolean {
 	try {
 		const parts = new URL(url);
 		if (!/^https?:$/i.test(parts.protocol)) return false;
+		// about.google (Feedback-Links etc.): nie ein Ziel (diag15).
+		if (/^about\.google$/i.test(parts.hostname)) return false;
 		// Google-eigene Hopper: /goto, /url, /sorry, consent-* — keine Ziele.
 		if (/^google\.[a-z.]+$/i.test(parts.hostname) && /\/(goto|url|sorry)\//i.test(parts.pathname)) {
 			return false;
@@ -354,6 +369,22 @@ export async function resolveGotoTargets(
 	chains.forEach((link, i) => {
 		if (link) resolved.set(held[i].href, link);
 	});
+
+	// Mop-Up: die Re-Arm-Delays laufen gegen Ende ihrer Fenster gegen null
+	// (diag15: "held 29937ms" in Runde 4 -> Sekunden später 302). Ungelöste
+	// Tokens 8 s reifen lassen und ein letztes Mal fragen.
+	const unresolved = held.filter((h) => !resolved.has(h.href) && !state.refused);
+	if (unresolved.length > 0) {
+		const outcome = await sleep(MOPUP_WAIT_MS, signal);
+		if (outcome === "done") {
+			const mop = await mapLimit(unresolved, MAX_PARALLEL, (h) =>
+				askGoto(h.href, cookie, state, "mop"),
+			);
+			mop.forEach((ans, i) => {
+				if (ans.link) resolved.set(unresolved[i].href, ans.link);
+			});
+		}
+	}
 
 	summary();
 	return resolved;
