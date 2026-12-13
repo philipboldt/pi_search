@@ -10,6 +10,6 @@
 		"allowJs": true,
 		"checkJs": false
 	},
-	"include": ["src", "test"],
+	"include": ["src", "test", "tools"],
 	"exclude": [".pi", "node_modules"]
 }

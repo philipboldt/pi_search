@@ -5,6 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:offline",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",

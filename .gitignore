@@ -1,6 +1,6 @@
 node_modules/
 .profile/
 .cache/
+test-artifacts/
 *.log
 nul
-test-artifacts/

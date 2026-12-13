@@ -387,39 +387,48 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ## 11. Backlog / Nächste Schritte
 
+> **Aktueller Stand (Branch `improve/robustness-v2.1`):** Die Recherche-Punkte
+> R1–R3 (siehe unten) sind umgesetzt: Graceful Degrade, `/goto`-Dedupe +
+> `resolvedVia`-Diagnostik, Selector-Canary + Fallback-Liste.
+
+### R — Aus der Wettbewerbsrecherche (2026-12, PRIORISIERT)
+
+| # | Was | Quelle | Status |
+|---|---|---|---|
+| R1 | **Graceful Degrade**: Teilerfolg + `status`-Annotation (`{level, notes[]}`) statt hartem Error, wenn SERP existiert aber Teil-Ausfälle hat (0 extrahierte Treffer bei vorhandenem `#rso`, unverlösbare `/goto`-Tokens) | pi-webaio (`googleStatus`) | ✅ |
+| R2 | **`/goto`-Token-Dedupe** pro SERP (gleicher CAES-Blob nur einmal aufgelöst) + **`resolvedVia`-Feld** je Ergebnis (`direct`/`url-q`/`goto`/`cite`) → Diagnose, wie jede URL zustande kam | searchapi + eigen | ✅ |
+| R3 | **Selector-Canary**: `div.yuRUbf`/`a[jsname=UWckNb]`-Vorhandensein als Drift-Assertion (Live-Test + Validator) + Snippet-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` | cloro + crawl4ai | ✅ |
+| R4 | **Host-abgeleiteter Fingerprint**: echte System-UA/Platform statt generischer Chrome-Werte (Viewport-Jitter gibt's schon) | web-agent-master | ☐ |
+| R5 | **AI-Overview-Quellen strukturiert**: Quellen = Button + UUID → HTML-Kommentar; `sources[]` mit label/url/domain extrahieren | cloro + uij3798 | ☐ |
+| R6 | **Pagination** via `?start=10` mit URL-Dedupe (Google ignoriert `num` und rendert ~10/Seite) | pi-webaio | ☐ |
+| R7 | **CDP-Broker-Daemon**: geteilter Browser-Prozess statt Start-pro-Lauf; Cold-Start messbar machen | pi-webaio | ☐ |
+| R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag auf DuckDuckGo/Bing/Brave (keyless) degradieren | pi-webaio | ☐ |
+
 ### P1 — Robustheit gegen Googles Walls
+- [x] Graceful Degrade (=R1)
 - [ ] **"Verifying your request"-Interstitial** als eigener Wall-Typ
   erkennen (Text + Refresher-Verhalten) und behandeln: kurz warten, Reload
   abwarten, dann ggf. Warmup-Re-Run — analog zur bestehenden `/sorry`-Ladder
   in `captcha.ts`/`browser.ts`.
-- [ ] **Wall-Metriken**: pro Lauf protokollieren, welcher WallTyp/getroffen
+- [ ] **Wall-Metriken**: pro Lauf protokollieren, welcher WallTyp getroffen
   wurde (`captcha` / `interstitial` / `none`) → Trend in `test-artifacts/`.
-- [ ] **`/goto`-Dedupe + Counter**: gleiche `goto`-Tokens im selben SERP nur
-  einmal auflösen; pro Ergebnis vermerken, *wie* die URL aufgelöst wurde
-  (direct / url-q / goto / cite) → Diagnostik-Feld.
+- [x] `/goto`-Dedupe + `resolvedVia`-Diagnostik (=R2)
 
 ### P2 — Ausfallsicherheit
-- [ ] **Fallback-Provider-Hinter einem Interface** (`SearchProvider`-Interface):
-  bei Wall/Captcha-Fehlschlag auf DuckDuckGo/Bing/Brave (alle ohne Key)
-  degradieren statt `GoogleSearchError` zu werfen — Vorbild pi-webaio.
-- [ ] **Selector-Override + Canary-Test**: `yuRUbf`/`VwiC3b`-Vorhandensein als
-  Canary-Assertion im Live-Test; Override per Env/Config, falls Google
-  klassen rotiert (Fallback-Liste à la crawl4ai: `VwiC3b, div.s, div.ITZIwc`).
+- [x] Selector-Canary + Fallback-Liste (=R3)
+- [ ] Fallback-Provider (=R8, groß)
 
 ### P3 — Tiefe
-- [ ] **AI-Overview-Quellen strukturiert** extrahieren (`sources[]` mit
-  label/url/domain — Vorbild cloro citationPills), nicht nur Text;
-  Quellen als Buttons + HTML-Kommentare behandeln (UUID-Referenz).
-- [ ] **Pagination** via `?start=10` mit URL-Dedupe (Vorbild pi-webaio) für
-  >10 Ergebnisse.
-- [ ] **CDP-Broker-Daemon**: geteilter Browser-Daemon statt Start-pro-Lauf
-  (Vorbild pi-webaio `speed.md`); Cold-Start messen (`bench`-Skript).
+- [ ] AI-Overview-`sources[]` (=R5)
+- [ ] Pagination (=R6)
+- [ ] CDP-Broker (=R7, nur wenn Latenz wirklich stört)
 
 ### P4 — Betrieb
+- [x] `npm run check` — eine Kette für lint + typecheck + test + offline
 - [ ] **Benchmark-Disziplin**: p50/p95, Cold vs. Warm, `--samples N`
   (Vorbild `bench:google-cdp`).
-- [ ] **CI-Kette**: `test` + `lint` + `typecheck` + `test:offline` als Pre-Commit-Hook
-  oder GitHub Action; `validate:bundesliga` als manuell ausgelöster Workflow.
+- [ ] **CI-Kette**: `npm run check` als Pre-Commit-Hook oder GitHub Action;
+  `validate:bundesliga` als manuell ausgelöster Workflow.
 
 ---
 
