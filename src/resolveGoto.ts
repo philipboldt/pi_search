@@ -23,9 +23,10 @@ import { getBrowserContext } from "./browser.js";
  *  (nodemaven/serpmaven, src/serpmaven/links.py):
  *   - Phase 1: alle Tokens sofort fragen; 302+Location -> Ziel,
  *     Interstitial -> Delay parsen, nicht-leerer challengeString -> aufgeben.
- *   - Phase 2: gehaltene Tokens in Due-Zeit-Reihenfolge erneut fragen —
- *     jeweils nach dem im Interstitial genannten Delay (+ Margin),
- *     max. 3 Runden pro Token, Delay-Cap 120 s, Budget 400 s.
+ *   - Phase 2: gehaltene Tokens parallel (max. 4 Ketten) in eigenen
+ *     Rounds erneut fragen — jeweils nach dem im Interstitial genannten
+ *     Delay (+ Margin), max. 4 Runden pro Token, Delay-Cap 120 s,
+ *     Budget 400 s.
  *  Diagnose 9: mit redirect=manual + Referer lösten ALLE 27 Tokens
  *  (auch die in Diagnose 8 hangenden) sauber mit 302 — der Blind-Poll
  *  von v2 (30/90 s) entfällt zugunsten des page-deklarierten Delays.
@@ -52,8 +53,13 @@ const TIMEOUT_MS = 8_000;
  * 60-s-Cap kam von ihrem Ping-Pfad; unser direkter Pfad braucht mehr Kopf.
  */
 const HELD_WAIT_MAX_MS = 120_000;
-/** Runden pro gehaltenem Token (erneuter Versuch nach Delay). */
-const HELD_ROUNDS = 3;
+/**
+ * Runden pro gehaltenem Token (erneuter Versuch nach Delay).
+ * Smoke v3.3: die Delays schrumpfen pro Runde (42 s -> 27 s -> 14 s ->
+ * 302); die bei Runde 3 Gelösten hatten die kleinsten Runde-2-Delays,
+ * die Übrigen hängen mit 4–14 s in Runde 3 — Runde 4 holt sie nach.
+ */
+const HELD_ROUNDS = 4;
 /**
  * Sicherheitsabstand zum im Interstitial genannten Delay (erster Re-Fetch).
  * Diagnose 13 löste mit +1 s; im Smoke (Margin 0.5 s) blieben Tokens hängen —
@@ -283,7 +289,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
 /**
  * Alle /goto-hrefs auflösen (Dedupe, max. 4 parallel).
  * Phase 1: sofort-Fragen; Phase 2: gehaltene Tokens nach ihrem deklarierten
- * Delay erneut fragen (max. 3 Runden, Budget 400 s, Esc-abrechbar).
+ * Delay erneut fragen (je Token eigene Kette, max. 4 parallel,
+ * max. 4 Runden, Budget 400 s, Esc-abrechbar).
  * Am Ende: Outcome-Summary auf stderr.
  * @returns Map href -> finale Ziel-URL (nur erfolgreiche Einträge;
  *          der Rest fällt in search.ts auf den cite-Fallback zurück).
@@ -306,45 +313,47 @@ export async function resolveGotoTargets(
 
 	// Phase 1: alle Tokens sofort fragen.
 	const first = await mapLimit(unique, MAX_PARALLEL, (href) => askGoto(href, cookie, state));
-	/** Gehaltene Tokens mit Due-Zeit (ms) und Runden-Zähler. */
-	const held: Array<{ href: string; dueAt: number; round: number }> = [];
+	/** Gehaltene Tokens mit Due-Zeit (ms). */
+	const held: Array<{ href: string; dueAt: number }> = [];
 	unique.forEach((href, i) => {
 		const ans = first[i];
 		if (ans?.link) resolved.set(href, ans.link);
-		else if (ans?.heldDelayMs) held.push({ href, dueAt: Date.now() + ans.heldDelayMs, round: 1 });
+		else if (ans?.heldDelayMs) held.push({ href, dueAt: Date.now() + ans.heldDelayMs });
 	});
 	if (state.refused || held.length === 0) {
 		summary();
 		return resolved;
 	}
 
-	// Phase 2: gehalten Tokens in Due-Zeit-Reihenfolge erneut fragen.
+	// Phase 2: gehaltene Tokens erneut fragen — Due-Zeit-Reihenfolge,
+	// aber je Token eine eigene Kette, max. 4 parallel (sequentielle
+	// Fassung = Summe aller Waits statt Maximum; Smoke v3.3).
+	held.sort((a, b) => a.dueAt - b.dueAt);
 	const budgetEnd = Date.now() + PHASE2_BUDGET_MS;
-	while (held.length > 0) {
-		held.sort((a, b) => a.dueAt - b.dueAt);
-		const item = held.shift() as { href: string; dueAt: number; round: number };
-		// Ab dem zweiten Re-Fetch (+5 s Slack): der Ask soll sicher JENSEITIGS
-		// (vom letzten Ask verlängerte) Fenster landen — Smoke v3.2.
-		const slack = item.round > 1 ? HELD_SLACK_MS : 0;
-		const waitMs = Math.max(0, item.dueAt - Date.now()) + HELD_MARGIN_MS + slack;
-		if (Date.now() + waitMs > budgetEnd) {
-			// Budget reicht nicht mehr für diesen und die übrigen (gleich sortiert).
-			break;
+	/** Eine Token-Kette: Runden bis 302, Refusal oder Runden-Ende. */
+	async function resolveHeldChain(href: string, startDueAt: number): Promise<string | undefined> {
+		let dueAt = startDueAt;
+		for (let round = 1; round <= HELD_ROUNDS; round++) {
+			// Ab dem zweiten Re-Fetch (+5 s Slack): der Ask soll sicher
+			// JENSEITIGS (vom letzten Ask verlängerte) Fenster landen.
+			const slack = round > 1 ? HELD_SLACK_MS : 0;
+			const waitMs = Math.max(0, dueAt - Date.now()) + HELD_MARGIN_MS + slack;
+			if (Date.now() + waitMs > budgetEnd) return undefined;
+			const outcome = await sleep(waitMs, signal);
+			if (outcome === "aborted") return undefined;
+			const ans = await askGoto(href, cookie, state, `p2#${round}`);
+			if (ans.link) return ans.link;
+			if (state.refused || !ans.heldDelayMs) return undefined;
+			dueAt = Date.now() + ans.heldDelayMs;
 		}
-		const outcome = await sleep(waitMs, signal);
-		if (outcome === "aborted") {
-			summary();
-			return resolved;
-		}
-		const ans = await askGoto(item.href, cookie, state, `p2#${item.round}`);
-		if (ans.link) {
-			resolved.set(item.href, ans.link);
-		} else if (state.refused) {
-			break; // Exit blockiert: übrige held-Tokens einsparen.
-		} else if (ans.heldDelayMs && item.round < HELD_ROUNDS) {
-			held.push({ href: item.href, dueAt: Date.now() + ans.heldDelayMs, round: item.round + 1 });
-		}
+		return undefined;
 	}
+	const chains = await mapLimit(held, MAX_PARALLEL, (item) =>
+		resolveHeldChain(item.href, item.dueAt),
+	);
+	chains.forEach((link, i) => {
+		if (link) resolved.set(held[i].href, link);
+	});
 
 	summary();
 	return resolved;
