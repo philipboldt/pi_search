@@ -1,16 +1,52 @@
 /**
  * Live-Smoke-Test: echte Suche gegen google.com (oeffnet sichtbaren Chrome).
  * Nicht Teil von `npm test` – bewusst manuell gestartet: npm run test:live
+ *
+ * Report (S8): Wall-Time der Suche („Suchdauer: X,X s") + Deferred-Info
+ * (wie viele /goto-Tokens deferred waren und davon nachträglich aufgelöst).
  */
-import { googleSearch, registerShutdownHooks } from "../src/search.js";
+import {
+	googleSearch,
+	registerShutdownHooks,
+	waitForDeferredResolutions,
+	getDeferredStats,
+} from "../src/search.js";
 
 registerShutdownHooks();
 
 const query = process.argv[2] ?? "Playwright Browser Automation";
 
+/** ms → „X,X s" (deutsch mit Komma als Dezimaltrenner). */
+function formatDuration(ms: number): string {
+	return `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+}
+
 try {
+	// Deferred-Zähler snapshoten, damit der Report auch nach mehrfachen
+	// Läufen dieselben (diese Suche bezogenen) Differenzen liefert.
+	const statsBefore = getDeferredStats();
+
+	const startedAt = Date.now();
 	const response = await googleSearch(query, { numResults: 10 });
+	const wallMs = Date.now() - startedAt;
+
 	console.log(JSON.stringify(response, null, 2));
+
+	// Deferred-Info (S8): erst alle Hintergrund-Jobs abwarten, dann die
+	// Differenz der Registry-Zähler melden.
+	await waitForDeferredResolutions();
+	const statsAfter = getDeferredStats();
+	const deferred = statsAfter.deferred - statsBefore.deferred;
+	const resolvedDeferred = statsAfter.resolved - statsBefore.resolved;
+	if (deferred > 0) {
+		console.log(
+			`\nDeferred: ${deferred} /goto-Token deferred, davon ${resolvedDeferred} nachträglich aufgelöst.`,
+		);
+	} else {
+		console.log("\nDeferred: keine /goto-Token deferred (alle in Phase 1 aufgelöst).");
+	}
+	console.log(`Suchdauer: ${formatDuration(wallMs)}`);
+
 	if (!response.aiSummary) {
 		console.error("\nHINWEIS: Keine KI-Zusammenfassung gefunden.");
 	}

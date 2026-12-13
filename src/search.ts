@@ -246,6 +246,20 @@ export async function waitForDeferredResolutions(): Promise<void> {
 }
 
 /**
+ * Deferred-Statistik (S8): Zähler zur Registry — wie viele /goto-Tokens
+ * deferred wurden und wie viele davon der Hintergrund-Job nachträglich
+ * aufgelöst hat. Kumulativ über den Prozess; Runner snapshoten davor/
+ * danach und rechnen die Differenz (funktioniert auch bei parallelen
+ * Suchen, wo ein Reset die Zähler gegenseitig löschen würde).
+ */
+const deferredStats = { deferred: 0, resolved: 0 };
+
+/** Deferred-Zahlen für Runner/Smoke-Test (Kopie der kumulativen Zähler). */
+export function getDeferredStats(): { deferred: number; resolved: number } {
+	return { ...deferredStats };
+}
+
+/**
  * Startet einen Hintergrund-Job pro Pending-Set: resolveDeferred() läuft
  * die Runden-Logik (Reife/Slack/Mop-Up, Budget 400 s) non-blocking ab;
  * jeder Erfolg wandert per onResolved in die resolutions-Map. Läuft der
@@ -269,10 +283,16 @@ function startDeferredResolution(
 	signal?: AbortSignal,
 ): void {
 	const resolutions = new Map(initial);
+	// Statistik (S8): Tokens zählen, sobald der Job anläuft; resolved zählt
+	// jeden Erfolg der Runden-Logik live mit.
+	deferredStats.deferred += pending.length;
 	const job = (async () => {
 		try {
 			await resolveDeferred(pending, {
-				onResolved: (href, link) => resolutions.set(href, link),
+				onResolved: (href, link) => {
+					resolutions.set(href, link);
+					deferredStats.resolved += 1;
+				},
 				signal,
 			});
 			if (resolutions.size > 0 && snapshot) {
