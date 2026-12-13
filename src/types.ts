@@ -27,8 +27,8 @@ export interface SearchOptions {
 	/**
 	 * Cache-Alter in Millisekunden: Eine gespeicherte Response für dieselbe
 	 * Query, die nicht älter ist, wird direkt ausgeliefert (kein Google-
-	 * Besuch). 0/fehlend = immer frisch suchen. Snapshots werden in
-	 * beiden Fällen nach jeder Suche gespeichert (zur DOM-Analyse).
+	 * Besuch). Standard: 24 h (aus persist.ts). 0 = immer frisch suchen.
+	 * Snapshots werden in beiden Fällen nach jeder Suche gespeichert.
 	 */
 	cacheTtlMs?: number;
 }

@@ -147,34 +147,67 @@ export async function extractResultsFromDom() {
 }
 
 /**
- * Extrahiert die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht).
+ * Extrahiert die Google-KI-Zusammenfassung (AI Overview / KI-Modus-Antwort).
  * Sucht das Label im DOM und wandert bis zu einem Container mit
- * substantiellem Text hoch. Gibt null zurück, wenn nichts gefunden wurde.
+ * substantiellem Text hoch. Der Container-Text wird über Text-Nodes
+ * gesammelt, die in script/style/noscript/template liegen werden
+ * übersprungen (sonst landet Inline-JS im Snippet).
  * @returns {string | null}
  */
 export function extractAiOverviewFromDom() {
-	/** Labelzeile entfernen, Whitespace glätten, auf sinnvolle Länge begrenzen. */
-	function cleanAiText(text, labels) {
+	const LABELS = [
+		"Antwort des KI-Modus",
+		"Übersicht mit KI",
+		"AI Overview",
+		"KI-Übersicht",
+		"AI-Übersicht",
+		"KI-Zusammenfassung",
+	];
+
+	/** Liegt der Node in script/style/noscript/template? */
+	function inHiddenSubtree(node) {
+		return !!node.parentElement && !!node.parentElement.closest("script,style,noscript,template");
+	}
+
+	/** Sichtbarer Text eines Elements (ohne Inline-JS/Styles). */
+	function visibleText(el) {
+		let out = "";
+		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+			acceptNode(n) {
+				return n.parentElement && n.parentElement.closest("script,style,noscript,template")
+					? NodeFilter.FILTER_REJECT
+					: NodeFilter.FILTER_ACCEPT;
+			},
+		});
+		let node;
+		while ((node = walker.nextNode())) out += node.textContent + " ";
+		return out.replace(/\s+/g, " ").trim();
+	}
+
+	/** Labelzeile entfernen, Markierungs-Tags raus, Whitespace glätten. */
+	function cleanAiText(text) {
 		let cleaned = text;
-		for (const label of labels) {
+		for (const label of LABELS) {
 			cleaned = cleaned.split(label).join(" ");
 		}
+		// Google-Markierung um zitierte Passagen entfernen.
+		cleaned = cleaned.replace(/\s*\[(?:Beginn|Ende) der Markierung\]\s*/g, " ");
 		cleaned = cleaned.replace(/\s+/g, " ").trim();
 		return cleaned.slice(0, 4000);
 	}
 
-	const LABELS = ["AI Overview", "AI-Übersicht", "KI-Übersicht", "KI-Zusammenfassung"];
-
+	// Labels über alle Text-Nodes finden (script-Inhalte ausgenommen).
 	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 	let node = walker.nextNode();
 	while (node) {
 		const text = (node.textContent || "").trim();
-		if (LABELS.some((label) => text.includes(label))) {
+		if (!inHiddenSubtree(node) && text.length < 200 && LABELS.some((label) => text.includes(label))) {
+			// Container hochsuchen, bis substanzieller sichtbarer Text da ist.
 			let el = node.parentElement;
 			while (el && el !== document.body) {
-				const containerText = (el.textContent || "").replace(/\s+/g, " ").trim();
-				if (containerText.length > 150) {
-					return cleanAiText(containerText, LABELS);
+				const containerText = visibleText(el);
+				if (containerText.length > 250) {
+					return cleanAiText(containerText);
 				}
 				el = el.parentElement;
 			}

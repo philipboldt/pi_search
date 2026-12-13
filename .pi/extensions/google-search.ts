@@ -5,14 +5,19 @@
  *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung
  *  - google_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
  *  - /gsearch:         Shortcut-Command für die normale Websuche
+ *  - /cache:           Such-Cache anzeigen (list) oder zurücksetzen (clear)
  *
  * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
  * persistenten Profil. Kein Bot-Erkennungsumgehung: Bei Captcha wird abgebrochen.
  */
-import { type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+	type ExtensionAPI,
+	type ExtensionCommandContext,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { googleSearch } from "../../src/search.js";
 import { googleAiSearch } from "../../src/aiSearch.js";
+import { cacheStats, clearCache } from "../../src/persist.js";
 
 export default function googleSearchExtension(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
@@ -33,11 +38,19 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			language: Type.Optional(
 				Type.String({ description: "Sprachparameter für Google, z. B. 'de' oder 'en'. Standard 'de'." }),
 			),
+			cacheTtlMs: Type.Optional(
+				Type.Number({
+					description:
+						"Cache-Alter in ms: gespeicherte Response dieser Query wird bis dahin ohne Google-Besuch " +
+						"ausgeliefert. Standard 24 h; 0 = immer frisch suchen.",
+				}),
+			),
 		}),
 		async execute(_toolCallId, params) {
 			const response = await googleSearch(params.query, {
 				numResults: params.numResults,
 				language: params.language,
+				cacheTtlMs: params.cacheTtlMs,
 			});
 			return {
 				content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
@@ -87,6 +100,42 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			} catch (err) {
 				ctx.ui.notify(err instanceof Error ? err.message : String(err), "error");
 			}
+		},
+	});
+
+	pi.registerCommand("cache", {
+		description: "Such-Cache: /cache list (Stats) oder /cache clear (zurücksetzen)",
+		handler: async (args, ctx: ExtensionCommandContext) => {
+			const sub = args.trim().toLowerCase();
+			if (sub === "clear") {
+				const removed = await clearCache();
+				ctx.ui.notify(`Such-Cache zurückgesetzt: ${removed} Queries gelöscht (.cache/google).`, "info");
+				return;
+			}
+			if (sub === "" || sub === "list") {
+				const stats = await cacheStats();
+				if (stats.length === 0) {
+					ctx.ui.notify("Such-Cache ist leer (0 Queries).", "info");
+					return;
+				}
+				const lines = [
+					`Such-Cache: ${stats.length} Queries (max. 100, LRU):`,
+					...stats.map((s) => {
+						const age =
+							s.maxAgeMs === null
+							? "kein JSON"
+							: s.maxAgeMs < 60_000
+								? `${Math.round(s.maxAgeMs / 1000)} s alt`
+								: s.maxAgeMs < 3_600_000
+									? `${Math.round(s.maxAgeMs / 60_000)} min alt`
+									: `${(s.maxAgeMs / 3_600_000).toFixed(1)} h alt`;
+						return `${s.slug} — ${s.snapshots} Snapshots, ${age}`;
+					}),
+				];
+				ctx.ui.notify(lines.join("\n"), "info");
+				return;
+			}
+			ctx.ui.notify("Verwendung: /cache list | /cache clear", "warning");
 		},
 	});
 }

@@ -3,14 +3,16 @@ import * as fs from "node:fs/promises";
 import type { SearchResponse } from "./types.js";
 
 /**
- * Persistenz für SERP-Snapshots: nach jeder Suche werden das rohe
- * Ergebnis-Seiten-HTML und die geparste Response lokal abgelegt
- * (.cache/google/<query-slug>/<zeitstempel>.html / .json).
+ * Persistenz + Cache für SERP-Snapshots:
+ *  - nach jeder Suche werden rohes Ergebnis-HTML und geparste Response lokal
+ *    abgelegt (.cache/google/<query-slug>/<zeitstempel>.html / .json)
+ *  - Cache-LRU: die letzten MAX_CACHED_QUERIES (= 100) Queries bleiben
+ *    erhalten; identische Queries laufen innerhalb der TTL ohne Google-Besuch.
  *
  * Zweck:
  *  - Parser/DOM-Analyse OFFLINE gegen echte Google-Seiten (kein zweiter
  *    Google-Besuch nötig)
- *  - optionaler Cache: frische Response für gleiche Query direkt ausliefern
+ *  - Cache: identische Queries innerhalb der TTL laufen ohne Google
  *
  * Layout:
  *  .cache/google/
@@ -22,6 +24,10 @@ import type { SearchResponse } from "./types.js";
 const CACHE_DIR = path.resolve(process.cwd(), ".cache", "google");
 /** Pro Query-Slug werden nur die letzten N Snapshots behalten. */
 const MAX_SNAPSHOTS_PER_QUERY = 5;
+/** Maximale Anzahl gecachter Queries (LRU): älteste Slugs werden verworfen. */
+const MAX_CACHED_QUERIES = 100;
+/** Standard-Cache-Alter: 24 Stunden. */
+export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Query → Dateisystem-Slug. */
 function slugify(query: string): string {
@@ -55,6 +61,46 @@ async function listStamps(dir: string): Promise<string[]> {
 	}
 }
 
+/** LRU-Touch: Verzeichnis-Mitzeit auf jetzt setzen (für die 100er-Grenze). */
+async function touchDir(dir: string): Promise<void> {
+	try {
+		const now = new Date();
+		await fs.utimes(dir, now, now);
+	} catch {
+		/* Touch darf nie kippen */
+	}
+}
+
+/** Nur Verzeichnis-Einträge (Slugs) unterhalb des Cache-Verzeichnisses. */
+async function listSlugDirs(): Promise<string[]> {
+	try {
+		const entries = await fs.readdir(CACHE_DIR, { withFileTypes: true });
+		return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * LRU-Aufräumen: Es bleiben maximal MAX_CACHED_QUERIES Query-Slugs.
+ * Verworfen wird nach Mitzeit (wird beim Speichern und beim Cache-Treffer
+ * per touchDir aufaktualisiert).
+ */
+async function trimCacheToLimit(): Promise<void> {
+	const slugs = await listSlugDirs();
+	if (slugs.length <= MAX_CACHED_QUERIES) return;
+	const withTimes = await Promise.all(
+		slugs.map(async (slug) => {
+			const st = await fs.stat(path.join(CACHE_DIR, slug));
+			return { slug, mtime: st.mtimeMs };
+		}),
+	);
+	withTimes.sort((a, b) => a.mtime - b.mtime); // älteste zuerst
+	for (const { slug } of withTimes.slice(0, withTimes.length - MAX_CACHED_QUERIES)) {
+		await fs.rm(path.join(CACHE_DIR, slug), { recursive: true, force: true });
+	}
+}
+
 /**
  * Snapshot einer erfolgreichen Suche speichern: rohes HTML + Response-JSON.
  * Ein Fehler beim Schreiben darf die Suche nie kippen – wir schlucken ihn.
@@ -80,6 +126,9 @@ export async function saveSnapshot(
 			await fs.rm(path.join(dir, `${old}.html`), { force: true });
 			await fs.rm(path.join(dir, `${old}.json`), { force: true });
 		}
+		// LRU-Grenze: maximal 100 Queries im Cache behalten.
+		await touchDir(dir);
+		await trimCacheToLimit();
 		return { htmlPath, jsonPath };
 	} catch {
 		return null; // Snapshot darf nie die Suche kippen
@@ -113,6 +162,7 @@ export async function latestSnapshotHtml(query?: string): Promise<string | null>
 /**
  * Cached SearchResponse für eine Query laden, wenn nicht älter als maxAgeMs.
  * maxAgeMs = 0 oder fehlt → kein Cache-Lesezugriff (nur Speichern).
+ * Bei einem Treffer wird der Slug per touchDirLRU nach vorne geschoben.
  */
 export async function loadCachedResponse(
 	query: string,
@@ -127,6 +177,7 @@ export async function loadCachedResponse(
 			const response = JSON.parse(raw) as SearchResponse;
 			const age = Date.now() - Date.parse(response.searchedAt);
 			if (Number.isFinite(age) && age >= 0 && age <= maxAgeMs) {
+				void touchDir(dir); // LRU-Touch bei Cache-Treffer
 				return response;
 			}
 			return null; // Neuester ist zu alt → nichts Älteres mehr frischer.
@@ -135,4 +186,47 @@ export async function loadCachedResponse(
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * Cache komplett zurücksetzen: löscht .cache/google vollständig.
+ * Gibt die Anzahl entfernter Query-Slugs zurück.
+ */
+export async function clearCache(): Promise<number> {
+	const slugs = await listSlugDirs();
+	await fs.rm(CACHE_DIR, { recursive: true, force: true });
+	return slugs.length;
+}
+
+/** Stats für den Cache: alle Slugs mit letztem Zugriff und Snapshot-Anzahl. */
+export async function cacheStats(): Promise<
+	{ slug: string; lastUsed: string; snapshots: number; maxAgeMs: number | null }[]
+> {
+	const slugs = await listSlugDirs();
+	const out: {
+		slug: string;
+		lastUsed: string;
+		snapshots: number;
+		maxAgeMs: number | null;
+	}[] = [];
+	for (const slug of slugs) {
+		const dir = path.join(CACHE_DIR, slug);
+		const st = await fs.stat(dir);
+		const stamps = await listStamps(dir);
+		// Jüngstes Response-JSON bestimmen (Alter gegenüber jetzt).
+		let maxAgeMs: number | null = null;
+		for (let i = stamps.length - 1; i >= 0; i--) {
+			try {
+				const raw = await fs.readFile(path.join(dir, `${stamps[i]}.json`), "utf8");
+				const ts = Date.parse((JSON.parse(raw) as SearchResponse).searchedAt);
+				if (Number.isFinite(ts)) maxAgeMs = Date.now() - ts;
+			} catch {
+				/* kaputtes JSON ignorieren */
+			}
+			if (maxAgeMs !== null) break;
+		}
+		out.push({ slug, lastUsed: new Date(st.mtimeMs).toISOString(), snapshots: stamps.length, maxAgeMs });
+	}
+	out.sort((a, b) => (a.lastUsed < b.lastUsed ? 1 : -1));
+	return out;
 }

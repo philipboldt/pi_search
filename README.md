@@ -21,6 +21,7 @@ einen Live-Besuch gegen Google verbrauchen.
   - die **KI-Zusammenfassung** (`aiSummary`) von der Suchseite
 - **`google_ai_search`** – fragt nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt ab
 - **`/gsearch <query>`** – Shortcut-Command in Pi
+- **`/cache list | clear`** – Such-Cache ansehen oder zurücksetzen
 
 Beide Tools stehen in Pi als Custom Tools zur Verfügung und können vom Agenten
 autonom aufgerufen werden.
@@ -37,7 +38,7 @@ src/
   parser.ts     typsichere Oberfläche der DOM-Extraktion
   parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber
                 serialisiert; /goto-Blob-Auflösung, cite-Brotkrumen)
-  persist.ts    SERP-Snapshots (.cache/google/) + optionaler Response-Cache
+  persist.ts    SERP-Snapshots (.cache/google/) + Response-Cache (LRU 100)
   rateLimit.ts  zufälliger Abstand zwischen Suchen (8–25 s)
   human.ts      menschliche Anmutung (zufällige Viewports, Scroll-Kurven,
                 Pausen, Maus-Approach, Tippen Zeichen für Zeichen)
@@ -88,14 +89,29 @@ npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 
 Nach jeder Suche (und auch bei Fehlern) wird das **rohe Ergebnis-HTML** plus
 die geparste Response unter `.cache/google/<query-slug>/<zeitstempel>.json|.html`
-espeichert (gitignored, letzte 5 pro Query). Dadurch:
+espeichert (gitignored, letzte 5 Snapshots pro Query, **max. 100 Queries**
+gesamt – LRU nach letztem Zugriff/Speichern). Dadurch:
 
 - **Parser/DOM-Analyse offline**: `npm run test:offline` und `npm run debug:dom`
   laufen headless gegen den Snapshot – kein zweiter Google-Besuch.
-- **Optionaler Response-Cache**: `googleSearch(query, { cacheTtlMs: 600_000 })`
-  liefert eine gespeicherte Response ≤ 10 min alt direkt aus, ohne Google.
-  Ohne `cacheTtlMs` wird immer frisch gesucht (Snapshots werden trotzdem
-  gespeichert).
+- **Response-Cache (Standard an, 24 h TTL)**: `googleSearch(query)` liefert
+  eine gespeicherte Response ≤ 24 h alt direkt aus, **ohne Google-Besuch**.
+  Überschreibbar per `cacheTtlMs` (ms); `0` = immer frisch suchen.
+  Das Tool `google_search` nimmt `cacheTtlMs` ebenfalls direkt an.
+
+Cache-Befehle:
+
+```bash
+npm run cache:list    # alle gecachten Queries (LRU, Alter, Snapshot-Anzahl)
+npm run cache:clear   # Cache komplett zurücksetzen (alle 100er-Slots frei)
+```
+
+In Pi zusätzlich als Command:
+
+```
+/cache list     # Stats der gecachten Queries
+/cache clear    # Cache zurücksetzen
+```
 
 Ergebnis (JSON-Struktur):
 

@@ -11,7 +11,7 @@ import { throttleSearch } from "./rateLimit.js";
 import { humanScroll, humanPause, humanType } from "./human.js";
 import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
 import { CaptchaError, GoogleSearchError } from "./errors.js";
-import { saveSnapshot, loadCachedResponse } from "./persist.js";
+import { saveSnapshot, loadCachedResponse, DEFAULT_CACHE_TTL_MS } from "./persist.js";
 import type { Page } from "playwright";
 import type { SearchOptions, SearchResponse, SearchResult } from "./types.js";
 
@@ -42,8 +42,9 @@ export async function googleSearch(
 	const hl = options.language ?? "de";
 
 	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern,
-	// damit Google (und die DOM-Analyse) nicht unnötig oft kontaktiert wird.
-	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? 0);
+	// damit Google nicht unnötig oft kontaktiert wird. Standard: 24 h TTL,
+	// per cacheTtlMs überschätzbar (0 = immer frisch suchen).
+	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		return { ...cached, results: cached.results.slice(0, numResults) };
 	}

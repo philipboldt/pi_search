@@ -11,7 +11,9 @@
     "test": "tsx --test test/*.test.ts",
     "test:live": "tsx test/live.ts",
     "test:offline": "tsx test/offline.ts",
-    "debug:dom": "tsx test/debug-dom.ts"
+    "debug:dom": "tsx test/debug-dom.ts",
+    "cache:list": "tsx tools/cache.ts list",
+    "cache:clear": "tsx tools/cache.ts clear"
   },
   "dependencies": {
     "playwright": "^1.58.2"
