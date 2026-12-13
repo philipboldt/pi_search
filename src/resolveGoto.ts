@@ -3,30 +3,34 @@ import { getBrowserContext } from "./browser.js";
 /**
  * Node-seitige Auflösung von google.com/goto?url=CAES…-Redirects.
  *
+ * Der CAES-Blob ist nicht dekodierbar (opaker Verweis) —Google nennt das Ziel
+ * ausschließlich im `Location`-Header des Redirects (automdev/google-goto-url-fix).
+ * Deshalb: NICHT den Redirect folgen, sondern mit `redirect: "manual"` fragen
+ * und `Location` lesen — gilt auch für Nicht-3xx-Antworten mit Location.
+ * Referer/Accept/Accept-Language werden wie beim Browser mitgeschickt.
+ *
  * Warum NICHT im Page-Kontext (page.evaluate + fetch)?
  *  Der /goto-Redirect endet auf einer FREMDEN Domain ohne CORS-Header ->
- *  der In-Page-Fetch stirbt an "TypeError: Failed to fetch", obwohl der
- *  302-Kettenschritt klappt (diagnostiziert 2026-12-13).
- *  Node-fetch kennt kein CORS und liefert res.url = finales Ziel.
+ *  der In-Page-Fetch stirbt an "TypeError: Failed to fetch". Node-fetch
+ *  kennt kein CORS; die Chrome-Profil-Cookies kommen per Header mit.
  *
- * Warum MIT Browser-Cookies?
- *  Ohne Session-Cookie antwortet /goto mit 200 + Interstitial-HTML
- *  ("Verifying your request"-Spinner) statt 302. Mit den Cookies des
- *  persistenten Chrome-Profils kommt der saubere Redirect durch.
+ * "Verifying your request"-Interstitial (Frisch-Tokens, Diagnose 7/9):
+ *  Frische CAES-Tokens werden ~60 s "gehalten": der Interstitial nennt
+ *  seine eigene Wartezeit (meta-refresh `content="<N>;url=…"` oder
+ *  `delayMillis=`/`autoContinueMillis=` im Script). Vorgehen nach
+ *  serpmaven (nodemaven/serpmaven, src/serpmaven/links.py):
+ *   - Phase 1: alle Tokens sofort fragen; 302+Location -> Ziel,
+ *     Interstitial -> Delay parsen, challengeString -> aufgeben
+ *     (JS-Challenge, Warten löst sie nicht).
+ *   - Phase 2: gehalten Tokens in Due-Zeit-Reihenfolge erneut fragen —
+ *     jeweils nach dem im Interstitial genannten Delay (+ Margin),
+ *     max. 2 Runden pro Token, Delay-Cap 60 s, Gesamtbudget 90 s.
+ *  Diagnose 9: mit redirect=manual + Referer lösten ALLE 27 Tokens
+ *  (auch die in Diagnose 8 hangenden) sauber mit 302 — der Blind-Poll
+ *  von v2 (30/90 s) entfällt zugunsten des page-deklarierten Delays.
  *
- * Zwei Phasen (diagnostiziert 2026-12-13, Diagnose 7):
- *  Phase 1 — sofortiger Node-fetch (4 parallel, 1 Versuch): reife Tokens
- *    antworten in <2 s mit 302.
- *  Phase 2 — verzögerter Re-Fetch für die Strandighter: frische CAES-Tokens
- *    „reifen" erst ~60 s nach Ausstellung — vorher antworten sie (Cookie hin
- *    oder her, Browser-Navigation hin oder her) auf jeden Fall mit dem
- *    200-Interstitial. Messwerte: t+0 s -> Interstitial, t+60 s -> 302.
- *    Deshalb: ab t+30 s alle 10 s pollen, Stopp bei Erfolg oder t+90 s
- *    (Reifezeit-Spanne im Feld: 60 s bis ~15 min; der Rest fällt in
- *    search.ts auf den cite-Brotkrumen-Fallback zurück).
- *
- * Abbruch: optionaler AbortSignal (Pi-Tool-Esc) — die Poll-Wartezeiten
- * sind signalbar, ein Abbruch liefert die bisher aufgelösten Tokens.
+ * Refusal: Location zeigt auf /sorry (oder fehlt ganz) -> Google blockt
+ * diesen Exit; weitere Fragen sparen (Resolver wird für den Lauf ab).
  *
  * Dedupe: identische CAES-Tokens (kommen mehrfach auf einer SERP vor)
  * werden nur einmal aufgelöst.
@@ -34,14 +38,24 @@ import { getBrowserContext } from "./browser.js";
 
 const MAX_PARALLEL = 4;
 const TIMEOUT_MS = 8_000;
-/** Erster Re-Fetch-Versuch: so viele ms nach Phase-1-Start. */
-const PHASE2_FIRST_DELAY_MS = 30_000;
-/** Abstand zweier Re-Fetch-Runden. */
-const PHASE2_RETRY_INTERVAL_MS = 10_000;
-/** Spätester Stopp: so viele ms nach Phase-1-Start. */
-const PHASE2_DEADLINE_MS = 90_000;
+/** Längstes Delay, das der Interstitial nennt und wir noch abwarten. */
+const HELD_WAIT_MAX_MS = 60_000;
+/** Runden pro gehaltenem Token (erneuter Versuch nach Delay). */
+const HELD_ROUNDS = 2;
+/** Sicherheitsabstand zum im Interstitial genannten Delay. */
+const HELD_MARGIN_MS = 500;
+/** Gesamtbudget für Phase 2 (ab erstem held-Fetch). */
+const PHASE2_BUDGET_MS = 90_000;
 const USER_AGENT =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const REFERER = "https://www.google.com/search";
+
+/** Interstitial-Deklarationen (serpmaven links.py): meta-refresh ODER Script. */
+const RE_META_REFRESH = /<meta[^>]*content="(\d+);url=(\/goto\?[^"]+)"/i;
+const RE_DELAY_MILLIS = /\bdelayMillis=(\d+)/;
+const RE_CONTINUE_MILLIS = /\bautoContinueMillis=(\d+)/;
+const RE_CHALLENGE = /\bchallengeString='([^']*)'/;
+const RE_REDIRECT_URL = /\bredirectUrl='([^']+)'/;
 
 /** Cookie-Header der laufenden Browser-Session (google.com-Domain). */
 async function googleCookieHeader(): Promise<string> {
@@ -54,29 +68,117 @@ async function googleCookieHeader(): Promise<string> {
 	}
 }
 
-/** Node-fetch (kennt kein CORS, res.url = finales Ziel). */
-async function fetchResolve(href: string, cookie: string): Promise<string | null> {
+/** Eine /goto-Antwort, ausgewertet. */
+interface GotoAnswer {
+	/** Finales Ziel (externer Host aus Location). */
+	link?: string;
+	/** Vom Interstitial deklarierte Wartezeit in ms (gehalten). */
+	heldDelayMs?: number;
+}
+
+/** Refusal-Zustand über den gesamten Lauf (serpmaven: disables resolver). */
+interface ResolveState {
+	/** Exit blockiert (/sorry o.ä.) — weitere Fragen sparen. */
+	refused: boolean;
+}
+
+/** Location-Wert = Blockade-Redirect (/sorry, consent.*)? */
+function isRefusalLocation(location: string): boolean {
+	try {
+		const u = new URL(location);
+		return u.pathname.includes("/sorry") || /^(sorry|consent)\./i.test(u.hostname);
+	} catch {
+		return location.includes("/sorry");
+	}
+}
+
+/** Location-Wert nur dann ein Ziel, wenn extern (nicht google/Google-eigen). */
+function isDestination(url: string): boolean {
+	try {
+		const parts = new URL(url);
+		if (!/^https?:$/i.test(parts.protocol)) return false;
+		// Google-eigene Hopper: /goto, /url, /sorry, consent-* — keine Ziele.
+		if (/^google\.[a-z.]+$/i.test(parts.hostname) && /\/(goto|url|sorry)\//i.test(parts.pathname)) {
+			return false;
+		}
+		if (/google\.[a-z.]+$/i.test(parts.hostname) && /\/(goto|url|sorry)\b/i.test(parts.pathname)) {
+			return false;
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Ein /goto fragen (redirect=manual). Liefert link, heldDelayMs oder leer.
+ * Refusal (Exit blockiert) wird im geteilten `state` vermerkt: Location
+ * zeigt auf /sorry, oder der Body nennt weder Ziel noch Interstitial.
+ */
+async function askGoto(href: string, cookie: string, state: ResolveState): Promise<GotoAnswer> {
+	if (state.refused) return {};
 	try {
 		const res = await fetch(href, {
-			redirect: "follow",
+			redirect: "manual",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: {
 				...(cookie ? { cookie } : {}),
+				"accept": "text/html",
+				"accept-language": "de-DE,de;q=0.9",
+				"referer": REFERER,
 				"user-agent": USER_AGENT,
 			},
 		});
-		const finalUrl = new URL(res.url);
-		if (!/^https?:/i.test(finalUrl.protocol)) return null;
-		// Noch auf google.com? -> Interstitial/Weiterleitung ohne Ziel.
-		if (/google\./i.test(finalUrl.hostname)) return null;
-		return finalUrl.toString();
+		const location = res.headers.get("location");
+		if (location) {
+			if (isRefusalLocation(location)) {
+				state.refused = true;
+				return {};
+			}
+			// Relativ-Auflösung absichern (Google nutzt absolute Location, aber sicher ist sicher).
+			const abs = new URL(location, href).toString();
+			if (isDestination(abs)) return { link: abs };
+			// Redirect auf Google-eigene Seite: kein Ziel, aber auch kein Hold.
+		}
+		// 200/402/…: Body auf Interstitial-Deklarationen prüfen.
+		const body = await res.text();
+		if (!body.includes("/goto?")) {
+			// Weder Ziel-Header noch Interstitial: der Exit antwortet substanzlos.
+			state.refused = true;
+			return {};
+		}
+		if (RE_CHALLENGE.test(body)) return {}; // JS-Challenge: Warten löst sie nicht.
+		const meta = body.match(RE_META_REFRESH);
+		if (meta) {
+			const delay = Number.parseInt(meta[1], 10) * 1000;
+			if (delay > 0 && delay <= HELD_WAIT_MAX_MS) return { heldDelayMs: delay };
+			return {};
+		}
+		const delay = body.match(RE_DELAY_MILLIS);
+		if (delay) {
+			const cont = body.match(RE_CONTINUE_MILLIS);
+			const ms =
+				Number.parseInt(delay[1], 10) + (cont ? Number.parseInt(cont[1], 10) : 0);
+			if (ms > 0 && ms <= HELD_WAIT_MAX_MS) return { heldDelayMs: ms };
+			return {};
+		}
+		const redir = body.match(RE_REDIRECT_URL);
+		if (redir) {
+			const abs = new URL(redir[1], href).toString();
+			if (isDestination(abs)) return { link: abs };
+		}
+		return {};
 	} catch {
-		return null;
+		return {};
 	}
 }
 
 /** map mit begrenzter Parallelität. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+async function mapLimit<T, R>(
+	items: T[],
+	limit: number,
+	fn: (item: T) => Promise<R>,
+): Promise<R[]> {
 	const out = new Array<R>(items.length);
 	let next = 0;
 	async function worker(): Promise<void> {
@@ -105,27 +207,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
 	});
 }
 
-/** Ein Re-Fetch-Round über alle offenen Tokens (frische Cookies inklusive). */
-async function reFetchRound(
-	pending: string[],
-	resolved: Map<string, string>,
-	cookie: string,
-): Promise<string[]> {
-	const freshCookie = cookie || (await googleCookieHeader());
-	const results = await mapLimit(pending, MAX_PARALLEL, (href) => fetchResolve(href, freshCookie));
-	const stillPending: string[] = [];
-	pending.forEach((href, i) => {
-		if (results[i]) resolved.set(href, results[i] as string);
-		else stillPending.push(href);
-	});
-	return stillPending;
-}
-
 /**
  * Alle /goto-hrefs auflösen (Dedupe, max. 4 parallel).
- * Phase 1: sofortiger Node-fetch. Phase 2: verzögerter Re-Fetch-Poll für
- * die Tokens, deren CAES-Blob noch nicht „reif" ist (interne Google-
- * Verifizierung, ~60 s Reifezeit).
+ * Phase 1: sofort-Fragen; Phase 2: gehalten Tokens nach ihrem deklarierten
+ * Delay erneut fragen (max. 2 Runden, Budget 90 s, Esc-abrechbar).
  * @returns Map href -> finale Ziel-URL (nur erfolgreiche Einträge;
  *          der Rest fällt in search.ts auf den cite-Fallback zurück).
  */
@@ -138,27 +223,39 @@ export async function resolveGotoTargets(
 
 	const cookie = await googleCookieHeader();
 	const resolved = new Map<string, string>();
+	const state: ResolveState = { refused: false };
 
-	// Phase 1: günstiger Node-fetch-Durchlauf (fängt reife Tokens in <2 s).
-	const first = await mapLimit(unique, MAX_PARALLEL, (href) => fetchResolve(href, cookie));
-	let pending: string[] = [];
+	// Phase 1: alle Tokens sofort fragen.
+	const first = await mapLimit(unique, MAX_PARALLEL, (href) => askGoto(href, cookie, state));
+	/** Gehaltene Tokens mit Due-Zeit (ms) und Runden-Zähler. */
+	const held: Array<{ href: string; dueAt: number; round: number }> = [];
 	unique.forEach((href, i) => {
-		if (first[i]) resolved.set(href, first[i] as string);
-		else pending.push(href);
+		const ans = first[i];
+		if (ans?.link) resolved.set(href, ans.link);
+		else if (ans?.heldDelayMs) held.push({ href, dueAt: Date.now() + ans.heldDelayMs, round: 1 });
 	});
-	if (pending.length === 0) return resolved;
+	if (state.refused || held.length === 0) return resolved;
 
-	// Phase 2: Token-Reifezeit abwarten. Ab t+30 s in 10-s-Runden re-fetchen,
-	// Stopp, sobald alles aufgelöst ist oder die Deadline greift.
-	const startedAt = Date.now();
-	let delay = PHASE2_FIRST_DELAY_MS;
-	while (pending.length > 0 && Date.now() - startedAt < PHASE2_DEADLINE_MS) {
-		const outcome = await sleep(delay, signal);
+	// Phase 2: gehalten Tokens in Due-Zeit-Reihenfolge erneut fragen.
+	const budgetEnd = Date.now() + PHASE2_BUDGET_MS;
+	while (held.length > 0) {
+		held.sort((a, b) => a.dueAt - b.dueAt);
+		const item = held.shift() as { href: string; dueAt: number; round: number };
+		const waitMs = Math.max(0, item.dueAt - Date.now()) + HELD_MARGIN_MS;
+		if (Date.now() + waitMs > budgetEnd) {
+			// Budget reicht nicht mehr für diesen und die übrigen (gleich sortiert).
+			break;
+		}
+		const outcome = await sleep(waitMs, signal);
 		if (outcome === "aborted") return resolved;
-		delay = PHASE2_RETRY_INTERVAL_MS;
-		const deadlineLeft = PHASE2_DEADLINE_MS - (Date.now() - startedAt);
-		if (deadlineLeft <= 0) break;
-		pending = await reFetchRound(pending, resolved, cookie);
+		const ans = await askGoto(item.href, cookie, state);
+		if (ans.link) {
+			resolved.set(item.href, ans.link);
+		} else if (state.refused) {
+			break; // Exit blockiert: übrige held-Tokens einsparen.
+		} else if (ans.heldDelayMs && item.round < HELD_ROUNDS) {
+			held.push({ href: item.href, dueAt: Date.now() + ans.heldDelayMs, round: item.round + 1 });
+		}
 	}
 
 	return resolved;
