@@ -7,6 +7,7 @@ import { extractResultsFromDom, extractAiOverviewFromDom } from "../src/parser.j
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, "fixtures", "serp.html");
+const FIXTURE_V2 = path.join(__dirname, "fixtures", "serp2.html");
 
 test("Parser: extrahiert Treffer aus SERP-Fixture", async (t) => {
 	const browser = await chromium.launch({ headless: true });
@@ -44,4 +45,47 @@ test("Parser: extrahiert AI-Overview aus SERP-Fixture", async (t) => {
 	assert.match(summary!, /AI generated overview text/);
 	// Label selbst darf nicht mehr im Text vorkommen.
 	assert.ok(!summary!.includes("AI Overview"), "Label sollte entfernt sein");
+});
+
+test("Parser: aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs)", async (t) => {
+	const browser = await chromium.launch({ headless: true });
+	const page = await browser.newPage();
+	t.after(() => browser.close());
+
+	await page.goto("file:///" + FIXTURE_V2.replace(/\\/g, "/"));
+	const results = await page.evaluate(extractResultsFromDom);
+
+	// Offline (file://) scheitert der goto-fetch: Block 1 (direktes href)
+	// und Block 2 (cite-Fallback) bleiben, Block 3 (nur goto, kein cite) fällt raus.
+	assert.equal(results.length, 2, `Erwartet 2 Treffer, bekommen: ${results.length}`);
+
+	// Block 1: direktes href -> volle URL (nicht auf die cite-Zerhackung reduziert).
+	assert.equal(results[0].title, "Alpha Direct Title");
+	assert.equal(results[0].url, "https://example.com/alpha/page");
+	// Snippet kommt aus der VwiC3b-Zelle (sauber, ohne Übersetzungs-Link/Site-Name).
+	assert.match(results[0].snippet, /erste Treffer mit direktem href/);
+	assert.ok(!results[0].snippet.includes("übersetzen"), "Übersetzungs-Link muss raus sein");
+
+	// Block 2: goto nicht auflösbar -> cite-Brotkrume als Fallback-URL.
+	assert.equal(results[1].title, "Beta Goto Title");
+	assert.equal(results[1].url, "https://beta.example/a/b");
+
+	// Sitelinks + altes Layout (ohne yuRUbf) dürfen nicht mitgerissen werden.
+	const titles = results.map((r) => r.title);
+	assert.ok(!titles.includes("Alpha Sitelink Subpage"), "Sitelink muss ignoriert sein");
+	assert.ok(!titles.includes("Old Layout Result"), "Altes Layout muss im Pass 1 ignoriert sein");
+});
+
+test("Parser: KI-Overview mit 'Antwort des KI-Modus:'-Label (serp2)", async (t) => {
+	const browser = await chromium.launch({ headless: true });
+	const page = await browser.newPage();
+	t.after(() => browser.close());
+
+	await page.goto("file:///" + FIXTURE_V2.replace(/\\/g, "/"));
+	const summary = await page.evaluate(extractAiOverviewFromDom);
+
+	assert.ok(summary, "KI-Overview sollte gefunden werden");
+	assert.match(summary!, /KI-generierte Übersichtstext/);
+	// Nach Label-Entfernung darf kein ":" am Anfang stehen.
+	assert.ok(!summary!.startsWith(":"), "Führende Interpunktion muss entfernt sein");
 });

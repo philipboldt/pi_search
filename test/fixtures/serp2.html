@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+	<body>
+		<div id="search">
+			<!-- AI Overview im Stil "Antwort des KI-Modus:" -->
+			<div class="ai-block">
+				<div>
+					<h3>Antwort des KI-Modus:</h3>
+					<div>
+						Dies ist die KI-generierte Übersichtstext-Passage im aktuellen
+						SERP-Layout. Sie ist absichtlich länger als zweihundertfünfzig
+						Zeichen, damit die Extraktion bis in den Container hinaufsteigt
+						und den vollständigen Zusammenfassungstext zurückgibt.
+					</div>
+				</div>
+			</div>
+
+			<!-- Block 1: direktes externes href + VwiC3b-Snippet + Übersetzungs-Link -->
+			<div data-hveid="AA1">
+				<div class="yuRUbf">
+					<a jsname="UWckNb" href="https://example.com/alpha/page">
+						<h3>Alpha Direct Title</h3>
+						<cite>https://example.com › alpha › page</cite>
+					</a>
+				</div>
+				<div data-sncf="1">
+					<div class="VwiC3b yXK7lf">
+						<em>Alpha</em> ist der erste Treffer mit direktem href und einem
+						längeren Snippet-Text, der sauber extrahiert werden muss.
+					</div>
+				</div>
+				<a href="/goto?url=CAESsAEBtranslate1"><span>Diese Seite übersetzen</span></a>
+			</div>
+
+			<!-- Block 2: verschlüsseltes /goto + cite-Brotkrume (Offline-Fallback) -->
+			<div data-hveid="AA2">
+				<div class="yuRUbf">
+					<a jsname="UWckNb" href="/goto?url=CAESZwHEIkXXcAlfkz9i8lv9IWFBM0g1">
+						<h3>Beta Goto Title</h3>
+						<cite>https://beta.example › a › b</cite>
+					</a>
+				</div>
+				<div data-sncf="1">
+					<div class="VwiC3b">
+						Zweiter Treffer: der goto-href lässt sich offline nicht auflösen,
+						deshalb muss die cite-Brotkrume als URL-Fallback dienen.
+					</div>
+				</div>
+			</div>
+
+			<!-- Block 3: /goto + Nicht-URL-Cite -> offline ohne URL verworfen -->
+			<div data-hveid="AA3">
+				<div class="yuRUbf">
+					<a jsname="UWckNb" href="/goto?url=CAESaQHEIkXXL7KlOlYEO2CnTJzM">
+						<h3>Gamma Reddit Style Title</h3>
+						<cite>5 Kommentare · vor 2 Monaten</cite>
+					</a>
+				</div>
+				<div data-sncf="1">
+					<div class="VwiC3b">
+						Dritter Treffer im Foren-Stil: ohne auflösbaren goto-Redirect und
+						ohne cite-URL gibt es offline keine verwertbare Adresse.
+					</div>
+				</div>
+			</div>
+
+			<!-- Sitelinks innerhalb von Block 1: KEIN yuRUbf -> müssen ignoriert werden -->
+			<div data-hveid="AA1s">
+				<a jsname="UWckNb" href="/goto?url=CAESsitelink1">
+					<h3>Alpha Sitelink Subpage</h3>
+				</a>
+			</div>
+
+			<!-- Altes Layout ohne yuRUbf (darf von Pass 1 nicht mitgezogen werden) -->
+			<div class="result">
+				<a href="https://old.example/legacy"><h3>Old Layout Result</h3></a>
+				<div>Snippet des alten Layouts, ebenfalls außerhalb der yuRUbf-Blöcke und
+					damit für den ersten Pass unsichtbar.</div>
+			</div>
+		</div>
+	</body>
+</html>

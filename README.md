@@ -48,7 +48,11 @@ src/
   aiSearch.ts   nur die KI-Zusammenfassung
   parser.ts     typsichere Oberfläche der DOM-Extraktion
   parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber
-                serialisiert; /goto-Blob-Auflösung, cite-Brotkrumen)
+                serialisiert). Zwei Layout-Pässe: aktuelles SERP (div.yuRUbf +
+                a[jsname=UWckNb] + Snippet-Zelle .VwiC3b, Sitelinks exclusion)
+                mit Fallback auf den alten Anker-Scan; URL-Auflösung direkt →
+                /url?q= → /goto-CAES-Blob (fetch mit Timeout/Retry, parallel
+                begrenzt) → cite-Brotkrume (…-Segmente) → Domain
   persist.ts    SERP-Snapshots (.cache/google/) + Response-Cache (LRU 100)
   rateLimit.ts  zufälliger Abstand zwischen Suchen (8–25 s)
   human.ts      menschliche Anmutung (zufällige Viewports, Scroll-Kurven,
@@ -59,8 +63,10 @@ src/
   errors.ts     CaptchaError / GoogleSearchError
 tools/
   cache.ts          npm run cache:list / cache:clear
-  install-extension.ts  globale Installation (Verlinkung nach ~/.pi/agent/extensions)
+  install-extension.ts  globale Installation (Eintrag in ~/.pi/agent/settings.json)
   test-parallel.ts  Live-Regression: zwei parallele Suchen (npm run test:parallel)
+  validate-bundesliga.ts  Live-Validierung: 1 News-Suche pro Bundesliga-Team
+                (npm run validate:bundesliga → 18/18 geprüft)
 test/
   parser.test.ts    Unit-Tests gegen HTML-Fixtures (headless)
   lock.test.ts      Browser-Mutex-Serialisierung (Regression des Parallel-Race)
@@ -98,6 +104,7 @@ oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` auf.
 npm run test:live                 # feste Demo-Suche (sichtbarer Chrome)
 npm run test:live "Deine Anfrage"
 npm run test:offline              # Parser gegen gespeicherten Snapshot (headless)
+npm run validate:bundesliga       # Live: 1 News-Suche pro Bundesliga-Team (18 Suchen)
 npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 ```
 
@@ -132,15 +139,16 @@ In Pi zusätzlich als Command:
 ## Installation in Pi (global)
 
 ```bash
-npm run install:extension   # schreibt ~/.pi/agent/extensions/googlesearch.ts
+npm run install:extension   # trägt die Extension in ~/.pi/agent/settings.json ein
 ```
 
-Die geschriebene Datei verlinkt nur auf den Entwicklungspfad
-(`.pi/extensions/google-search.ts`) – kein Kopieren, kein Drift: Änderungen
-im Repo wirken nach `pi -e`-Neustart bzw. `/reload`. Profil (`.profile/`)
+Der Eintrag unter `"extensions"` verweist direkt auf den Entwicklungspfad
+(`.pi/extensions/google-search.ts`) – kein Kopieren, kein Drift, und Pi
+dedupliziert automatisch, wenn Pi direkt in diesem Repo gestartet wird.
+Änderungen im Repo wirken nach Neustart bzw. `/reload`. Profil (`.profile/`)
 und Cache (`.cache/`) liegen paket-verankert an der Repo-Wurzel
 (`src/paths.ts`), nicht am Projekt-cwd – überschreibbar per
-`GOOGLESEARCH_HOME`. Deinstallation: die verlinkte Datei löschen.
+`GOOGLESEARCH_HOME`. Deinstallation: Eintrag aus `~/.pi/agent/settings.json` entfernen.
 
 Ergebnis (JSON-Struktur):
 

@@ -25,11 +25,14 @@ let context: BrowserContext | null = null;
 let idleTimer: NodeJS.Timeout | null = null;
 
 async function launchContext(): Promise<BrowserContext> {
-	// Echter Chrome, nicht headless, eigenes Profil für persistente Cookies/Consent.
+	// Echter Chrome, eigenes Profil für persistente Cookies/Consent.
+	// Standard sichtbar (menschlichste Anmutung); GOOGLESEARCH_HEADLESS=1
+	// schaltet auf headless=new um (Experiment/Server-Betrieb).
 	// Zufällige, menschliche Viewport-Größe statt null (starr 1280x720).
+	const headless = ["1", "true"].includes(process.env.GOOGLESEARCH_HEADLESS ?? "");
 	const viewport = pickHumanViewport();
 	const base = {
-		headless: false,
+		headless,
 		viewport,
 		locale: "de-DE",
 		...stealthLaunchOptions(),

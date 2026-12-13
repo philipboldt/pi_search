@@ -15,8 +15,10 @@ export const PACKAGE_ROOT = process.env.GOOGLESEARCH_HOME
 	? path.resolve(process.env.GOOGLESEARCH_HOME)
 	: path.resolve(import.meta.dirname, "..");
 
-/** Persistentes Chrome-Profil (Cookies, NID, Consent). */
-export const PROFILE_DIR = path.join(PACKAGE_ROOT, ".profile");
+/** Persistentes Chrome-Profil (Cookies, NID, Consent). Override: GOOGLESEARCH_PROFILE. */
+export const PROFILE_DIR = process.env.GOOGLESEARCH_PROFILE
+	? path.resolve(process.env.GOOGLESEARCH_PROFILE)
+	: path.join(PACKAGE_ROOT, ".profile");
 
 /** SERP-Snapshots + Response-Cache (LRU 100). */
 export const CACHE_DIR = path.join(PACKAGE_ROOT, ".cache", "google");

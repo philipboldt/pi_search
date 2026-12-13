@@ -15,7 +15,8 @@
     "cache:list": "tsx tools/cache.ts list",
     "cache:clear": "tsx tools/cache.ts clear",
     "install:extension": "tsx tools/install-extension.ts",
-    "test:parallel": "tsx tools/test-parallel.ts"
+    "test:parallel": "tsx tools/test-parallel.ts",
+    "validate:bundesliga": "tsx tools/validate-bundesliga.ts"
   },
   "dependencies": {
     "playwright": "^1.58.2"
