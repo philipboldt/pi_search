@@ -5,6 +5,7 @@ import {
 	warmUpProfile,
 	scheduleIdleClose,
 	closeBrowser,
+	withBrowserLock,
 } from "./browser.js";
 import { extractResultsFromDom, extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
@@ -32,6 +33,15 @@ const SEARCH_BOX = 'textarea[name="q"]';
  * (menschlicher Klick → ggf. neuer Versuch → erst dann Abbruch).
  */
 export async function googleSearch(
+	query: string,
+	options: SearchOptions = {},
+): Promise<SearchResponse> {
+	// Seriell gegen parallele Tool-Calls (Pi führt Calls parallel aus):
+	// derselbe Chrome/Context verträgt nur einen Suchlauf zur Zeit.
+	return withBrowserLock(() => googleSearchUnlocked(query, options));
+}
+
+async function googleSearchUnlocked(
 	query: string,
 	options: SearchOptions = {},
 ): Promise<SearchResponse> {
@@ -67,7 +77,14 @@ export async function googleSearch(
 		await scrollUntilResultsStabilize(page);
 		await humanPause();
 
-		const rawResults = await page.evaluate(extractResultsFromDom);
+		// Extraktion mit Retry: ein halb gerendertes SERP (Lazy-Loading,
+		// Consent-Overlay) kann h3-Treffer ohne auflösbare URLs enthalten –
+		// dann kurz warten und erneut parsen (mind. 3 Anläufe).
+		let rawResults = await page.evaluate(extractResultsFromDom);
+		for (let attempt = 0; rawResults.length === 0 && attempt < 2; attempt++) {
+			await page.waitForTimeout(2_500);
+			rawResults = await page.evaluate(extractResultsFromDom);
+		}
 		const results: SearchResult[] = rawResults.slice(0, numResults).map((r, i) => ({
 			position: i + 1,
 			title: r.title,

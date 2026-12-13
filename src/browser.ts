@@ -175,3 +175,18 @@ export async function closeBrowser(): Promise<void> {
 export function scheduleIdleClose(): void {
 	touchIdleClose();
 }
+
+/**
+ * Globale Serialisierung von Suchläufen: Pi führt Tool-Calls aus einer
+ * Assistant-Nachricht standardmäßig PARALLEL aus. Zwei gleichzeitige
+ * googleSearch()-Aufrufe teilen sich hier denselben Browser/Context
+ * (Warmup, Consent, Tippen würden sich gegenseitig stören – Symptom war
+ * ein leer parsendes SERP). Alle Suchaufrufe laufen deshalb über
+ * eine Promise-Chain hintereinander weg.
+ */
+let lockChain: Promise<unknown> = Promise.resolve();
+export function withBrowserLock<T>(fn: () => Promise<T>): Promise<T> {
+	const run = lockChain.then(fn, fn);
+	lockChain = run.catch(() => undefined);
+	return run;
+}

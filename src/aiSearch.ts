@@ -3,6 +3,7 @@ import {
 	handleConsentPage,
 	warmUpProfile,
 	scheduleIdleClose,
+	withBrowserLock,
 } from "./browser.js";
 import { extractAiOverviewFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
@@ -22,6 +23,14 @@ const SEARCH_BOX = 'textarea[name="q"]';
  * Startseite statt Direkt-URL, menschliches Tippen ins Suchfeld.
  */
 export async function googleAiSearch(
+	prompt: string,
+	options: { language?: string } = {},
+): Promise<string> {
+	// Seriell gegen parallele Tool-Calls (geteilter Browser-Context).
+	return withBrowserLock(() => googleAiSearchUnlocked(prompt, options));
+}
+
+async function googleAiSearchUnlocked(
 	prompt: string,
 	options: { language?: string } = {},
 ): Promise<string> {

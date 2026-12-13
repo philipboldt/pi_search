@@ -46,6 +46,9 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				}),
 			),
 		}),
+		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
+		// Tool-Calls würden Warmup/Tippen gegenseitig stören (SERP-Parse leer).
+		executionMode: "sequential",
 		async execute(_toolCallId, params) {
 			const response = await googleSearch(params.query, {
 				numResults: params.numResults,
@@ -71,6 +74,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				Type.String({ description: "Sprachparameter für Google, z. B. 'de' oder 'en'. Standard 'de'." }),
 			),
 		}),
+		executionMode: "sequential",
 		async execute(_toolCallId, params) {
 			const summary = await googleAiSearch(params.prompt, { language: params.language });
 			return {
