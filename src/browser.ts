@@ -1,18 +1,33 @@
-import { chromium, type BrowserContext, type Page } from "playwright";
-import { pickHumanViewport, humanApproachAndClick, humanScroll, humanPause } from "./human.js";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { humanApproachAndClick, humanScroll, humanPause } from "./human.js";
 import { PROFILE_DIR } from "./paths.js";
 import { GoogleSearchError } from "./errors.js";
-import { stealthInitScript, stealthLaunchOptions } from "./stealth.js";
+import { stealthInitScript, sharedLaunchOptions } from "./stealth.js";
 import { isCaptchaUrl } from "./captcha.js";
 import { CaptchaError } from "./errors.js";
+import { ensureBroker, connectToBrokerBrowser } from "./broker.js";
 
 /**
  * Browser-Verwaltung: ein sichtbarer (nicht headless) Chrome mit eigenem
- * persistenten Profil. Der Browser bleibt zwischen Suchen offen und wird
- * nach Inaktivität automatisch geschlossen.
+ * persistenten Profil.
+ *
+ * Broker-first (S2): Der Chrome gehört dem CDP-Broker-Daemon (tools/broker.ts,
+ * src/broker.ts). getBrowserContext() stellt den Broker sicher und verbindet
+ * sich per connectOverCDP() heran – jeder Prozess bekommt eine eigene
+ * Verbindung, der Browser bleibt warm (18 parallele Suchen im selben
+ * Chrome). Ist der Broker nicht erreichbar/spawnbar (Chrome fehlt, Port
+ * belegt), greift der alte Pfad: lokaler launchPersistentContext in
+ * diesem Prozess.
+ *
+ * Idle-Close-Semantik:
+ *  - Client: closeBrowser()/Idle-Timer => bei CDP-Verbindung DISCONNECT
+ *    (browser.close() löst die Verbindung, der Daemon-Browser bleibt warm).
+ *  - Daemon: schließt den Browser wirklich (eigener Idle-Close ohne
+ *    Client-Pages + SIGTERM/Disconnect-Shutdown).
  *
  * Anti-Erkennung:
- *  - Stealth-Launch-Args + Init-Script (navigator.webdriver etc.)
+ *  - Stealth-Launch-Args + Init-Script (navigator.webdriver etc.; beim
+ *    CDP-Pfad PRO CLIENT – connectOverCDP teilt Init-Scripts nicht)
  *  - Warmup: ein frisches Profil landet zuerst auf der google-Startseite
  *    (Homepage-Besuch, Scroll, Consent) statt direkt auf /search –
  *    genau wie ein echter Nutzer beim ersten Mal.
@@ -22,21 +37,32 @@ const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten Inaktivität
 const GOOGLE_HOME = "https://www.google.com/";
 
 let context: BrowserContext | null = null;
+/**
+ * Browser-Handle, NUR wenn wir über den Broker verbunden sind: sein
+ * .close() ist der Client-DISCONNECT (Daemon bleibt laufen). Beim lokalen
+ * Fallback gehört der Browser dem eigenen Prozess → ctx.close().
+ */
+let connectedBrowser: Browser | null = null;
+/**
+ * Connect-Singleton gegen Race: mehrere gleichzeitige
+ * getBrowserContext()-Aufrufe teilen sich EINE connect/launch-Promise,
+ * sonst würde mehrfach connectet/gelauncht (gleiche Stil-Idee wie
+ * withBrowserLock unten: eine Promise-Chain als Zustandswalze).
+ */
+let connecting: Promise<BrowserContext> | null = null;
 let idleTimer: NodeJS.Timeout | null = null;
 
+/**
+ * Fallback-Pfad (alter Codepfad): lokaler launchPersistentContext, wenn der
+ * Broker nicht erreichbar/spawnbar ist. Identische Optionen wie der Daemon
+ * via sharedLaunchOptions(); Retry bei Profil-Lock, dann Playwright-
+ * Chromium statt echtem Chrome.
+ */
 async function launchContext(): Promise<BrowserContext> {
 	// Echter Chrome, eigenes Profil für persistente Cookies/Consent.
 	// Standard sichtbar (menschlichste Anmutung); GOOGLESEARCH_HEADLESS=1
 	// schaltet auf headless=new um (Experiment/Server-Betrieb).
-	// Zufällige, menschliche Viewport-Größe statt null (starr 1280x720).
-	const headless = ["1", "true"].includes(process.env.GOOGLESEARCH_HEADLESS ?? "");
-	const viewport = pickHumanViewport();
-	const base = {
-		headless,
-		viewport,
-		locale: "de-DE",
-		...stealthLaunchOptions(),
-	};
+	const base = sharedLaunchOptions();
 
 	/** Init-Script + Context fertig stellen. */
 	async function finish(ctx: BrowserContext): Promise<BrowserContext> {
@@ -73,13 +99,58 @@ async function launchContext(): Promise<BrowserContext> {
 	}
 }
 
-/** Holt (oder erzeugt) die Browser-Context-Singleton. */
-export async function getBrowserContext(): Promise<BrowserContext> {
-	if (!context) {
-		context = await launchContext();
+/**
+ * Verbindungsherstellung: Broker-first – ensureBroker() (spawned ggf. den
+ * Daemon) → connectToBrokerBrowser() → BrowserContext. Schlägt der Broker-
+ * Pfad fehl (ensureBroker-Timeout, connectOverCDP-Fehler), fällt auf den
+ * lokalen launchPersistentContext zurück.
+ */
+async function acquireContext(): Promise<BrowserContext> {
+	try {
+		const { url } = await ensureBroker();
+		const { browser, context: ctx } = await connectToBrokerBrowser(url);
+		connectedBrowser = browser;
+		return ctx;
+	} catch (err) {
+		// Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt,…):
+		// alter Codepfad als Fallback – der lokale Browser gehört dann
+		// diesem Prozess und closeBrowser() schließt ihn wirklich.
+		console.error(
+			`[browser] CDP-Broker nicht verfügbar – Fallback auf lokalen Launch ` +
+				`(${err instanceof Error ? err.message : String(err)})`,
+		);
+		return await launchContext();
 	}
+}
+
+/** Connect/launch-Promise mit Singleton-Schutz + Fehler-Reset. */
+function connectOnce(): Promise<BrowserContext> {
+	const pending = acquireContext().then(
+		(ctx) => {
+			context = ctx;
+			return ctx;
+		},
+		(err) => {
+			// Chain zurücksetzen, damit ein späterer Aufrufer neu versuchen darf.
+			connecting = null;
+			throw err;
+		},
+	);
+	connecting = pending;
+	return pending;
+}
+
+/** Holt (oder erzeugt) die Browser-Context-Singleton (Broker-first). */
+export async function getBrowserContext(): Promise<BrowserContext> {
+	if (context) {
+		touchIdleClose();
+		return context;
+	}
+	// Race-Schutz: alle gleichzeitigen Aufrufer teilen sich dieselbe
+	// connect-Promise – genau einmal connecten/launchen.
+	const ctx = await (connecting ?? connectOnce());
 	touchIdleClose();
-	return context;
+	return ctx;
 }
 
 /** Neue Seite im bestehenden Browser öffnen. */
@@ -181,15 +252,33 @@ function touchIdleClose(): void {
 	idleTimer.unref?.();
 }
 
-/** Schließt den Browser sofort (z. B. am Prozessende). */
+/**
+ * Client-seitigen Browser loswerden (z. B. am Prozessende oder nach Idle).
+ *
+ * Semantik je nach Verbindungspfad:
+ *  - Broker (connectedBrowser gesetzt): browser.close() ist der DISCONNECT –
+ *    die CDP-Verbindung (und unsere Pages) verschwinden, der Daemon-Browser
+ *    BLEIBT WARM. context.close() wäre hier falsch: bei connectOverCDP
+ *    schließt es den Browser des Brokers nicht zuverlässig.
+ *  - Lokaler Fallback: der Browser gehört diesem Prozess → ctx.close()
+ *    beendet ihn wirklich.
+ */
 export async function closeBrowser(): Promise<void> {
 	if (idleTimer) {
 		clearTimeout(idleTimer);
 		idleTimer = null;
 	}
-	if (context) {
-		const ctx = context;
-		context = null;
+	const browser = connectedBrowser;
+	const ctx = context;
+	context = null;
+	connectedBrowser = null;
+	if (browser) {
+		try {
+			await browser.close(); // Disconnect – Daemon bleibt laufen
+		} catch {
+			// bereits disconnected
+		}
+	} else if (ctx) {
 		try {
 			await ctx.close();
 		} catch {

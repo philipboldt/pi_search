@@ -3,11 +3,10 @@ import * as path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { chromium, type BrowserContext } from "playwright";
+import { chromium, type Browser, type BrowserContext } from "playwright";
 import { PACKAGE_ROOT, PROFILE_DIR } from "./paths.js";
 import { GoogleSearchError } from "./errors.js";
-import { pickHumanViewport } from "./human.js";
-import { stealthInitScript, stealthLaunchOptions, type StealthOptions } from "./stealth.js";
+import { stealthInitScript } from "./stealth.js";
 
 /**
  * CDP-Broker: ein Daemon-Prozess hält den Chrome (launchPersistentContext +
@@ -101,26 +100,6 @@ export async function brokerAlive(port: number = brokerPort()): Promise<boolean>
 }
 
 /**
- * Geteilte Launch-Optionen für Daemon UND Local-Launch-Fallback (S2 zieht
- * sie hierher, damit beide Pfade identisch starten): sichtbarer Chrome
- * (GOOGLESEARCH_HEADLESS=1 schaltet um), menschlicher Viewport, DE-Locale,
- * Stealth-Args/Headers. Der Daemon hängt nur noch --remote-debugging-port
- * plus channel/Chromium-Fallback selbst dran.
- */
-export function brokerLaunchOptions(): StealthOptions & {
-	viewport: { width: number; height: number };
-	locale: string;
-} {
-	const headless = ["1", "true"].includes(process.env.GOOGLESEARCH_HEADLESS ?? "");
-	return {
-		headless,
-		viewport: pickHumanViewport(),
-		locale: "de-DE",
-		...stealthLaunchOptions(),
-	};
-}
-
-/**
  * Broker sicherstellen: alive → {url, cold:false}; sonst detached spawnen
  * (node + tsx-Loader, CWD = PACKAGE_ROOT, Log nach .profile/broker.log)
  * und pollend warten, bis der Health-Endpoint antwortet.
@@ -177,11 +156,18 @@ function spawnBrokerDaemon(): void {
 }
 
 /**
- * Herstellen einer Client-Verbindung zum Broker. JEER Client bekommt sein
- * eigenes Init-Script (connectOverCDP teilt Init-Scripts nicht zwischen
- * Clients – sonst läuft navigator.webdriver-Patching pro Verbindung aus).
+ * Herstellen einer Client-Verbindung zum Broker – inkl. Browser-Handle.
+ * browser.close() ist auf der Client-Seite ein DISCONNECT (der Daemon
+ * bleibt warm); browser.ts braucht das Handle für diese Disconnect-
+ * Semantik in closeBrowser().
+ *
+ * Die geteilten Launch-Optionen (stealth args + viewport + locale + headless)
+ * liegen als sharedLaunchOptions() in src/stealth.ts – Daemon UND
+ * Local-Launch-Fallback (browser.ts) starten mit derselben Funktion.
  */
-export async function connectToBroker(url: string = brokerUrl()): Promise<BrowserContext> {
+export async function connectToBrokerBrowser(
+	url: string = brokerUrl(),
+): Promise<{ browser: Browser; context: BrowserContext }> {
 	const browser = await chromium.connectOverCDP(url);
 	const ctx = browser.contexts()[0];
 	if (!ctx) {
@@ -192,7 +178,16 @@ export async function connectToBroker(url: string = brokerUrl()): Promise<Browse
 	// nicht zwischen Clients – ohne hier läuft navigator.webdriver-Patching
 	// pro Verbindung nicht mit.
 	await ctx.addInitScript(stealthInitScript);
-	return ctx;
+	return { browser, context: ctx };
+}
+
+/**
+ * Herstellen einer Client-Verbindung zum Broker (nur Context; volleren
+ * Zugriff inkl. Browser-Handle liefert connectToBrokerBrowser()).
+ */
+export async function connectToBroker(url: string = brokerUrl()): Promise<BrowserContext> {
+	const { context } = await connectToBrokerBrowser(url);
+	return context;
 }
 
 /**

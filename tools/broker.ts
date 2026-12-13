@@ -16,9 +16,9 @@
  */
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { PROFILE_DIR } from "../src/paths.js";
+import { sharedLaunchOptions } from "../src/stealth.js";
 import {
 	brokerAlive,
-	brokerLaunchOptions,
 	brokerPort,
 	brokerUrl,
 	removeBrokerPortFileIfOurs,
@@ -59,7 +59,8 @@ async function main(): Promise<void> {
 		process.exit(0);
 	}
 
-	const base = brokerLaunchOptions();
+	// Gemeinsame Launch-Optionen mit dem Local-Launch-Fallback (browser.ts).
+	const base = sharedLaunchOptions();
 	const debugArgs = [...base.args, `--remote-debugging-port=${port}`];
 
 	// Launch mit Retry: erst echtes Chrome (channel), dann Playwright-Chromium

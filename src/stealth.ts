@@ -1,4 +1,5 @@
 import type { LaunchOptions } from "playwright";
+import { pickHumanViewport } from "./human.js";
 
 /**
  * Kombinierte Launch-/Context-Optionen (launchPersistentContext akzeptiert
@@ -53,6 +54,27 @@ export function stealthLaunchOptions(): StealthOptions {
 		extraHTTPHeaders: {
 			"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
 		},
+	};
+}
+
+/**
+ * Gemeinsame Launch-Optionen für den CDP-Broker (Daemon, tools/broker.ts)
+ * UND den lokalen launchPersistentContext-Fallback (browser.ts): sichtbarer
+ * Chrome (GOOGLESEARCH_HEADLESS=1 schaltet auf headless=new um), menschliche
+ * Viewport-Größe, DE-Locale, Stealth-Args/Headers. Der Daemon hängt nur den
+ * --remote-debugging-port dazu; browser.ts/Daemon wählen den Browser-Channel
+ * selbst (erst echtes Chrome, dann Playwright-Chromium als Fallback).
+ */
+export function sharedLaunchOptions(): StealthOptions & {
+	viewport: { width: number; height: number };
+	locale: string;
+} {
+	const headless = ["1", "true"].includes(process.env.GOOGLESEARCH_HEADLESS ?? "");
+	return {
+		headless,
+		viewport: pickHumanViewport(),
+		locale: "de-DE",
+		...stealthLaunchOptions(),
 	};
 }
 
