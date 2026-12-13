@@ -1,0 +1,428 @@
+# project.md — Googlesearch
+
+Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
+Wettbewerbsrecherche und Learnings. Stand: nach Parser v2 (Commit `8d9e4ff`) +
+Recherchephase.
+
+---
+
+## 1. Was ist Googlesearch?
+
+Eine **Pi-Coding-Agent-Extension**, die Google-Suche und Google-KI-Suche über
+einen **sichtbaren, echten Chrome** (Playwright, persistente Profile, Stealth)
+antreibt — und die SERP im Browser parst. Kein API-Key, kein scrapingBee, kein
+Headless-Fingerprint-Problem.
+
+**Kernidee:** Google blockt vor allem *Headless-Browser* und *HTTP-Clients*,
+nicht *Chrome*. Ein vollwertiges Chrome mit eigenem Profil, realistischer
+Viewport-Größe, menschlichen Scroll-/Klick-Mustern und Warmup-Besuch der
+Startseite verhält sich für Googles Bot-Erkennung wie ein normaler Nutzer.
+
+**Zwei Werkzeuge** (Pi-Extension):
+
+| Tool | Zweck |
+|---|---|
+| `google_search` | Klassische Websuche: Titel, URL, Snippet (≥10 Treffer), optionale AI Overview |
+| `google_ai_search` | Nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) |
+
+Dazu Slash-Commands `/gsearch` (Suche auslösen) und `/cache` (Cache-Status).
+
+---
+
+## 2. Architektur
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ .pi/extensions/google-search.ts   (Pi-Einbindung)           │
+│   google_search / google_ai_search / /gsearch / /cache      │
+└──────────────┬──────────────────────────────────────────────┘
+               │
+┌──────────────▼──────────────────────────────────────────────┐
+│ src/search.ts        orchestriert einen kompletten Suchlauf │
+│   rateLimit → Browser → Navigate → Parser → Persist          │
+└──────┬───────────────┬───────────────┬──────────────────────┘
+       │               │               │
+┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
+│ browser.ts  │ │ parser.ts   │ │ persist.ts  │
+│ + stealth   │ │ + parserDom │ │ Cache +     │
+│ + human     │ │ .js (DOM)   │ │ Snapshots   │
+│ + captcha   │ └─────────────┘ └─────────────┘
+└─────────────┘
+       │
+┌──────▼──────────────────────────────────────────────────────┐
+│ Playwright → persistentes Chrome-Profil (eigener User-Data- │
+│ Dir), sichtbar oder headless, Idle-Close nach 5 min         │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Module
+
+| Datei | Aufgabe |
+|---|---|
+| `src/search.ts` | Ein kompletter Suchlauf: Rate-Limit, Profil-Konflikt-Lock, Browser-Start, Navigation, CAPTCHA-Wall, Parse, Persist, Browser-Cleanup bei Fehlern |
+| `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen |
+| `src/parser.ts` | Parse-Orchestrierung: Aufruf von `parserDom.js` via `page.evaluate()` + Nachbearbeitung |
+| `src/parserDom.js` | **Der SERP-Parser** (plain JS, läuft *im Browser* via `page.evaluate`) |
+| `src/browser.ts` | Browser-Lifecycle: `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min, `isCaptchaUrl`-Check |
+| `src/stealth.ts` | Launch-Args + Init-Script: `navigator.webdriver`, `window.chrome`-Emulation, plugins, languages, Permissions-API, `--disable-blink-features=AutomationControlled` |
+| `src/human.ts` | Viewport-Jitter (1280–1920 × 720–1080), Lesepausen, schrittweises Scrollen, Maus-Approach vor Klicks, Zeichen-für-Zeichen-Tippen |
+| `src/captcha.ts` | `/sorry`-Erkennung + reCAPTCHA-Checkbox mit menschlicher Maus-Approach, Retry-Ladder |
+| `src/rateLimit.ts` | Zufällige Sperrzeit 8–25 s zwischen Suchen (Anti-Frequency-Signatur) |
+| `src/errors.ts` | `GoogleSearchError`, `CaptchaError`, `ProfileLockError` |
+| `src/paths.ts` | Pfad-Anker: Paket-Root (nicht CWD!) + `GOOGLESEARCH_HOME`-Override — wichtig, weil die Extension global aus `~/.pi/agent/extensions/` laufen kann |
+| `src/persist.ts` | Cache-LRU (100 Queries): Snapshots (`.html` + `.json`) pro Query + Zeitstempel; TTL → identische Queries ohne Google-Besuch |
+| `src/types.ts` | `SearchResponse`, `SearchResult`, Optionen |
+
+### Zentrale Invarianten (bewusst so gebaut)
+
+1. **`parserDom.js` ist plain JavaScript ohne externe Referenzen.**
+   `page.evaluate()` serialisiert nur *diese eine Funktion*. Module-Scope-Helfer,
+   TS-Helper (`__name`-Wrapping!) und Importe existieren in der Seite nicht.
+   → `normText()`Definition sitzt **innerhalb** von `extractResultsFromDom()`.
+   → Datei endet ohne `export default` in einer Form, die die Evaluierung nicht bricht.
+2. **Ein Browser-Profil = ein Nutzer.** Profil wird nie geteilt; ein Lock
+   (`ProfileLockError`) verhindert zwei parallele Läufe gegen dasselbe Profil.
+3. **Pfade verankern am Paket, nicht am CWD** (`paths.ts`), sonst bekommt jedes
+   Projekt ein eigenes Profil + Cache.
+4. **Der Browser bleibt warm** zwischen Suchen (Idle-Close erst nach 5 min),
+   aber wird bei Fehlern explizit beendet — kein verwaister Chrome mit
+   geblocktem Profil.
+
+---
+
+## 3. Suchablauf (Schritt für Schritt)
+
+1. **Rate-Limit**: zufällige 8–25 s Sperrzeit seit letzter Suche (persistiert).
+2. **Lock**: Profil-Lock prüfen (konkurrierender Lauf?).
+3. **Cache**: identische Query < TTL? → Snapshot aus `.cache/google/` zurück.
+4. **Browser**: `launchPersistentContext` mit Stealth-Args; frisches Profil →
+   **Warmup**: google.com-Homepage, Scroll, ggf. Consent-Klick.
+5. **Navigation** zu `google.com/search?q=…&hl=de` (+ `num`-Parameter je nach
+   Modus).
+6. **Bot-Walls**: `isCaptchaUrl` / `/sorry` / reCAPTCHA-Frame → Erkennungs- +
+   Löseversuch mit menschlicher Maus (mehrstufige Ladder).
+7. **Parse**: `page.evaluate(extractResultsFromDom, …)` → rohes JSON
+   (`results[]`, `aiOverview`), rohes HTML + JSON in den Cache.
+8. **Cleanup**: Browser-Verweis verwerfen (Idle-Timer läuft weiter).
+
+---
+
+## 4. Parser v2 — das DOM-Wissen im Detail
+
+Der Stand nach dem Rewrite (Commit `8d9e4ff`), ersetzt den Legacy-Parser
+(Anker-Scan + Fetch-Heuristik + cite-Fallback).
+
+### 4.1 Resultat-Block
+
+```
+div.wHYlTd.Ww4FFb.tF2Cxc[data-hveid]     ← ein Ergebnis-Block
+└── div.yuRUbf                            ← URL/Titel-Gruppe (das Kern-Element)
+    └── a[jsname="UWckNb"]                ← Title-Link
+        ├── href="/goto?url=CAES…"        ← seit Juni 2026 (ggf. direkt)
+        └── <cite>scrapfly.io › blog › …</cite>   ← Breadcrumb INSIDE dem <a>
+└── div[data-sncf]                        ← Nachbarzelle
+    └── div.VwiC3b                        ← Snippet
+```
+
+**Warum `yuRUbf`?**
+
+- Lange stabile Google-klasse — identisch in praktisch **allen** Scraper-Ökosystemen
+  (serpapi/google-scraper, crawl4ai, scrapingbypass/google-serp-scraper,
+  web-agent-master). Sie war der eine Anker, an dem sich das gesamte Ökosystem
+  aufgeängt hat.
+- **Sitelinks/Sitelinks-to-sublinks tragen kein eigenes `yuRUbf`-Ergebnis-Icon**
+  mit `data-sncf`-Snippetzelle → sie exclude-n sich *strukturell* statt per
+  Text-Heuristik. Das war sonst früher eine Fehlerquelle
+  ("Diese Seite übersetzen"-Müll im Snippet).
+- `data-sncf` = "search natural/normal content feature"-Zelle: Snippet
+  strukturell von Sitelinks/Translate-Links trennen.
+
+### 4.2 URL-Auflösungs-Kette (Pro Ergebnis, in dieser Reihenfolge)
+
+1. **Direkt-HREF**: `http(s)://…` → fertig.
+2. **`/url?q=`** (Legacy-Redirect): dekodieren.
+3. **`/goto?url=CAES…`** → **in-page fetch** mit `AbortSignal.timeout(8000)`,
+   1 Retry, **max. 4 parallel** (`mapLimit`): Google löst den Redirect im
+   Browser-Kontext auf (gleiche Cookies/Session wie die SERP — ein HTTP-Client
+   von Node aus bekommt oft 302-Umwege oder Fehler).
+4. **`cite`-Breadcrumb**: Domain-Pfade mit `…`-Mid-Segmenten
+   (`https://scrapfly.io › ... › blocking`) → **nur noch der Origin**, sonst
+   Trümmertreffer (`https://pypi.org/project` für `https://pypi.org/project/playwright`).
+
+### 4.3 Text-Cleanup (Snippets, AI)
+
+- Noise entfernen: `"PyPI PyPI · Diese Seite übersetzen"`, `"4 Kommentare ·
+  vor 8 Monaten"`, Suffix-Muster like `" · translate"`.
+- AI-Overview-Text beginnt historisch mit `": "` (Label-Leak) → trimmen.
+- `normText()` normalisiert Whitespace/`&nbsp;`/Zwischenräume.
+
+### 4.4 Pass 2 — Legacy-Fallback
+
+Anker-Scan über die alte Heuristik, **nur wenn** Pass 1 nichts liefert.
+Begründung: Wenn Google das Layout wieder ändert, verlieren wir nicht alles,
+sondern fallen wenigstens sauber zurück (statt auf 0 Treffer).
+
+### 4.5 AI Overview
+
+- Label-Erkennung (DE + EN): `Antwort des KI-Modus`, `Übersicht mit KI`,
+  `AI Overview`, `KI-Übersicht`, `AI-Übersicht`, `KI-Zusammenfassung`.
+- **Streaming-Gate**: Text muss >250 Zeichen sichtbar sein, bevor ausgewertet
+  wird (die Antwort streamt in den ersten ~2–8 s herein; früher hat man
+  halbe Sätze mitgenommen).
+- Label-Bereinigung (`": "`-Prefix).
+
+---
+
+## 5. Problemchronik (Diagnosen → Fixes)
+
+| # | Symptom | Diagnose | Fix |
+|---|---|---|---|
+| 1 | 2 von 9 Treffern lost, URL-Wehwehchen | Legacy-Parser: unguarded in-page fetch für `/goto` ohne Timeout/Retry; stille Fehler | Timeout 8 s, 1 Retry, Parallels-Cap 4 |
+| 2 | Snippet-Sniffer: `"PyPI · Diese Seite übersetzen"`, `"4 Kommentare · vor 8 Monaten"` | Heuristik schnappte Translate-Links/Sitelinks-Zellen mit | Struktur-Parse über `yuRUbf` + `VwiC3b` statt Text-Heuristik |
+| 3 | URL aus `<cite>`: `https://scrapfly.io › ... › blocking`, `https://pypi.org › project › playw…` | Google kürzt Breadcrumbs; `…` = unbekannte Mid-Segmente | Mid-`…` → nur Origin; cite nur noch letzte Instanz |
+| 4 | AI Overview startet mit `": "` | Label-Node als Text mitgeredet | Trim/Label-Bereinigung |
+| 5 | AI Overview sometimes leer/halb | Streaming nicht abgewartet | >250-Zeichen-Gate + Warten |
+| 6 | `isGotoHref`False-Positive auf fremden Pfaden | Roher String-Vergleich | `new URL(raw, location.href).pathname === "/goto"` |
+| 7 | Fixture lag nicht am echten DOM an | `<cite>` außerhalb des `<a>` geschrieben | Fix: `<cite>` muss **im Title-Anker** liegen (wie echtes Google-DOM) |
+| 8 | Neue Bot-Wall: **"Verifying your request"** + Refresher | Google-Interstitial seit ~2025/26 (searchapi-Analyse): "ungewöhnlicher Datenverkehr", Lade-Animation + Reload | *Diagnostiziert + recherchiert* — Code-Handling s. Backlog §11 |
+| 9 | Parser-DOM nur im Browser lauffähig | `page.evaluate` serialisiert nur die Funktion; TS-`__name`-Helper + Modül-Helfer fehlen in der Seite | `parserDom.js` plain, Helfer inline |
+
+### Der große Auslöser: der `/goto`-Rollout (Sommer 2026)
+
+- Google hat seit **Ende Juni 2026** SERP-Ergebnis-Links auf `google.com/goto?url=CAES…`
+  umgestellt; binnen ~8 Wochen ~100 % der SERP (searchapi.io-Analyse, Ahrefs/SISTRIX
+  warnten vorher).
+- Token sind **AES-GCM-/Tink-verschlüsselt**, lokal nicht dekodierbar →
+  man muss den Redirect **auflösen** (ein Request pro Token).
+- 2025 hatte Google bereits **suche ohne JS verweigert** → HTTP-only-Scraping
+  (serpapi-style Request+Parse) ist strukturell tot.
+- **Konsequenz für uns:** genau der Grund, warum die Architektur "echter Chrome"
+  richtig war — wir haben die Session-Cookies der SERP-Page beim `/goto`-Fetch
+  mitbenutzt, und Google rendert für uns ohnehin.
+
+---
+
+## 6. Validierung
+
+### 6.1 Live-Smoke
+
+`"1. Bundesliga Mannschaften Saison 2026/27"` → 10 saubere Ergebnisse,
+AI Overview listete **alle 18 Teams** (Aufsteiger Elversberg, Paderborn, Schalke).
+
+### 6.2 `validate:bundesliga` (echtes Regressionstool)
+
+`tools/validate-bundesliga.ts` fährt **18 echte News-Suchen** (1 pro Team der
+Bundesliga 2026/27) gegen Live-Google und prüft: gültiger Top-Treffer,
+auflösbare URL, echter News-Snippet. Report: `test-artifacts/bundesliga-validation.json`.
+
+- Rate-Limit 8–25 s → Lauf ~10–15 min (by design).
+- Ergebnis: **18/18 Teams mit gültigem Top-Treffer, 0 kaputte URLs.**
+
+### 6.3 Offline-Kette
+
+- `npm test` — 13 Parser-Tests inkl. Fixtures `serp.html` (Legacy) + `serp2.html` (neues Layout)
+- `npx eslint .`, `npx tsc --noEmit`
+- `npm run test:offline` — parses gegen **Cache-Snapshots** (echte Google-Seiten, kein zweiter Besuch)
+- `npm run test:parallel` — Parallel-Regression (Lock-Verhalten)
+- `npm run debug:dom` — DOM-Inspektor gegen eine Live-SERP
+
+**Alle Prüfungen müssen grün bleiben** vor Commit; Arbeit wird committed
+(`8d9e4ff` = Parser v2 + Validierung).
+
+---
+
+## 7. Wettbewerbsrecherche — was andere machen
+
+Recherche via Google + GitHub (Raw-Dateien, nicht HTML-Navigation) + Blogs.
+
+### 7.1 Open-Source-Scrapper
+
+| Projekt | Stack | Relevanteste Learnings |
+|---|---|---|
+| **serpapi/google-scraper** (Python) | HTTP + BeautifulSoup | Kannonische Selectoren (`yuRUbf`, `VwiC3b`, `TbwUpd`/cite) als Referenz-Matrix; aber: HTTP-only → **seit `/goto`-Rollout + No-JS-Wall strukturell angegriffen** |
+| **crawl4ai-skill / crawl4ai** (`google_search.py`) | Crawl4AI-Fetcher | Selector-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` — Mehrklassen-Fallback ist billig und fängt Layout-A/B-Tests ab |
+| **scrapingbypass/google-serp-scraper** | Selenium | Bestätigt `yuRUbf` als Langlebigkeits-Anker; Selenium-Ära-Vorbild |
+| **web-agent-master/google-search** | Playwright + Node | Fingerprint-Config **vom Host abgeleitet** (User-Agent/Viewport/Platform = echter Rechner statt generischer Chrome-Werte); MCP-Einbindung — gleiche Grundidee wie unser "echter Chrome" |
+| **apmantza/pi-webaio** | Pi-Extension, 8 Tools | **CDP-Broker-Architektur** (ein geteilter Browser-Daemon statt Browser-Start pro Suche) → schneller Cold-Start; Pagination via `?start=10` mit URL-Dedupe; **3-s-Hard-Cap pro Google-Lane** gegen ein Gesamt-Deadline; Graceful Degrade (`googleStatus`-Annotation statt Error); Multi-Provider parallel (DuckDuckGo/Brave/Yahoo/Bing + FireCrawl keyless); **`wreq-js` TLS-Fingerprinting** im HTTP-Static-Fetch; Benchmark-Disziplin (`bench:google-cdp`) |
+| **Sebux/pi-webaio fork** (`sebaxzero/pi-browser-search`, `SamuelLHuber/pi-playwright-extension`) | Pi + Playwright | Bestätigung: "sichtbarer Chrome + Profil" ist im Pi-Ökosystem der etablierte Weg |
+| **xgke5047 / omkarcloud AI-Overview-Scrapper** | Diverse | AI-Overview ist der neue Konflikt-Schwerpunkt (streaming, citation-pills, keine Anchors) |
+| **uij3798 — "Struggling to scrape Google's AI Overview"** | Erfahrungsbericht | AI-Overview bricht regelmäßig, weil Quellen als **Buttons + HTML-Kommentare** kodiert sind, nicht als `<a>`; Antwort streamt über separaten Call |
+| **cloro-dev/google-ai-mode-scraper** | Kommerzielle API | Dokumentiert die AI-Mode-Mechanik: Quellen = Button + UUID → HTML-Kommentar; `citationPills[]` mit `label/url/domain/position`; Server-seitig gelöst: Captcha, Proxy, Session, **Selector-Drift als Dauerbetriebsthema** |
+
+### 7.2 Blogs / Analysen
+
+- **searchapi.io/blog/google-goto-redirects** (2026-09-07): `/goto`-Rollout-Chronologie
+  (Juni → August 2026, ~100 %), AES-GCM/Tink-Token, 1 Request/Token,
+  "Verifying your request"-Interstitial, No-JS-Wall seit 2025, Ahrefs+SISTRIX-Warnungen.
+- **Scrapfly** (`/blog/google-goto-redirect/`, Blocking-Guides): Blocking-Kategorien
+  (IP/JS/TLS/Fingerprint), Resolve-Kosten bei Scale.
+- **autom.dev** (`google-com-goto-read-location-head`): billige Variante —
+  `HEAD`-Request, `Location`-Header lesen, **ohne** Redirect-Follow. (Für uns nur
+  relevant, wenn wir je out-of-browser auflösen; in-page fetch ist robust(er),
+  weil Session-Mitbenutzung.)
+
+### 7.3 Synthese: Wo stehen wir?
+
+**Stärker als fast alle Vergleichsprojekte:**
+- Echter sichtbarer Chrome + persistentes Profil (steht quasi nur bei
+  web-agent-master + den Pi-Browser-Extensions; alle Python/Selenium-Scrapper
+  sind HTTP oder Selenium-FP-Schwachstellen).
+- Struktur-Parser (`yuRUbf`/`VwiC3b`) statt Text-Heuristik.
+- `/goto`-Auflösung **mitbenutzender Session** (Cookies der SERP-Page) statt
+  kaltem HTTP-Client.
+- Offline-Parser-Tests gegen **echte** Cache-Snapshots (Doppel-Nutzen: Cache + Regression).
+- **Live-Regressionstool** (Bundesliga-Validierung) statt nur Fixture-Tests.
+
+**Schwächer als die Konkurrenz:**
+- **Kein CDP-Broker / Daemon**: Browser-Start pro (kaltem) Lauf; pi-webaio fährt
+  einen geteilten Broker → schnellere Cold-Starts, parallele Suchen möglich.
+- **Kein Multi-Provider-Fallback**: bei Google-Wall (Captcha/Interstitial) gibt es
+  keinen Ausweich-Provider (DuckDuckGo/Bing/Brave) — pi-webaio betreibt 7 parallel.
+- **Kein Pagination** (`?start=10`): nur Seite 1.
+- **Selector-Drift = reaktiv**: wir merken es, wenn die Validierung fehlschlägt;
+  cloro nennt Selector-Drift ein *Dauerbetriebsthema* (Monitoring + Canary).
+- **AI Overview nur als Text**, keine strukturierten `sources[]`/citation-pills.
+- **Kein Benchmark-Setup** (pi-webaio misst p50/p95 + Cold vs. Warm).
+
+---
+
+## 8. Learnings (die eigentlichen Merkpunkte)
+
+### Google-/DOM-Learnings
+
+1. **`yuRUbf` ist der langlebigste Anker im Google-SERP-Ökosystem.** Über Jahre,
+   über Scrapper-Generationen hinweg identisch. Struktur-Anchor > CSS-Kette > Text-Heuristik.
+2. **`/goto`-Tokens sind kryptografisch** (AES-GCM/Tink) → lokales Decodieren
+   fällt weg; Auflösung erfordert einen Redirect-Run, idealerweise **in der
+   SERP-Session** (Cookie-Mitbenutzung).
+3. **`<cite>` ist ein Breadcrumb, keine URL.** Mid-`…` = unbekannte Segmente;
+   ohne collapsing bekommt man Trümmertreffer (`pypi.org/project` ≠
+   `pypi.org/project/playwright`).
+4. **Sitelinks/Translate-Links exclude-n sich strukturell**, wenn man von
+   `yuRUbf`+`data-sncf` aus arbeitet statt von Anker-Texten.
+5. **AI Overview streamt.** Ohne Gate (>250 Zeichen) nimmt man halbe Antworten.
+   AI *Mode* kodiert Quellen als Buttons + HTML-Kommentare (UUID-Referenz) —
+   kein `<a>` zum Auslesen.
+6. **Google blockt auf mehreren Schichten**: URL-Wall (`/sorry`), reCAPTCHA-Frame,
+   "Verifying your request"-Interstitial mit Auto-Reload, No-JS-Wall, und
+   (out-of-browser) TLS-/Fingerprint-Ebene. Ein Layer-Defense-Ansatz muss alle
+   vier erkennen können.
+7. **`page.evaluate()` serialisiert eine Funktion.** Alles, was der Parser braucht,
+   muss in dieser Funktion definiert sein — kein Import, kein Modül-Helfer,
+   kein TS-Transpilations-Rest (`__name`).
+
+### Architektur-Learnings
+
+8. **Echter Chrome schlägt Stealth-Spoofing-Konkurrenz**, wo immer er geht:
+   der günstigste Fingerprint-Effekt ist, *echter* Chrome zu sein.
+9. **Warmup vor dem ersten `/search`** (Homepage-Besuch im frischen Profil)
+   ist billiger als jeder nachgereichte Unblock.
+10. **Profil-Pfade am Paket verankern**, nicht am CWD (globale Extension!).
+11. **Lock + Rate-Limit gehören in den Kern, nicht in die Extension** — sonst
+    trauen sich zwei Aufrufer nicht parallel auf dasselbe Profil.
+12. **Cache = dritter Nutzen**: nicht nur TTL-Vermeidung, sondern auch
+    *Offline-Parser-Regression* gegen echte Seiten.
+13. **Fallback-Pass im Parser** (Pass 2 Legacy) kostet nichts und rettet den
+    nächsten Layout-Change.
+14. **Live-Validierung mit echtem Use-Case** (18 Teams × 1 News-Suche) fängt,
+    was Fixtures nicht sehen: Rate-Limit-Interaktion, Browser-Drift,
+    AI-Overview-Verhalten, Tagesserie-Variabilität.
+
+### Prozess-Learnings
+
+15. **Research-Tipp:** `raw.githubusercontent.com` statt `github.com`-HTML
+    (Navigation-Boilerplate); GitHub-README-Seiten sind für Code-Analyse
+    oft dünner als erwartet.
+16. **Alles grün vor Commit**: `npm test` + `eslint` + `tsc --noEmit` +
+    `test:offline` — die Kette hat schon Fixtures/Bugs gefangen, bevor sie
+    live aufflogen.
+
+---
+
+## 9. Betrieb
+
+```bash
+# Qualitätskette (muss vor jedem Commit grün sein)
+npm test                 # 13 Parser-Tests (Fixture-basiert)
+npx eslint .
+npx tsc --noEmit
+npm run test:offline     # Parser gegen Cache-Snapshots
+
+# Live
+npm run test:live                 # Smoke-Suche
+npm run validate:bundesliga       # 18-Team-News-Validierung (~10–15 min)
+npm run debug:dom                 # Live-DOM-Inspektion
+npm run test:parallel             # Lock/Parallel-Regression
+
+# Cache
+npm run cache:list
+npm run cache:clear
+
+# Extension global installieren
+npm run install:extension         # → ~/.pi/agent/extensions/
+```
+
+Umgebungsvariablen:
+
+| Variable | Wirkung |
+|---|---|
+| `GOOGLESEARCH_HEADLESS=1` | Headless-Modus (Default: sichtbar, Anti-Detection) |
+| `GOOGLESEARCH_HOME` | Pfad-Anker überschreiben (Profil/Cache/Artefakte) |
+
+Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
+`test-artifacts/bundesliga-validation.json`.
+
+---
+
+## 10. Git-Historie (Auszug)
+
+| Commit | Inhalt |
+|---|---|
+| `e84dda1` | Frühere Stage (Parser v1-Ära) |
+| `3136139` | Bot-Wall-Diagnose / Härtung |
+| `3ebed5c` | Zwischenstand Recherche |
+| `8d9e4ff` | **Parser v2**: yuRUbf/VwiC3b-Extraktion, gehärtete `/goto`-Auflösung, Live-Validierung |
+
+---
+
+## 11. Backlog / Nächste Schritte
+
+### P1 — Robustheit gegen Googles Walls
+- [ ] **"Verifying your request"-Interstitial** als eigener Wall-Typ
+  erkennen (Text + Refresher-Verhalten) und behandeln: kurz warten, Reload
+  abwarten, dann ggf. Warmup-Re-Run — analog zur bestehenden `/sorry`-Ladder
+  in `captcha.ts`/`browser.ts`.
+- [ ] **Wall-Metriken**: pro Lauf protokollieren, welcher WallTyp/getroffen
+  wurde (`captcha` / `interstitial` / `none`) → Trend in `test-artifacts/`.
+- [ ] **`/goto`-Dedupe + Counter**: gleiche `goto`-Tokens im selben SERP nur
+  einmal auflösen; pro Ergebnis vermerken, *wie* die URL aufgelöst wurde
+  (direct / url-q / goto / cite) → Diagnostik-Feld.
+
+### P2 — Ausfallsicherheit
+- [ ] **Fallback-Provider-Hinter einem Interface** (`SearchProvider`-Interface):
+  bei Wall/Captcha-Fehlschlag auf DuckDuckGo/Bing/Brave (alle ohne Key)
+  degradieren statt `GoogleSearchError` zu werfen — Vorbild pi-webaio.
+- [ ] **Selector-Override + Canary-Test**: `yuRUbf`/`VwiC3b`-Vorhandensein als
+  Canary-Assertion im Live-Test; Override per Env/Config, falls Google
+  klassen rotiert (Fallback-Liste à la crawl4ai: `VwiC3b, div.s, div.ITZIwc`).
+
+### P3 — Tiefe
+- [ ] **AI-Overview-Quellen strukturiert** extrahieren (`sources[]` mit
+  label/url/domain — Vorbild cloro citationPills), nicht nur Text;
+  Quellen als Buttons + HTML-Kommentare behandeln (UUID-Referenz).
+- [ ] **Pagination** via `?start=10` mit URL-Dedupe (Vorbild pi-webaio) für
+  >10 Ergebnisse.
+- [ ] **CDP-Broker-Daemon**: geteilter Browser-Daemon statt Start-pro-Lauf
+  (Vorbild pi-webaio `speed.md`); Cold-Start messen (`bench`-Skript).
+
+### P4 — Betrieb
+- [ ] **Benchmark-Disziplin**: p50/p95, Cold vs. Warm, `--samples N`
+  (Vorbild `bench:google-cdp`).
+- [ ] **CI-Kette**: `test` + `lint` + `typecheck` + `test:offline` als Pre-Commit-Hook
+  oder GitHub Action; `validate:bundesliga` als manuell ausgelöster Workflow.
+
+---
+
+*Stand: Parser v2, HEAD `8d9e4ff`. Diese Datei ist die Referenz für "Warum ist
+es so gebaut wie es ist" — bei Änderungen an Parser, Browser oder Walls hier
+mit nachziehen.*
