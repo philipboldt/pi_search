@@ -5,6 +5,8 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "test:live": "tsx test/live.ts",
@@ -15,8 +17,12 @@
     "playwright": "^1.58.2"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^25.5.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0"
   }
 }

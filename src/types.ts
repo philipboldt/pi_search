@@ -20,7 +20,7 @@ export interface SearchResponse {
 }
 
 export interface SearchOptions {
-	/** Maximale Anzahl Treffer (1–10, Standard 5). */
+	/** Maximale Anzahl Treffer (1–10, Standard 10). */
 	numResults?: number;
 	/** Sprachparameter für Google (z. B. "de", "en"). Standard "de". */
 	language?: string;

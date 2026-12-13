@@ -2,7 +2,7 @@
  * Pi-Extension: Google-Websuche als Tool.
  *
  * Registriert:
- *  - google_search:    Top-Treffer (Standard 5) als JSON + KI-Zusammenfassung
+ *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung
  *  - google_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
  *  - /gsearch:         Shortcut-Command für die normale Websuche
  *
@@ -23,12 +23,12 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		name: "google_search",
 		label: "Google Search",
 		description:
-			"Websuche bei Google. Liefert die besten Treffer (Standard 5) als JSON-Struktur " +
+			"Websuche bei Google. Liefert die besten Treffer (Standard 10) als JSON-Struktur " +
 			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview).",
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
 			numResults: Type.Optional(
-				Type.Number({ description: "Maximale Anzahl Treffer (1–10, Standard 5)." }),
+				Type.Number({ description: "Maximale Anzahl Treffer (1–10, Standard 10)." }),
 			),
 			language: Type.Optional(
 				Type.String({ description: "Sprachparameter für Google, z. B. 'de' oder 'en'. Standard 'de'." }),

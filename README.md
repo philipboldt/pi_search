@@ -5,10 +5,19 @@ Websuche für [Pi](https://github.com/earendil-works/pi-coding-agent): Google-Su
 (AI Overview) – gesteuert über einen **sichtbaren, echten Chrome** (nicht headless)
 mit eigenem persistentem Profil.
 
+**Status:** Pipeline läuft end-to-end durch – Warmup → Consent-Modal → menschliches
+Tippen → SERP → Parser → Snapshot, **ohne Captcha**. SERP-Snapshots ermöglichen
+Parser-/DOM-Analyse komplett offline.
+
+**Workflow-Regeln:** Vor jedem Commit `npm run lint`, `npm run typecheck` und
+`npm test` laufen lassen (alles muss grün sein); DOM-/Parser-Änderungen zuerst
+offline gegen einen Snapshot validieren (`npm run test:offline`), erst dann
+einen Live-Besuch gegen Google verbrauchen.
+
 ## Was es tut
 
 - **`google_search`** – googelt einen Begriff und liefert:
-  - die besten Treffer (Standard: **5**, max. 10) als JSON mit `title`, `url`, `snippet`
+  - die besten Treffer (Standard: **10**, max. 10) als JSON mit `title`, `url`, `snippet`
   - die **KI-Zusammenfassung** (`aiSummary`) von der Suchseite
 - **`google_ai_search`** – fragt nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt ab
 - **`/gsearch <query>`** – Shortcut-Command in Pi
@@ -102,11 +111,20 @@ Ergebnis (JSON-Struktur):
 }
 ```
 
-## Tests
+## Tests & Linting
 
 ```bash
-npm test        # Parser-Unit-Tests gegen lokale HTML-Fixtures (headless, offline)
-npm run typecheck
+npm run lint        # ESLint (Flat-Config: JS + TypeScript, tsx-Quellen)
+npm run lint:fix    # ESLint mit Auto-Fix
+npm run typecheck   # tsc --noEmit
+npm test            # Unit-Tests: Parser, menschliche Anmutung, Stealth-Fingerprints
+```
+
+Domänen-Reihenfolge vor einem Commit:
+
+```bash
+npm run test:offline   # Parser gegen gespeicherten Snapshot (kein Google-Besuch)
+npm run test:live      # erst jetzt echter Besuch gegen google.com
 ```
 
 ## Anti-Erkennung (Was Google „menschlich" findet)
@@ -138,15 +156,15 @@ aller JS-Patches – bei blockierter IP hilft nur ein Netzwerkwechsel.
 ## Troubleshooting
 
 **`CaptchaError` / „ungewöhnlicher Datenverkehr“ (google.com/sorry/…):**
-Google blockiert temporär auf IP-Ebene (häufig bei VPN,共享/ mobiler IP oder
-instabiler Verbindung). Das Programm bricht dann bewusst ab.
-Options:
+Google blockiert temporär auf IP-Ebene (häufig bei VPN, geteilter/mobiler IP
+oder instabiler Verbindung). options:
 1. Später erneut versuchen – die Sperre ist meist temporär.
 2. Netzwerk wechseln (z. B. Mobile-Hotspot statt VPN/öffentliches WLAN).
 3. Auf die offiziellen APIs ausweichen (Custom Search JSON API / Gemini API).
 
-Bei jedem Suchfehler legt das Tool einen Screenshot + URL in `test-artifacts/`
-ab (nur Diagnose, gitignored).
+Bei jedem Suchfehler legt das Tool einen Screenshot + URL **+ das rohe HTML**
+in `test-artifacts/` ab (nur Diagnose, gitignored); das HTML landet zusätzlich
+als Snapshot in `.cache/google/`, damit die Analyse offline geht.
 
 ## Hinweis zu den Nutzungsbedingungen
 

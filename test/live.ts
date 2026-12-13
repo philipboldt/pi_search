@@ -9,7 +9,7 @@ registerShutdownHooks();
 const query = process.argv[2] ?? "Playwright Browser Automation";
 
 try {
-	const response = await googleSearch(query, { numResults: 5 });
+	const response = await googleSearch(query, { numResults: 10 });
 	console.log(JSON.stringify(response, null, 2));
 	if (!response.aiSummary) {
 		console.error("\nHINWEIS: Keine KI-Zusammenfassung gefunden.");

@@ -38,7 +38,7 @@ export async function googleSearch(
 	const trimmed = query.trim();
 	if (!trimmed) throw new GoogleSearchError("Query darf nicht leer sein.");
 
-	const numResults = Math.min(Math.max(options.numResults ?? 5, 1), 10);
+	const numResults = Math.min(Math.max(options.numResults ?? 10, 1), 10);
 	const hl = options.language ?? "de";
 
 	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern,
@@ -60,8 +60,10 @@ export async function googleSearch(
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
 		// Kurze Ruhezeit, damit die KI-Zusammenfassung nachladen kann.
 		await page.waitForTimeout(2_500);
-		// Menschliche Lese-Phase: natürlich scrollen mit zufälligen Pausen.
-		await humanScroll(page);
+		// Lazy-Loading: Google lädt weitere Treffer erst beim Scrollen nach.
+		// Also so lange wie ein Mensch lesen würde weiterscrollen, bis keine
+		// neuen Treffer mehr nachkommen (max. 6 Runden, 2 stabile Runden genügen).
+		await scrollUntilResultsStabilize(page);
 		await humanPause();
 
 		const rawResults = await page.evaluate(extractResultsFromDom);
@@ -97,6 +99,31 @@ export async function googleSearch(
 	} finally {
 		await page.close().catch(() => {});
 		scheduleIdleClose();
+	}
+}
+
+/**
+ * Scroll-Schleife für Lazy-Loaded Results: scrollt naturbelassen weiter,
+ * bis die Treffer-Zahl zwei Runden stabil bleibt (oder das Limit greift).
+ */
+async function scrollUntilResultsStabilize(page: Page): Promise<void> {
+	const countResults = () =>
+		document.querySelectorAll(
+			'a[href] h3, a[href] [role="heading"][aria-level="3"]',
+		).length;
+
+	let lastCount = await page.evaluate(countResults);
+	let stableRounds = 0;
+	for (let round = 0; round < 6 && stableRounds < 2; round++) {
+		await humanScroll(page);
+		await page.waitForTimeout(700 + Math.floor(Math.random() * 1_200));
+		const count = await page.evaluate(countResults);
+		if (count === lastCount) {
+			stableRounds++;
+		} else {
+			stableRounds = 0;
+			lastCount = count;
+		}
 	}
 }
 
