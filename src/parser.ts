@@ -35,6 +35,12 @@ export interface ParseStats {
 	gotoResolved: number;
 	/** davon fehlgeschlagen (cite-Fallback bleibt ggf. stehen). */
 	gotoFailed: number;
+	/**
+	 * Selector-Canary: "ok" = strukturelle Anker (div.yuRUbf /
+	 * a[jsname=UWckNb]) vorhanden; "drift" = Google hat das Layout geändert
+	 * und Pass 2 (Anker-Scan) ist allein gelaufen.
+	 */
+	canary: "ok" | "drift";
 }
 
 /** Roh-Ergebnis der DOM-Extraktion: Treffer + Diagnose-Zähler. */
@@ -43,5 +49,9 @@ export interface RawParseResult {
 	stats: ParseStats;
 }
 
-export const extractResultsFromDom: () => Promise<RawParseResult> = extractResultsImpl;
-export const extractAiOverviewFromDom: () => string | null = extractAiImpl;
+// Boundary-Cast: parserDom.js ist bewusst ungetypt (plain JS für
+// page.evaluate-Serialisierung); die Form wird hier typisiert.
+export const extractResultsFromDom: () => Promise<RawParseResult> =
+	extractResultsImpl as unknown as () => Promise<RawParseResult>;
+export const extractAiOverviewFromDom: () => string | null =
+	extractAiImpl as unknown as () => string | null;

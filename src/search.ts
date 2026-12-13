@@ -117,6 +117,11 @@ async function googleSearchUnlocked(
 		if (parsed.stats.dropped > 0) {
 			notes.push(`${parsed.stats.dropped} Treffer ohne auflösbare URL verworfen`);
 		}
+		if (parsed.stats.canary === "drift") {
+			notes.push(
+				"Selector-Drift: keine yuRUbf/UWckNb-Anker mehr (Pass-2-Fallback aktiv) – Parser-Selectoren prüfen!",
+			);
+		}
 		if (results.length === 0) {
 			const serpPresent =
 				(await page.locator("#search, #rso").count()) > 0 ||

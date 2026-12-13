@@ -42,6 +42,8 @@ interface Check {
 	team: string;
 	ok: boolean;
 	problems: string[];
+	/** Qualitäts-Status der Suche ("ok"/"degraded"; Graceful Degrade). */
+	statusLevel?: string;
 	top?: { title: string; url: string; snippet: string; resolvedVia?: string };
 	response?: SearchResponse;
 }
@@ -62,6 +64,7 @@ function checkResult(team: string, response: SearchResponse): Check {
 		team,
 		ok: problems.length === 0,
 		problems,
+		statusLevel: response.status?.level,
 		top: top && {
 			title: top.title,
 			url: top.url,
@@ -87,7 +90,7 @@ for (const team of TEAMS) {
 		checks.push(check);
 		console.log(
 			check.ok
-				? `OK (${response.results.length} Treffer)\n    ${check.top!.title}\n    ${check.top!.url}`
+				? `OK (${response.results.length} Treffer${check.top?.resolvedVia ? `, via ${check.top.resolvedVia}` : ""}${check.statusLevel === "degraded" ? " ⚠ degraded" : ""})\n    ${check.top!.title}\n    ${check.top!.url}`
 				: `PROBLEME: ${check.problems.join(" | ")}`,
 		);
 	} catch (err) {
@@ -115,6 +118,13 @@ const viaLine = Object.entries(viaCounts)
 	.map(([via, n]) => `${via}: ${n}`)
 	.join(", ");
 console.log(`URL-Auflösung über alle Treffer: ${viaLine || "(keine Treffer)"}`);
+
+const degraded = checks.filter((c) => c.statusLevel === "degraded");
+console.log(
+	degraded.length === 0
+		? "Canary/Status: alle Läufe 'ok' (kein Selector-Drift)"
+		: `Canary/Status: ${degraded.length} degraded-Läufe: ${degraded.map((c) => c.team).join(", ")}`,
+);
 
 for (const c of checks.filter((x) => !x.ok)) {
 	console.log(`  ✗ ${c.team}: ${c.problems.join(" | ")}`);

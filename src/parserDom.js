@@ -26,10 +26,7 @@
 
 /**
  * Extrahiert Suchtreffer (Link + Titel + Snippet) aus dem SERP-DOM.
- * @returns {Promise<{results: Array<{title: string, url: string, snippet: string}>, stats: {entries: number, dropped: number, gotoPending: number, gotoResolved: number, gotoFailed: number}}>}
- *   stats: Diagnose-Zähler für Graceful Degrade — entries (gesammelte
- *   Einträge), dropped (ohne auflösbare URL verworfen), gotoPending /
- *   gotoResolved / gotoFailed (/goto-Auflösung).
+ * @returns {Promise<{results: Array<{title: string, url: string, snippet: string, resolvedVia: string}>, stats: {entries: number, dropped: number, gotoPending: number, gotoResolved: number, gotoFailed: number, canary: string}}>}
  */
 export async function extractResultsFromDom() {
 	/** Kollider-freie Text-Glättung (muss INNERHALB der Funktion liegen:
@@ -127,11 +124,14 @@ export async function extractResultsFromDom() {
 
 	/** Snippet aus der VwiC3b-Schwesterzelle; Fallback: Text-Heuristik. */
 	function findSnippet(anchor, title) {
-		// 1) Dediziertes Snippet-Element im Ergebnis-Block (klassische Klasse,
-		//    seit Jahren stabil; enthält <em>-Markierungen -> nur Text zählt).
+		// 1) Dediziertes Snippet-Element im Ergebnis-Block. .VwiC3b ist die
+		//    klassische, jahrelang stabile Klasse; div.s/div.ITZIwc/span.aCOpRe
+		//    sind Fallback-Kandidaten (crawl4ai-Fallback-Liste) für A/B-Layouts.
 		const root = anchor.closest("[data-hveid]") || anchor.parentElement;
 		if (root) {
-			const el = root.querySelector(".VwiC3b, div[data-sncf]");
+			const el = root.querySelector(
+				".VwiC3b, div[data-sncf] .VwiC3b, div.s, div.ITZIwc, span.aCOpRe",
+			);
 			if (el) {
 				const text = normText(el.textContent);
 				if (text.length > 30) return text.slice(0, 400);
@@ -252,12 +252,20 @@ export async function extractResultsFromDom() {
 
 	// ---- /goto-Auflösung (nur im echten http(s)-Kontext sinnvoll) ----
 	const pending = entries.filter((e) => e.needsGoto);
+	// Canary: Sind die strukturellen Anker (yuRUbf/UWckNb) überhaupt noch da?
+	// Fehlen beide -> Selector-Drift (Pass 2 lief nur über den Anker-Scan).
+	const canary =
+		document.querySelectorAll("div.yuRUbf").length > 0 ||
+		document.querySelectorAll('a[jsname="UWckNb"]').length > 0
+			? "ok"
+			: "drift";
 	const stats = {
 		entries: entries.length,
 		dropped: 0,
 		gotoPending: pending.length,
 		gotoResolved: 0,
 		gotoFailed: 0,
+		canary,
 	};
 	if (pending.length && /^https?:/i.test(location.protocol)) {
 		// Dedupe: derselbe CAES-Token kann mehrfach auf einer SERP stehen

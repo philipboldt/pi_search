@@ -63,6 +63,8 @@ test("Parser: aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs)", async (t) => 
 	// verworfen, 2 goto-Kandidaten (offline nicht auflösbar).
 	assert.equal(stats.dropped, 1, `stats.dropped: ${stats.dropped}`);
 	assert.equal(stats.gotoPending, 2, `stats.gotoPending: ${stats.gotoPending}`);
+	// Canary: strukturelle Anker sind in beiden Layouts vorhanden.
+	assert.equal(stats.canary, "ok", "Canary muss ok sein (yuRUbf/UWckNb vorhanden)");
 
 	// Block 1: direktes href -> volle URL (nicht auf die cite-Zerhackung reduziert).
 	assert.equal(results[0].title, "Alpha Direct Title");

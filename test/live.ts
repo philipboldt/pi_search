@@ -14,6 +14,12 @@ try {
 	if (!response.aiSummary) {
 		console.error("\nHINWEIS: Keine KI-Zusammenfassung gefunden.");
 	}
+	// Canary-Screening: Selector-Drift sofort visible machen, nicht erst
+	// wenn die Bundesliga-Validierung Tage später ausrastet.
+	const canaryNote = response.status?.notes.find((n) => n.startsWith("Selector-Drift"));
+	if (canaryNote) {
+		console.error(`\n⚠ CANARY: ${canaryNote}`);
+	}
 	process.exit(0);
 } catch (err) {
 	console.error("Fehler:", err instanceof Error ? err.message : err);
