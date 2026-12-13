@@ -1,0 +1,1617 @@
+{
+  "checkedAt": "2026-12-13T16:42:40.609Z",
+  "passed": 18,
+  "total": 18,
+  "wall": {
+    "mode": "parallel",
+    "staggerMs": 1500,
+    "totalMs": 32237,
+    "deferredWaitMs": 160810,
+    "minMs": 3286,
+    "medianMs": 5209,
+    "maxMs": 8209,
+    "deferred": {
+      "deferred": 83,
+      "resolved": 77
+    },
+    "perSearch": [
+      {
+        "team": "Bayern München",
+        "startOffsetMs": 0,
+        "durationMs": 4004
+      },
+      {
+        "team": "Borussia Dortmund",
+        "startOffsetMs": 1502,
+        "durationMs": 4348
+      },
+      {
+        "team": "Bayer Leverkusen",
+        "startOffsetMs": 3016,
+        "durationMs": 7252
+      },
+      {
+        "team": "SC Freiburg",
+        "startOffsetMs": 4512,
+        "durationMs": 3983
+      },
+      {
+        "team": "RB Leipzig",
+        "startOffsetMs": 6009,
+        "durationMs": 4452
+      },
+      {
+        "team": "SV Werder Bremen",
+        "startOffsetMs": 7508,
+        "durationMs": 5076
+      },
+      {
+        "team": "Eintracht Frankfurt",
+        "startOffsetMs": 9006,
+        "durationMs": 8209
+      },
+      {
+        "team": "FC Augsburg",
+        "startOffsetMs": 10503,
+        "durationMs": 4650
+      },
+      {
+        "team": "Mainz 05",
+        "startOffsetMs": 12002,
+        "durationMs": 5702
+      },
+      {
+        "team": "SV Elversberg",
+        "startOffsetMs": 13506,
+        "durationMs": 6113
+      },
+      {
+        "team": "Hamburger SV",
+        "startOffsetMs": 15005,
+        "durationMs": 7825
+      },
+      {
+        "team": "VfB Stuttgart",
+        "startOffsetMs": 16509,
+        "durationMs": 4048
+      },
+      {
+        "team": "1. FC Köln",
+        "startOffsetMs": 18007,
+        "durationMs": 5341
+      },
+      {
+        "team": "SC Paderborn",
+        "startOffsetMs": 19504,
+        "durationMs": 4421
+      },
+      {
+        "team": "TSG Hoffenheim",
+        "startOffsetMs": 21005,
+        "durationMs": 3286
+      },
+      {
+        "team": "Schalke 04",
+        "startOffsetMs": 22513,
+        "durationMs": 8120
+      },
+      {
+        "team": "Union Berlin",
+        "startOffsetMs": 24003,
+        "durationMs": 6577
+      },
+      {
+        "team": "Borussia Mönchengladbach",
+        "startOffsetMs": 25500,
+        "durationMs": 6737
+      }
+    ]
+  },
+  "viaDistribution": {
+    "firstPass": {
+      "goto": 34,
+      "cite": 20
+    },
+    "postDeferred": {
+      "goto": 51,
+      "cite": 3
+    }
+  },
+  "checks": [
+    {
+      "team": "Bayern München",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "ok",
+      "top": {
+        "title": "Transfer-Hammer? FC Bayern winkt Schnäppchen",
+        "url": "https://www.sport.de/news/ne17533722/transfer-hammer-fc-bayern-winkt-schnaeppchen/",
+        "snippet": "vor 4 Stunden — Rund um den FC Bayern reißen die Gerüchte nicht ab, dass im Winter ein Ersatz für den verletzten Harry Kane verpflichtet werden könnte.",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "Bayern München News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Transfer-Hammer? FC Bayern winkt Schnäppchen",
+            "url": "https://www.sport.de/news/ne17533722/transfer-hammer-fc-bayern-winkt-schnaeppchen/",
+            "snippet": "vor 4 Stunden — Rund um den FC Bayern reißen die Gerüchte nicht ab, dass im Winter ein Ersatz für den verletzten Harry Kane verpflichtet werden könnte.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESjQEBxCJF11kreqlzhicWYKTaL9hCodu0yr0zBCc6bjK5zMl90fbKu8LcbfqihwuL0qa8gMd_gMivM1AErOu0m_qchLMq88XQejWoP89eypPk4OaCUaEOTqCUPPnRmFkqeQZ13u-6uICZXfY2GZaGwmpPMgqLlYROW98OhJVHtB94jSJh20-gziM1rbj_8XQ&gsessionid=0Jz_KfHrynEnUb7GKiBC5ljnNKB1Yp21kEe1LhvPb1Zm4Fk3uhr6dQ"
+          },
+          {
+            "position": 2,
+            "title": "Bayern droht Olise-Verlust – sechs Stars als mögliche ...",
+            "url": "https://www.fussballdaten.de/news/bayern-droht-olise-verlust-sechs-stars-moegliche-nachfolger/",
+            "snippet": "vor 3 Stunden — Bayern droht Olise-Verlust – sechs Stars als mögliche Nachfolger · Barcola und Moore als mögliche Nachfolger von Olise gehandelt · Kompany soll ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESmQEBxCJF1ximsUnqQ6VfvGaOovDYDqgO70kYXu-IDiWP4NEc2GblWCRdB1i0oDidwqHEIAB3mivhKHdCx5ZbG_RkTw6hc3UMrx8aM6e3rSA8X-Jytopv5KNh4bhdaX8V-2vRTuAze17tDUYO4I76ulsgpKuc4vYntBl97uE81_uR1G0pbkYb4lCnelqKQb_XNHBBNUknxmh10f4&gsessionid=0Jz_KfHrynEnUb7GKiBC5ljnNKB1Yp21kEe1LhvPb1Zm4Fk3uhr6dQ"
+          },
+          {
+            "position": 3,
+            "title": "FC Bayern News - Aktuelle Nachrichten zum ...",
+            "url": "https://fcbayern.com/de/news",
+            "snippet": "Alle News zum FC Bayern München: ✓ Aktuelle Nachrichten ✓ Spielberichte ✓ Highlights ✓ Interviews ✓ Bilder & Videos ▻ Alles auf einen Blick!",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESVwHEIkXXLz9lPPuZe8w2KMtfB9Af5SKVW_4DXEgkq9AMZROoJjZIsi6_bNh9Do2kcW-Oo3qFGLWrBaWV93827RzwkTATx7VlV81yUpG2BKMjqvmS3c3axw&gsessionid=0Jz_KfHrynEnUb7GKiBC5ljnNKB1Yp21kEe1LhvPb1Zm4Fk3uhr6dQ"
+          }
+        ],
+        "aiSummary": "Der FC Bayern München hat keine klassischen Schulden im Sinne einer finanziellen Notlage , weist in seinen Bilanzen aber – wie jedes große Unternehmen – Verbindlichkeiten und Fremdkapital aus dem laufenden Geschäftsbetrieb aus . Miasanrot +1 Einordnung: In der Bilanz des FC Bayern München AG Konzerns lagen die Verbindlichkeiten in den letzten veröffentlichten Abschlüssen im Bereich von rund 230 bis 300 Millionen Euro (je nach Stichtag und Abgrenzung, inklusive operativer Posten wie Raten für Transfers oder laufende Rechnungen). Gegenpol Eigenkapital: Dem steht ein sehr hohes Eigenkapital gegenüber (rund 570 bis 586 Millionen Euro im Konzern; im jüngsten Abschluss 2025/26 wurden für den Konzern 270,3 Millionen Euro Eigenkapital ausgewiesen , während der eingetragene Verein FC Bayern München e. V. auf über 150 Millionen Euro Eigenkapital bei einer Eigenkapitalquote von 97 % kommt). Aktuelle Lage (Saison 2025/26): Auf der Jahreshauptversammlung im November 2026 präsentierte der Klub einen Rekord-Konzernumsatz von 988,2 Millionen Euro und einen Konzernjahresüberschuss von 22,8 Millionen Euro . FC Bayern +9 Im Vereinsalltag gilt der FC Bayern damit wirtschaftlich als äußerst solide aufgestellt – die ausgewiesenen Verbindlichkeiten sind normale geschäftliche Verpflichtungen und keine defizitäre Verschuldung. sportschau.de +2 FC Bayern Diese Bilanz präsentierte der FC Bayern München eV auf der JHV 2026 * Kids Club. * Allianz Arena. * Kontakt. ... * News. * FC Bayern TV. * Spiele. * Teams. * Club. * Fans. * Tickets. * Museum. * New... cl2025.org Bundesliga Schulden Tabelle – Vereine mit den höchsten Schulden Hat der FC Bayern Schulden? Während viele große Vereine mit Schulden auffallen, gilt der FC Bayern München als Vorzeigeklub im Umg... sportschau.de Jahreshauptversammlung: Fast eine Milliarde Umsatz - FC Bayern verkündet Bestmarken | sportschau.de * 500.000 Mitglieder, 988,2 Millionen Euro Umsatz und neue Bestmarken: Der FC Bayern präsentiert auf der Jahreshauptversammlung st... Miasanrot FC Bayern: Nur durchwachsen? Umsatz-Milliarde unter der Lupe Den größten Teil des Fremdkapitals machen in der Regel die Verbindlichkeiten eines Unternehmens aus, und in der Tat fällt auf, das... FC Bayern JAHRESABSCHLUSS | SAISON 25|26 “ Mit Blick auf die Einnahmen aus der DFL-Zentralvermarktung, die mit Beginn der neuen Vermarktungsperiode in 2025/26 um 10 Millio... Meenzer on Tour Die Finanzen der Männer-Bundesliga-Clubs 2026 ... Table_title: Das Eigenkapital Table_content: | | Club | Mio. Euro | | --- | --- | --- | | 1. | FC Bayern München | 586 | | 2. | Bo... FC Bayern Jahresabschluss des FC Bayern Saison 2025/26 FC Bayern Jahresabschluss 2025/26: Rekordumsatz im Konzern 988,2 Mio. Euro; EBITDA 190,8 Mio. Euro; Ergebnis vor Steuern 35,3 Mio. www.business-leaders.net FC Bayern wie Manchester City? Warum München anders wirtschaftet Table_title: FC Bayern wie Manchester City? Warum München anders wirtschaftet Table_content: | Kennzahl des FC-Bayern-Konzerns | G... moneyball-stats.com FC Bayern München - Umsatz, Bilanz & Eigenkapital - Moneyball Stats FC Bayern München 2024/25: Umsatz 956,1 Mio. €, Eigenkapital 585,5 Mio. €, Verbindlichkeiten 229,5 Mio. €, Ergebnis 27,1 Mio. €. J... handelsregister.ai FC Bayern München AG - handelsregister.ai Kapitalstruktur des FC BAYERN MÜNCHEN AG Konzern ; Eigenkapital, 570,5 Mio. €, 536,5 Mio. €, 34,0 Mio. €, 6,3 %. Rückstellungen, 8...",
+        "searchedAt": "2026-12-13T16:39:31.484Z",
+        "source": "google",
+        "status": {
+          "level": "ok",
+          "notes": []
+        },
+        "wallTimeMs": 3999,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 33
+          },
+          {
+            "name": "navigate",
+            "ms": 450
+          },
+          {
+            "name": "serp-wait",
+            "ms": 194,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3042
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 200
+          },
+          {
+            "name": "snapshot",
+            "ms": 63
+          }
+        ]
+      },
+      "durationMs": 4004
+    },
+    {
+      "team": "Borussia Dortmund",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "BVB-News | Aktuelle Nachrichten von Borussia Dortmund",
+        "url": "https://www.bvb.de/de/de/aktuelles/news.html",
+        "snippet": "Alle Meldungen des BVB - Heute nichts mehr verpassen ➤ Transfers, Spielberichte, Interviews, Spieler, Verein, Verletzungen etc.",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "Borussia Dortmund News",
+        "results": [
+          {
+            "position": 1,
+            "title": "BVB-News | Aktuelle Nachrichten von Borussia Dortmund",
+            "url": "https://www.bvb.de/de/de/aktuelles/news.html",
+            "snippet": "Alle Meldungen des BVB - Heute nichts mehr verpassen ➤ Transfers, Spielberichte, Interviews, Spieler, Verein, Verletzungen etc.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESZwHEIkXXsWy5DMW4nsTICHUoaQ1AFT1nc4T56xRvk8BbP5L0ZB83w1Cto9xAzKaMP6yhnpwE3MHooQ76CcrbFBLjsOgoTF_Uhhfllc6lJxH6HtqSxq1DCWdoJUjh_dHzI2KcfOUTBxk&gsessionid=s-dFaLBc7RmP0KotxJfV8UEJrnWubhKWBMwtdWf1bWQotPS2yoeeGQ"
+          },
+          {
+            "position": 2,
+            "title": "⚽ Borussia Dortmund | aktuelle News und Daten",
+            "url": "https://www.sport.de/fussball/te258/borussia-dortmund/",
+            "snippet": "Borussia Dortmund Team-Info · Alexander Meyer (r.) kommt am Wochenende zum Einsatz. Unverhoffter Einsatz · Niko Kovac steht mit dem BVB an der Tabellenspitze.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAEScQHEIkXXii2hhV1HcQAGfw7HFwaS4GNa5WsaMmTc8o9kTWh2g5_rnz_xVV2AOYjX1XfreAGpOQ3890At63zzgkTgyJm6TLcF_yIyiaSaPwXlWKz6nciiml2KPiVCLJeShV2U6jdCXLPxWlP4zMFs2wO-&gsessionid=s-dFaLBc7RmP0KotxJfV8UEJrnWubhKWBMwtdWf1bWQotPS2yoeeGQ"
+          },
+          {
+            "position": 3,
+            "title": "\"Nicht zu akzeptieren\"! Ole Book legt beim BVB den Finger ...",
+            "url": "https://www.spox.com/fussball/news/nicht-zu-akzeptieren-ole-book-legt-beim-bvb-den-finger-in-genau-die-richtige-wunde/blt72201c461e6b91c6",
+            "snippet": "vor 8 Stunden — Borussia Dortmund bezwingt nach Schalke und Inter auch den FC Augsburg. Selbst ein 4:0 zur Halbzeit kann dabei eine spezifische BVB-Schwäche ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESxQEBxCJF12bdO5pEMpg6mOs7794a53ARo3CoaZjNo0fLv7m45ejW1RFeVhNcSudCi3MFTeNEH-5SG7n48xtXXwp4tsjheF2-8evcNjbCGnk6YurlbYCsN_CN_OhEXY_QE2Ut-S_QiIwaWpRYMiO9FieHsz2_w3_eGVwjTFi6o4ExBgjWf6l1t-JDhfZy7XpDgo8Tx0-3JZc2cYufqsC7MkJ6vzqZAenOJO6epeVYDy6hTnaLEr1RlroIbgNQJSlbMw1yTWXr_w&gsessionid=s-dFaLBc7RmP0KotxJfV8UEJrnWubhKWBMwtdWf1bWQotPS2yoeeGQ"
+          }
+        ],
+        "aiSummary": "Für das kommende Winter-Transferfenster ab dem 1. Januar 2027 gibt es bei Borussia Dortmund noch keine offiziell bestätigten Käufe , aber mehrere konkrete Gerüchte und Suchprofile : sport.de Aktuelle Suchprofile & Gerüchte (Stand Dezember 2026) Backup für die rechte Außenbahn / Julian Ryerson : Der BVB sucht im Winter offenbar intensiv nach Verstärkung auf der rechten Seite, um Julian Ryerson zu entlasten . Amin Chiakha (Mittelstürmer, Rosenborg Trondheim): Der 20-Jährige soll laut Berichten auf dem Radar des BVB stehen. Anis Hadj Moussa (Rechtsaußen): Wird in der Gerüchteküche als möglicher Zugang gehandelt. Ismaëlo Ganiou (Innenverteidiger): Taucht ebenfalls als Kandidat für mögliche Zugänge auf . Karim Konaté (Stürmer, RB Salzburg): Wird vom BVB beobachtet, gilt aber eher als Thema für den Sommer 2027 als für Januar. Transfermarkt +3 Zudem prüft Dortmund im Winter laut Berichten auch mögliche Abgänge und Vertragssituationen (u. a. bei Spielern mit auslaufendem Vertrag wie Marcel Sabitzer oder geringen Einsatzzeiten wie Luca Reggiani ) . T-Online +1 sport.de Transfer-Ticker: Irres Tausch-Gerücht um Ex-BVB-Star Karim Adeyemi Transfer-Ticker: Irres Tausch-Gerücht um Karim Adeyemi * Irres Tausch-Gerücht um Karim Adeyemi. * VfB Stuttgart hat Stürmer im Vis... BVBWLD.de - Aktuelle BVB News BVB Transfergerüchte: Winter 2026/27 im Check - BVBWLD Neben Regula gibt es weitere BVB‑Transfergerüchte. Karim Konaté von RB Salzburg wird beim BVB beobachtet. Der Stürmer steht noch b... DerWesten BVB-Transfer-News und Gerüchte: Goalgetter auf dem Radar BVB hat 21-Tore-Knipser im Visier. 11. Dezember: Borussia Dortmund soll laut Transferjournalist Lorenzo Lepore Interesse an Amin C... Transfermarkt Borussia Dortmund - Gerüchte zum Verein - Transfermarkt Table_title: Gerüchte um Zugänge Table_content: | Spieler | Marktwert | Wertung | | --- | --- | --- | | Anis Hadj Moussa Rechtsauß... T-Online BVB: Luca Reggiani soll angeblich im Winter verkauft werden Luca Reggiani: BVB-Abwehrspieler (18, 1,94 m) soll laut Sport Bild im Winter-Transferfenster verkauft werden; Interesse vor allem ...",
+        "searchedAt": "2026-12-13T16:39:33.328Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "3 /goto-Token deferred (Hintergrund-Job)",
+            "1 Treffer ohne auflösbare URL verworfen"
+          ]
+        },
+        "wallTimeMs": 4339,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 600
+          },
+          {
+            "name": "serp-wait",
+            "ms": 199,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3021
+          },
+          {
+            "name": "extract",
+            "ms": 4
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 440
+          },
+          {
+            "name": "snapshot",
+            "ms": 61
+          }
+        ]
+      },
+      "durationMs": 4348
+    },
+    {
+      "team": "Bayer Leverkusen",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Bayer 04 Leverkusen: Aktuelle News, Transfergerüchte & ...",
+        "url": "https://www.bild.de/Sport/Fu%C3%9Fball",
+        "snippet": "vor 30 Minuten — Alles zum Bayer 04 Leverkusen: Aktuellen News, Interviews, Transfergerüchte, Ergebnisse, Statistiken und mehr!",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "Bayer Leverkusen News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Bayer 04 Leverkusen: Aktuelle News, Transfergerüchte & ...",
+            "url": "https://www.bild.de/Sport/Fu%C3%9Fball",
+            "snippet": "vor 30 Minuten — Alles zum Bayer 04 Leverkusen: Aktuellen News, Interviews, Transfergerüchte, Ergebnisse, Statistiken und mehr!",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESlwEBxCJF1xl6FWzTNNr-HKrFEXpThNGW9VvdDZCfvhOaitkG3vMx4pUgf_c1MFLueb22ZGJUqtWikKLd9Uuprm2H9URQ5v4ahQslq8eVwnmDKQkjS53MX1ZBdJdFPmPLmRfhZYaN5jVtz5nBfIGu7OyYZqMDr-2qeS2WtNQtUia6tcxxlEjYXLdd1R0nTfQ8PDXiXEnlRsC-&gsessionid=t5sxYVPwsES5Z3RbV_4OFu7baUhq-h_9eDz4GHG9ITX_WHP3ZSUVxA"
+          },
+          {
+            "position": 2,
+            "title": "Bayer 04 Leverkusen News | Aktuelle Nachrichten & Infos",
+            "url": "https://www.kicker.de/bayer-04-leverkusen/team-news",
+            "snippet": "Bayer 04 und Quansah: Lauf ohne Limit? Mit dem 4:0 gegen Besiktas kommt Bayer 04 dem direkten Einzug ins Achtelfinale sehr nahe.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESbgHEIkXXa1O4KRU8xyyuA1Y2J1-xHftSPG73UR6i6va6-IXbMwma9ZXvm0q8GK-45NgAF8LvyLgXUGdt5jyKi14hR1yXjpvWzttLtUkGurm4pi-aTADTcrCyj3yhDZILdQjrXHkTACetxPbjFTpW&gsessionid=t5sxYVPwsES5Z3RbV_4OFu7baUhq-h_9eDz4GHG9ITX_WHP3ZSUVxA"
+          },
+          {
+            "position": 3,
+            "title": "Novidades | Bayer 04 Leverkusen",
+            "url": "https://www.bayer04.de/de-de/page/newscenter",
+            "snippet": "Aktuelle News über die Werkself, die Bayer 04-Frauen und viele weitere Themen ▻ Hier geht's zum Newscenter auf bayer04.de!",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESZwHEIkXXDL6qfB3m3UUgcNJ6FDpd_ruI6f4TGOboN-QUR1X3SGYa324SPsTNi7oRkVGN6ZcFTiIspaAc5EhT8pFwc-uc42riMOyxifmDGFy181KCumJGk83fZWRxjPFhICDZBQ9zvco&gsessionid=t5sxYVPwsES5Z3RbV_4OFu7baUhq-h_9eDz4GHG9ITX_WHP3ZSUVxA"
+          }
+        ],
+        "aiSummary": "Aktuell drehen sich die wichtigsten Transfergerüchte rund um Bayer 04 Leverkusen vor allem um mögliche Winter-Abgänge zur Kaderverkleinerung sowie ein konkretes Werben um ein Top-Talent für den Sommer . fussballdaten.de +3 Mögliche Zugänge Wael Mohya (Borussia Mönchengladbach): Leverkusen soll den 17-jährigen Offensivspieler intensiv umwerben und noch vor Weihnachten erste Gespräche mit dessen Agentur CAA Stellar planen. Ein Wechsel im Januar gilt allerdings als ausgeschlossen; im Raum steht eher ein Transfer im Sommer (genannt wird eine Ablöse um 20 Millionen Euro) . Mohya selbst betonte gegenüber dem ZDF-Sportstudio, dass er sich aktuell voll auf Gladbach konzentriere . fussballdaten.de +4 Mögliche Abgänge im Winter Tim Oermann : Der Innenverteidiger kommt in dieser Saison kaum auf Einsatzzeiten und gilt als Kandidat für einen Winter-Abgang (Leihe oder fester Wechsel), um Spielpraxis zu sammeln . Genannt werden unter anderem der VfL Wolfsburg, der FC Schalke 04 (wobei das Thema dort zuletzt nicht als heiß galt) sowie Klubs aus Österreich und der 2. Bundesliga. Victor Boniface : Für den Mittelstürmer sollen laut Berichten verschiedene Leihangebote vorliegen. Weitere Kandidaten auf der Abgangsliste: Medienberichten zufolge will Leverkusen den Kader im Januar verkleinern und Gehälter einsparen. Neben Boniface werden in diesem Zusammenhang auch Namen wie Robert Andrich , Malik Tillman und Lucas Vázquez als mögliche Abgangskandidaten gehandelt. n-tv.de +4 Mehr Details zu den Gerüchten rund um Wael Mohya findest du bei BMG-News und zu möglichen Winter-Abgängen bei OneFootball . fussballdaten.de Verlängerung oder Transfer: Mohya-Entscheidung steht an - Fussballdaten Wael Mohya: 17-jähriger Offensivspieler; Vertrag bei Borussia Mönchengladbach bis 2028; Berateragentur CAA Stellar. Borussia Mönch... BMG-News Gladbach: Wael Mohya reagiert auf Leverkusen-Gerüchte - BMG-News In den vergangenen Wochen wurde Mohya immer wieder mit einem Wechsel zu Bayer Leverkusen in Verbindung gebracht. Nach dem gestrige... www.fussballnationalmannschaft.net Wael Mohya: Leverkusen plant den Sommer-Transfer, was das für Klopps Juwel heißt Zuletzt aktualisiert am Mittwoch 9.Dezember 2026 um 8:58 Uhr. Wael Mohya ist erst 17 Jahre alt und schon das begehrteste deutsche ... n-tv.de Transfer-Ticker: Bayer Leverkusen könnte im Winter mehrere Profis ... 07.12.2026 | 18:45 Uhr. Bayer 04 Leverkusen könnte seinen Kader bereits im Januar verkleinern. Nach Sky-Informationen sind mehrere... footy.de Ausverkauf: Vier Leverkusen-Stars vor Winter-Abgang! - Footy Robert Andrich, Malik Tillman, Victor Boniface und auch Lucas Vazquez gelten bei Bayer 04 Leverkusen als mögliche Abgangskandidate... 90min.de Bayer Leverkusen Transfers-News & Gerüchte Updates - Bayer 04 - 90min Bayer Leverkusen: Tim Oermann (kommt kaum zum Zug, vor einem Winter-Abgang). Transfergerüchte: Schalke-Flirt (vor einem Winter-Wec... SchalkeTOTAL Oermann zu Schalke? Das ist dran an den Wechsel-Gerüchten Wie Sky berichtet, könnte Oermann Bayer Leverkusen im Januar verlassen. Der 23-Jährige wartet in dieser Saison noch auf seinen ers... Goal.com Es wird konkreter! Bundesligist geht bei Wael Mohya wohl in die Vollen Schon bald sollen Gespräche mit einem anderen Bundesligisten anstehen. Nach Informationen der Sport Bild finden noch vor Weihnacht... LigaInsider Leverkusen macht bei Mohya Ernst Das Werben um Wael Mohya nimmt konkrete Formen an. Bayer 04 Leverkusen intensiviert laut BILD seine Bemühungen um den 17-jährigen ... fussballdaten.de Wechselt Oermann zu Schalke? So heiß ist der Transfer wirklich Der ehemalige deutsche U21-Nationalspieler steht bei der Werkself noch bis 2029 unter Vertrag. Ob Leverkusen ihn erneut verleihen ... OneFootball Leverkusen-Umbruch? Gleich fünf Abgänge bei Bayer möglich! Auch, weil er viel Konkurrenz, unter anderem durch Ibrahim Maza, hat. Bei ihm gibt es vor allem Interesse aus England. Artikelbild...",
+        "searchedAt": "2026-12-13T16:39:37.746Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-URL(s) nicht auflösbar (cite-Fallback)"
+          ]
+        },
+        "wallTimeMs": 7243,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 584
+          },
+          {
+            "name": "serp-wait",
+            "ms": 194,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 5885
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 502
+          },
+          {
+            "name": "snapshot",
+            "ms": 61
+          }
+        ]
+      },
+      "durationMs": 7252
+    },
+    {
+      "team": "SC Freiburg",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Alle Nachrichten",
+        "url": "https://www.scfreiburg.com/aktuell/alle-nachrichten",
+        "snippet": "Alle Nachrichten · Deutlicher Pokalerfolg im letzten Pflichtspiel · Nach Durststrecke wieder im Aufwind · \"Klopp war der Beste\" · Faninfos zum Spiel in Mainz.",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "SC Freiburg News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Alle Nachrichten",
+            "url": "https://www.scfreiburg.com/aktuell/alle-nachrichten",
+            "snippet": "Alle Nachrichten · Deutlicher Pokalerfolg im letzten Pflichtspiel · Nach Durststrecke wieder im Aufwind · \"Klopp war der Beste\" · Faninfos zum Spiel in Mainz.",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESewHEIkXXw9zhBbZAFh54t2SqGt122dHZ5aAYAn_fa6_Ghutt1_dnGPGHvlmopH_8M4IupyPzhQF5SudrM118DT0z1LVN3Feg_-CcQLyRaJDLXiPk7HYu0W6duWMggTVfwdo7IK-3M9QPF_KpOmkkr5YnFWg_Km5-n5OlGQ&gsessionid=QXFJOGfk21bPhuQ6Cyai93Au0lLLrYfoYWj-tqEDbjjnj5bz9GH1GA"
+          },
+          {
+            "position": 2,
+            "title": "SC Freiburg: Aktuelle News, Transfergerüchte & mehr",
+            "url": "https://www.bild.de/Sport/Fu%C3%9Fball",
+            "snippet": "Alles zum SC Freiburg: Aktuellen News, Interviews, Transfergerüchte, Ergebnisse, Statistiken und mehr!",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESkwEBxCJF1z-cGUY6RSdT3bvS_6dr48bU1_5TdkKhvuFdIZyCYDGmQQ1Ruz_SxJ7RrStl6l4VHi6acuobp1fQaGecs6MittE4vPLrmSvNe9VRxbKXJe_St3AGLuh-p3jn1VunOCQtP6n1uSbqaxwZd-n3vIMZfz-xqazbxJf2EHeTWgQojht2ircZjWtX--4fmVgS4p0&gsessionid=QXFJOGfk21bPhuQ6Cyai93Au0lLLrYfoYWj-tqEDbjjnj5bz9GH1GA"
+          },
+          {
+            "position": 3,
+            "title": "SC Freiburg | Die offizielle Website",
+            "url": "https://www.scfreiburg.com/",
+            "snippet": "Offizielle Website des SC Freiburg ⚽ Aktuelle News, Videos & Matchcenter vom SC ▻ Alles rund um den Sport-Club.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESVgHEIkXXnh3OGrgpCRQ71zw5UwQywC13i-tkVc0zdbST_Cfs7YLWSJdQP1VXxO0XDiNkyQsz4LK73zXajHs6Nm3jUk51NTTjbNI2WgTGFmNl0_7lctX2&gsessionid=QXFJOGfk21bPhuQ6Cyai93Au0lLLrYfoYWj-tqEDbjjnj5bz9GH1GA"
+          }
+        ],
+        "aiSummary": null,
+        "searchedAt": "2026-12-13T16:39:35.969Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "4 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 3979,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 960
+          },
+          {
+            "name": "serp-wait",
+            "ms": 212,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 2311
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 409
+          },
+          {
+            "name": "snapshot",
+            "ms": 70
+          }
+        ]
+      },
+      "durationMs": 3983
+    },
+    {
+      "team": "RB Leipzig",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "RB Leipzig News - Aktuelle Nachrichten zu RB Leipzig",
+        "url": "https://rbleipzig.com/de/news-alle-neuigkeiten",
+        "snippet": "Das gibt es Neues bei RB Leipzig · RBL muss deutliche Niederlage in Köln hinnehmen · „Nicht aggressiv genug\": Die Stimmen zum Spiel · Personal-Update: Abdoul ..",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "RB Leipzig News",
+        "results": [
+          {
+            "position": 1,
+            "title": "RB Leipzig News - Aktuelle Nachrichten zu RB Leipzig",
+            "url": "https://rbleipzig.com/de/news-alle-neuigkeiten",
+            "snippet": "Das gibt es Neues bei RB Leipzig · RBL muss deutliche Niederlage in Köln hinnehmen · „Nicht aggressiv genug\": Die Stimmen zum Spiel · Personal-Update: Abdoul ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESaQHEIkXXYR7ntmVt683vH76788tMLlee2y86SV15wfgoxs2yjGQEC_jwXJ0dCHpVA8oisSIHpbPKFIAuzoodQYW-9pg5hZOwuRxOG22GPW23hCB6aKxzKPEH8T9NE3kFWz5QD3m3TjdtGA&gsessionid=teorfgZXspBZtYbr4EPxJnPkfonxuLGP8rgmBcNigDhsVEeutuospw"
+          },
+          {
+            "position": 2,
+            "title": "Alarmierende Zahlen bringen Demichelis' Job in Gefahr",
+            "url": "https://rblive.de/news/rb-leipzig-pleite-in-koeln-alarmierende-zahlen-bringen-demichelis-job-in-gefahr-4373061",
+            "snippet": "vor 11 Stunden — Mit 22 Punkten nach 13 Spieltagen hat RB unter Demichelis gemeinsam mit der Mannschaft der Saison 2022/23 den zweitschlechtesten Bundesliga- ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESqQEBxCJF16nQ3qIajTdFY0QbCsHImLBxMr7V5n6TFmh-DybCb81h5-IYWPE0h4u35z5T-CLc8e8CAYCa630H6-b0PQ09IA1oZvwVIwVXkSvg5fIV2bQn4rxu3g5wrrXcGOH8ekAFPW86_4fabdZ5pmCGNxqbc94WBvI0uuq6LvXafh-eR-2zXhcs5B9YpYfYgctf0lZZhC77HTTsPXhCPBpD_AGh4rabCy2y&gsessionid=teorfgZXspBZtYbr4EPxJnPkfonxuLGP8rgmBcNigDhsVEeutuospw"
+          },
+          {
+            "position": 3,
+            "title": "RB Leipzig- aktuelle Teamnachrichten und Transfergerüchte",
+            "url": "https://www.goal.com/de/team/rb-leipzig/meldungen/9gefq4dz9b2hl8rqrxwrlrzmp",
+            "snippet": "vor 42 Minuten — Bleib mit den neuesten RB Leipzig-Nachrichten und -Storys auf dem Laufenden. Schaue Dir die Spielberichte, Updates und Transfergerüchte bei GOAL an.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAEShgEBxCJF1x5UySHCv8AXdwUq3HFK84G4SKVwE0kNjTHxdfCVUm627JPWcTg8_2rlWRfALiNj0SDtBSRwaIlCYTHMzEpQMoVcr204OciuF0ggi1s2BFz80i5LMFX5ZCvwO6jRQyPWS6b_TliuV0RK3Pq0N3_fQS1I0tt6S6VoQmnwwBpXyBfPng&gsessionid=teorfgZXspBZtYbr4EPxJnPkfonxuLGP8rgmBcNigDhsVEeutuospw"
+          }
+        ],
+        "aiSummary": "Bisher sind für das kommende Wintertransferfenster im Januar 2027 noch keine fixen Neuzugänge bei RB Leipzig bestätigt . Transfermarkt +1 Im aktuellen Umfeld rund um den Verein tauchen vor allem diese Namen im Zusammenhang mit Interesse oder Gerüchten auf: Saïd El Mala (1. FC Köln): Laut Sport Bild hat sich RB Leipzig intensiv mit dem Offensivspieler beschäftigt und Zahlen ausgetauscht. Weitere Gerüchte-Namen: In der Gerüchteküche rund um Leipzig kursieren zudem Namen wie Fisnik Asllani , Ethan Nwaneri , Samu Costa oder Diego Moreira . Sport Bild +2 Aktuelle Übersichten zu bestätigten Wechseln und Gerüchten findest du auf der Transfermarkt-Transferseite von RB Leipzig , der Transfermarkt-Gerüchteübersicht sowie bei kicker . Kicker +2 Kicker RB Leipzig Transfer-News & Gerüchte vom 08.12.2026 - kicker RB Leipzig Transfers: Willi Orban (Vertragsverlängerung im Gespräch, Vertrag läuft im Sommer aus); David Raum (Vertragsverlängerun... RBLive RB Leipzig Transfer-Gerüchte | RBlive RB Leipzig Transfer-Gerüchte: Antonio Nusa (bis zu 100 Mio. Euro, Premier League, AS Rom); Yan Diomande (Real, Liverpool, Fünfjahr... Transfermarkt RB Leipzig - Gerüchte zum Verein - Transfermarkt Gerüchte um Zugänge. Diese Übersicht liefert einen Überblick über alle Transfer-Gerüchte, die sich um den ausgewählten Verein rank... Transfermarkt RB Leipzig - Transfers 26/27 | Transfermarkt RB Leipzig: Bundesliga (1.Liga), Gesamtmarktwert 514,95 Mio. €, Kadergröße 29, Akt. Transferbilanz +116,25 Mio. €. Zugänge (26/27) Sport Bild So kämpfte Leipzig um El Mala FC war über Kontakt-Aufnahme von RB informiert Der FC war über den Kontakt und das Interesse informiert. RB und die Spielerseite t... Ntv · n-tv NACHRICHTEN RB Leipzig möchte Diego Moreira verpflichten. Die große Hürde ist ... Google Google Sports Data This response uses data provided by Google Sports",
+        "searchedAt": "2026-12-13T16:39:37.951Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "4 /goto-Token deferred (Hintergrund-Job)",
+            "1 Treffer ohne auflösbare URL verworfen"
+          ]
+        },
+        "wallTimeMs": 4448,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 460
+          },
+          {
+            "name": "serp-wait",
+            "ms": 198,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3400
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 319
+          },
+          {
+            "name": "snapshot",
+            "ms": 54
+          }
+        ]
+      },
+      "durationMs": 4452
+    },
+    {
+      "team": "SV Werder Bremen",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "SV Werder Bremen: Aktuelle News, Transfergerüchte & mehr",
+        "url": "https://www.bild.de/Sport/Fu%C3%9Fball",
+        "snippet": "SV Werder Bremen · Fritzy-Frust bei Werder: ZDF-Expertin kritisiert Verband · 2:1 in Bremen: Eintracht-Star Mühlhaus trifft gegen ihren Ex · Kurioses Nachwuchs-",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "SV Werder Bremen News",
+        "results": [
+          {
+            "position": 1,
+            "title": "SV Werder Bremen: Aktuelle News, Transfergerüchte & mehr",
+            "url": "https://www.bild.de/Sport/Fu%C3%9Fball",
+            "snippet": "SV Werder Bremen · Fritzy-Frust bei Werder: ZDF-Expertin kritisiert Verband · 2:1 in Bremen: Eintracht-Star Mühlhaus trifft gegen ihren Ex · Kurioses Nachwuchs- ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESlwEBxCJF1wAOUakuj98iHSvGUKc_XTHfquGdz1vgl4d6cm1IrbUMKhRIMR6g25Ggv0h70VO3IJhujvLgEOwe-2PdB8WlacVvW-OacPooUnoDyU3ENtZEjmicNNWa5ojXKxk24nkKHggXKw5xnp6XjPboGWYyToBqbH-SGdHoRricFQn_K7_D9FGG8tFK9fwwrj_nsuXhlPlc&gsessionid=w-qA9WclbJg30yYQ3NR9c4ZI-QBLH1o77clyduYScWwg5by5xtJDHg"
+          },
+          {
+            "position": 2,
+            "title": "Werder Aufstellung gegen Leverkusen: Das ist die Startelf",
+            "url": "https://www.deichstube.de/news/werder-bremen-startelf-bayer-leverkusen-so-koennte-aufstellung-aussehen-marco-gruell-bundesliga-94635779.html",
+            "snippet": "vor 7 Stunden — Werder Bremens Aufstellung gegen Bayer Leverkusen: Mick Schmetgens dürfte Olivier Deman in der Startelf ersetzen · Aufstellung des SV Werder ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESyAEBxCJF12AA93zDiJeThu8hgCQ-O_1gHyZSMQP9uDpoL3QXmCxWHamJPXMyh2wtyg33R02myHxFxVGNjbfbB7KUQUXEhCO0BHc4fdjKiU6LCZSyBObcmA69lcFBO4_gU56yOBwwLXTel4vRZrCZXNVFyw6wiUqvw5sgfIEBeEvARor34zAezuzfN3U9HlFE6Z8BhrASL-sdKUTBzIh6tftNaKHYoFZAld7nbr_EpaH6OkNiPIr2u2oBB_S2my3lMhdvn6eAWvjQXA&gsessionid=w-qA9WclbJg30yYQ3NR9c4ZI-QBLH1o77clyduYScWwg5by5xtJDHg"
+          },
+          {
+            "position": 3,
+            "title": "SV Werder: Zwei klare Tendenzen bei Ndiaye",
+            "url": "https://www.fussballtransfers.com/a2104673759036229358-sv-werder-zwei-klare-tendenzen-bei-ndiaye",
+            "snippet": "vor 4 Stunden — Leihspieler Moussa Ndiaye (24) soll auch die Rückrunde beim SV Werder Bremen bestreiten. „Da ist noch sehr viel Raum und dementsprechend ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESmwEBxCJF1zV0ojbc1KrE7uoxm49ye2pLJXjT9VJ1yuihjX4ssT3UlEn7nOSBzhAqNe8m-0X-QZ_QBiURCDAwMx2qOgN1mMcHfHTz8neF8l1nKBT8tegok00yOXWEH08N4Zq_93bxbSNFPyaVpX5NgKLhnD9gtf6yoQ-vqL2IvpGgB2VN6THWFc_ue0uQZuBj3Kx8-db0Gzr6CJP3Lg&gsessionid=w-qA9WclbJg30yYQ3NR9c4ZI-QBLH1o77clyduYScWwg5by5xtJDHg"
+          }
+        ],
+        "aiSummary": "für „SV Werder Bremen News“ Der SV Werder Bremen empfängt heute Abend (Sonntag, 13. Dezember 2026, um 19:30 Uhr) im ausverkauften Weserstadion Bayer 04 Leverkusen zum letzten Heimspiel des Jahres und will seine bisherige Heimspiel-Ungeschlagenheit in der Bundesliga verteidigen . YouTube · Werder Bremen +3 Der SV Werder Bremen im Liveticker gegen Bayer 04 Leverkusen | Bundesliga Fußball LIVE vor 2 Stunden Die DeichStube Werder Legenden belegen Platz zwei in Dresden vor 2 Stunden Werder Bremen Fritzy-Frust bei Werder Bremen! ZDF-Expertin kritisiert den Verband vor 2 Stunden BILD SV Werder: Zwei klare Tendenzen bei Ndiaye vor 4 Stunden Fussball Transfers Nach Machtwechsel bei Werder: Präsident Mehrtens äußert sich zu Fritz' Zukunft vor 1 Stunde 90min.de Livestream: Werder Bremen gegen Bayer Leverkusen vor 42 Minuten DAZN Werder III nimmt einen Punkt vor 1 Tag FuPa ⚽️ Comeback-Überraschung bei Werder Bremen vor 3 Tagen sport.de Liveticker | Eintracht Frankfurt - SV Werder Bremen | Spieltag 12 | Bundesliga | Saison 2026/27 vor 8 Tagen Bundesliga | official website 13. Spieltag: SV Werder Bremen - Bayer 04 Leverkusen - Bayer 04 Leverkusen - Forum | Seite 2 vor 2 Tagen Transfermarkt Bundesliga: Spiel gegen Bayer Leverkusen Anpfiff & Übertragung: Das Spiel des 13. Spieltags startet um 19:30 Uhr im Weserstadion und läuft live und exklusiv bei DAZN (Vorberichte ab 18:45 Uhr). DAZN Tannenbaum-Trikot: Werder tritt traditionell im Tannenbaum-Trikot an; die Trikots der Herren- und Frauenteams werden nach dem Spiel für einen guten Zweck versteigert. YouTube · Werder Bremen Personal & Startelf: Laut DeichStube könnte Mick Schmetgens für Olivier Deman in die Startelf rücken. Mitchell Weiser fällt wegen einer muskulären Verletzung für den Rest des Jahres aus , während Jens Stage nach seiner Reha noch eine kleine Vorbereitung mit dem Team benötigt. buten un binnen +2 Pressekonferenz-Einblicke vor dem Heimspiel gegen Leverkusen und der aktuellen Personallage liefert dieses Video: 27:50 Press Conference ahead of Leverkusen | SV Werder Bremen ... 13.161 Aufrufe · vor 2 Tagen YouTube · Werder Bremen Verein, Kader & weitere Teams Vereinsführung: Nach dem Machtwechsel äußerte sich der neue Werder-Präsident Philipp Mehrtens zur Zukunft von Clemens Fritz – nachdem bereits Trainer Daniel Thioune seinen Vertrag verlängerte. Moussa Ndiaye: Wegen anhaltender Leistenprobleme hat Ndiaye noch keine Pflichtspielminute absolviert; eine Leihe wird geprüft. Werder Legenden: Beim 15. Walter-Fritzsch-Turnier in Dresden belegten die Werder Legenden Platz zwei (0:3-Finalniederlage gegen den 1. FC Köln nach einem 8:1 gegen Lok Leipzig, 3:0 gegen den 1. FC Magdeburg und einem Sieg im Neunmeterschießen gegen Dynamo Dresden im Halbfinale); Florian Kainz schaffte es ins Allstar-Team. Nächster Termin ist der Budenzauber Emsland in Lingen am 2. Januar 2027. www.werder.de Werder III: Mit einem 1:1 beim KSV Vatan Sport überwintert Werder III nach 17 Spielen mit 16 Punkten auf Rang 14. FuPa ⚽️ Möchtest du zu einem bestimmten Thema mehr erfahren, zum Beispiel: Aktueller Liveticker & Spielverlauf gegen Bayer Leverkusen Kader- & Verletzungsupdate rund um den SVW Weitere News zu den Werder-Teams (Frauen, Legenden oder Werder III) Geteilt 0 Dateien YouTube · Werder Bremen Press Conference ahead of Leverkusen | SV Werder Bremen ... 11.12.2026 — Bevor der SV Werder Bremen am Sonntagabend Bayer 04 Leverkusen im Weserstadion empfängt, gibt es hier die Pressekonferenz vor dem ... 27:50 BILD SV Werder Bremen: Aktuelle News, Transfergerüchte & mehr Füllkrug gegen Schick wackelt: Werder muss sich auf zwei Torjäger einstellen · Werder Bremen: Klasnic ermittelt! Bekommt Werder ei... buten un binnen Werder News: Alles zum Spielplan und Kader des SV Werder Bremen - buten un binnen SV Werder Bremen: 6. Bundesliga-Platz, Trainer Daniel Thioune; Mitchell Weiser fällt wegen muskulärer Verletzung für den Rest des ... sport.de Comeback-Überraschung bei Werder Bremen 10.12.2026 — Läuft auch in den let",
+        "searchedAt": "2026-12-13T16:39:40.030Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "7 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 5072,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 715
+          },
+          {
+            "name": "serp-wait",
+            "ms": 184,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3456
+          },
+          {
+            "name": "extract",
+            "ms": 6
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 599
+          },
+          {
+            "name": "snapshot",
+            "ms": 98
+          }
+        ]
+      },
+      "durationMs": 5076
+    },
+    {
+      "team": "Eintracht Frankfurt",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "News zu Eintracht Frankfurt ➤ Torschütze Maluze kritisch ...",
+        "url": "https://www.hessenschau.de",
+        "snippet": "vor 8 Stunden — Aktuelle Nachrichten über Eintracht Frankfurt gibt es im Eintracht-News-Ticker der Sportredaktion des Hessischen Rundfunks.",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "Eintracht Frankfurt News",
+        "results": [
+          {
+            "position": 1,
+            "title": "News zu Eintracht Frankfurt ➤ Torschütze Maluze kritisch ...",
+            "url": "https://www.hessenschau.de",
+            "snippet": "vor 8 Stunden — Aktuelle Nachrichten über Eintracht Frankfurt gibt es im Eintracht-News-Ticker der Sportredaktion des Hessischen Rundfunks.",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESzwEBxCJF1934qJjomqz5G4oMDpHLfemSo6XyNwf9Y631pCxghqg3V9oLSltATKhbf4BAfQHrugvSc-l1ks4HEw0hgWRqTotifLdR2NtCNxIY2rYQyM62_9z1kkJn0PRr7LdImcKDToYNXnbV2yC8icBzknOyXeAVe5hYBqhL2ZtUaoI7H6qTpAR0nDSx31Xq5rGCZN8YsnQCcReB7UQU4Gc8D8cWMA7ooEJb-oA8W7kBNhKQBdn8Jk49FOFQqBjYguIvZ7iaRD8fDTbNRQga13c&gsessionid=lt7ofwJNCm65YuORnelppmECiGK7shaKhjyuG0bHQL3qTZ1MbTG0xw"
+          },
+          {
+            "position": 2,
+            "title": "Ebnoutalib-Warnung an BVB und FC Bayern",
+            "url": "https://www.sport.de/news",
+            "snippet": "vor 2 Stunden — Angreifer Younes Ebnoutalib ist bei Eintracht Frankfurt bislang der Shootingstar der Saison. Längst wird über einen baldigen Wechsel des ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESnAEBxCJF1x9wvLnAc_byeCDyL-Y_3OlnbcCVFinq8G-2Ht_L0OH6NlGwX9uaeqEJHvmIXcNoHYYhMhUHiyJnRPCPPEGmJCeCsi66EROZ6fTas6c8Q7AqKxFn2UBjPnPELD-_aBFSAkANKLzVrToMOOGGP659qudZ9scgWNekyErJGDDomr4J7K6QRMXu_l-cD6o8lzqM7Ra0tIf8vcQ&gsessionid=lt7ofwJNCm65YuORnelppmECiGK7shaKhjyuG0bHQL3qTZ1MbTG0xw"
+          },
+          {
+            "position": 3,
+            "title": "Lothar Matthäus wird nach Schiri-Patzer bei Eintracht ...",
+            "url": "https://www.fr.de/eintracht-frankfurt/schiedsrichter-glueck-eintracht-remis-gegen-gladbach-sorgt-fuer-fragezeichen-94636003.html",
+            "snippet": "vor 10 Stunden — Das 2:2 von Eintracht Frankfurt bei Borussia Mönchengladbach sorgt für Zündstoff. Eine Fehlentscheidung in der Schlussphase führt zu ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESvAEBxCJF17G0dOTy2zIC8orwxf7ubOCfArKlmmU8GbJ0D7vIZ_gF64YyAtVrfdUUF2uTxopzI1QKZpX0KzP26S9hmytR8p3OgwKblyYEvLPbuRAUHxZtK80ymDJNUgLeW8nr2HbZ53ppS40xruNdxaNxqMAObTTRLDTzuyxg7-R1GeABZ8CINfsV5Frg3VYY6NHI6fB19-kr8LvSnzMPzBWm0_O4hlY6iMZpbLrDt3VEtCpRlfOI72uLiPDCfw&gsessionid=lt7ofwJNCm65YuORnelppmECiGK7shaKhjyuG0bHQL3qTZ1MbTG0xw"
+          }
+        ],
+        "aiSummary": "Eintracht Frankfurt holte am Samstagabend in der Bundesliga ein 2:2-Unentschieden bei Borussia Mönchengladbach, während Verteidiger Jeremiaha Maluze seinen ersten Treffer für die Eintracht feierte . Eintracht Frankfurt +2 Eintracht Frankfurt: Dieser Ex-Bayern-Star macht Eintracht Sorgen vor 3 Stunden BILD So lief Borussia Mönchengladbach vs. Eintracht Frankfurt im Ticker: Fohlen verspielen Sieg nach zweimaliger Führung vor 21 Stunden Eurosport Eintracht Frankfurt: Ebnoutalib-Warnung an BVB und FC Bayern vor 2 Stunden sport.de SGE-Juwel nutzt zweite Chance: Warum Hütter auf Maluze setzt – und dieser nach seinem Tor emotional wird vor 1 Stunde Frankfurter Rundschau Fortschritt trifft Schwachstellen: Die Eintracht bleibt auf Kurs vor 3 Stunden Kicker News zu Eintracht Frankfurt ➤ Uzun \"ein Unterschiedsspieler\", Ilicevic \"hat Zeug für Startelf\" vor 9 Tagen hessenschau.de Befreiungsschlag verpasst – Schlusslicht Gladbach verspielt zwei Führungen vor 20 Stunden WELT 13. Spieltag: Borussia Mönchengladbach - Eintracht Frankfurt - Bor. Mönchengladbach - Forum | Seite 29 vor 3 Stunden Transfermarkt Stimmen zu #BMGSGE vor 20 Stunden Borussia Mönchengladbach Hier läuft Gladbach gegen Frankfurt vor 2 Tagen Eintracht Frankfurt Aktuelles aus der Bundesliga und dem Kader 2:2 in Mönchengladbach: Im Topspiel des 13. Spieltags am Samstagabend (12. Dezember 2026) glich die Eintracht zweimal einen Rückstand aus. Trainer Adi Hütter bezeichnete die Punkteteilung angesichts der Anfangsphase und defensiver Anfälligkeiten als verdient. Erstes Tor für Maluze: Abwehrspieler Jeremiaha Maluze nutzte nach seiner Rückkehr aus einer Oberschenkelverletzung seine Chance und erzielte sein erstes Pflichtspieltor für Frankfurt. Verletzungen und Rückkehrer: Offensivspieler Ritsu Doan stand in Gladbach wieder zur Verfügung, während Kapitän Robin Koch nach einer Operation voraussichtlich erst zum Trainingsauftakt im Januar zurückkehrt. Oscar Höjlund fehlte weiterhin. Pokal und Verein: Im DFB-Pokal steht die Eintracht nach einem 5:2 gegen Borussia Dortmund im Viertelfinale. Auf der offiziellen Website von Eintracht Frankfurt und bei der Hessenschau zu Eintracht Frankfurt laufen zudem die Debatten rund um die Zukunft von Talent Ebnoutalib sowie die Nachfolge von Sportvorstand Markus Krösche durch Joti Chatzialexiou. hessenschau.de +10 Die Pressekonferenz nach dem 2:2 in Mönchengladbach gibt Einblicke in die Einschätzung von Trainer Adi Hütter zum Spielverlauf: 15:06 \"Müssen mit dem Punkt zufrieden sein\" I Pressekonferenz nach ... 20.150 Aufrufe · vor 19 Stunden YouTube · Eintracht Frankfurt Möchtest du mehr zu einem bestimmten Thema wissen, wie etwa: Aktueller Tabellenstand und nächste Spiele der Eintracht Verletztenstatus und Kader-Updates vor der Winterpause Transfergerüchte und Vereinsführung hessenschau.de News zu Eintracht Frankfurt Torschütze Maluze kritisch mit ... Doan in Gladbach wieder dabei. Eintracht Frankfurt kann beim Auswärtsspiel in Mönchengladbach am Samstagabend (18.30 Uhr) wieder a... YouTube · Eintracht Frankfurt \"Müssen mit dem Punkt zufrieden sein\" I Pressekonferenz nach ... guten Abend zusammen herzlich willkommen zur Pressekonferenz nach dem Bundesligaspiel Borussia Mönchen Gladbach gegen Eintracht Fr... 15:06 hessenschau.de Eintracht Frankfurt: News und Gerüchte zur SGE | hessenschau.de Freude und Finalträume nach Eintracht-Sieg. Eintracht Frankfurt steht im Viertelfinale des DFB-Pokals. Die Hessen schlugen Borussi... Eintracht Frankfurt Hier läuft Gladbach gegen Frankfurt Hier läuft Gladbach gegen Frankfurt Vorletztes Spiel 2026, Eintracht Frankfurt gastiert bei Borussia Mönchengladbach zum TV-Topspi... Eintracht Frankfurt Eintracht Frankfurt – Offizielle Website „Da rollt der Knauff-Zug!“ I Replay mit Ansgar Knauff und Jeremiaha Maluze. Die Eintracht wendet nach 0:1-Rückstand gegen den SV W... Eurosport So lief Borussia Mönchengladbach vs. Eintracht Frankfurt im Ticker: Fohlen verspielen Sieg nach zweimaliger Führung So lief Borussia Möncheng",
+        "searchedAt": "2026-12-13T16:39:44.651Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 8204,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 1020
+          },
+          {
+            "name": "serp-wait",
+            "ms": 217,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 6350
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 492
+          },
+          {
+            "name": "snapshot",
+            "ms": 107
+          }
+        ]
+      },
+      "durationMs": 8209
+    },
+    {
+      "team": "FC Augsburg",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Alle News",
+        "url": "https://www.fcaugsburg.de/news",
+        "snippet": "Matchday: Heimspiel gegen Mainz 05 ... Felix Guha freut sich über sein Tor. Nachwuchs. Heimsieg in der Rosenau: U23 bezwingt Bayreuth 2:0. 21.11.2026. FCA ...",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "FC Augsburg News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Alle News",
+            "url": "https://www.fcaugsburg.de/news",
+            "snippet": "Matchday: Heimspiel gegen Mainz 05 ... Felix Guha freut sich über sein Tor. Nachwuchs. Heimsieg in der Rosenau: U23 bezwingt Bayreuth 2:0. 21.11.2026. FCA ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESWQHEIkXXptdqOgeIzi7_tSvVZg2te8nYjFy_Q4ykvkdCIb3rzu5p25FSqif9FciH8Oi8HAyeFupImcJS_9vldZwJqJ0vegu77qmfRuIKvsgQsN-JHjGk0GAx&gsessionid=cLc0e2uylhN_-r2D6BXVQNTEPV-pMEPc3dnnSFTP5qJ8ZG3mw7VoeQ"
+          },
+          {
+            "position": 2,
+            "title": "FC Augsburg in der Bundesliga – Was macht die ...",
+            "url": "https://www.augsburger-allgemeine.de/sport/fc-augsburg/fc-augsburg-in-der-bundesliga-was-macht-die-mannschaft-aktuell-so-stark-1-115853966",
+            "snippet": "vor 22 Minuten — Vier Pflichtspiel-Siege in Folge, im DFB-Pokal im Viertelfinale, in der Bundesliga in Schlagdistanz zu den Europa-Plätzen.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESxgEBxCJF1_3msKuc6fcv4iA4vZrPQ98h5MKgRTaSMRC5GAu7dmgex77q1SSL16UeMia7BnZcDlUz8r2jUD3gMld1kiG-06q7YJOIm-PYTx442VO-bt7X_eiNywqpzIc0ozLyIIxTJCENDSPj0eIdJAD2wu1ErtvVRnPJCTnCYv6x8xPhB__OG04C7yzNGRxXGtSdJ0tAbxFDA7qdTxBD-E8IwUySOOSpjcDvED6Wh2iI0nDEaoiA8oVik1gt_mnNl5N2ErZ8fEY&gsessionid=cLc0e2uylhN_-r2D6BXVQNTEPV-pMEPc3dnnSFTP5qJ8ZG3mw7VoeQ"
+          },
+          {
+            "position": 3,
+            "title": "FC Augsburg News | Aktuelle Nachrichten & Infos",
+            "url": "https://www.kicker.de/fc-augsburg/team-news",
+            "snippet": "Dortmunds 3:0 ist für Baum regelwidrig: \"Nmecha schubst Fellhauer weg\". Manuel Baum unterlag mit dem FC Augsburg bei Borussia Dortmund 2:4.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESZgHEIkXXnZWb9qJDRxCBUyWOf7aVJH99TMw4rYpff2sWjFELjk9GrFAvaDJe9wN1LPqHyQBmbeICg_xiJQB5-egiNwRsZPGFzlVlEU7bd14TXxTF9dQd51cgPQV9owtEkNIfPmaJrQ&gsessionid=cLc0e2uylhN_-r2D6BXVQNTEPV-pMEPc3dnnSFTP5qJ8ZG3mw7VoeQ"
+          }
+        ],
+        "aiSummary": "für „FC Augsburg News“ Der FC Augsburg hat am 12. Dezember 2026 am 13. Bundesliga-Spieltag mit 2:4 bei Tabellenführer Borussia Dortmund verloren und damit seine Serie von vier Siegen in Folge beendet . FC Augsburg +3 BVB schlägt Augsburg und verteidigt die Tabellenführung vor 23 Stunden sportschau.de Bundesliga - So lief Borussia Dortmund vs. FC Augsburg heute live im Ticker: BVB holt Dreier gegen mutige Augsburger vor 1 Tag Eurosport Borussia Dortmund – FC Augsburg 4:2 vor 9 Minuten Faszination Fankurve Nach wichtigem Augsburg-Sieg: Book lobt BVB-Stärke nach Standards vor 4 Stunden BVBWLD.de - Aktuelle BVB News \"Nicht zu akzeptieren\"! Ole Book legt beim BVB den Finger in genau die richtige Wunde vor 8 Stunden SPOX BVB gewinnt in der Bundesliga nach historischer Halbzeit gegen Augsburg vor 1 Tag BILD Erst das Standard-Festival, dann der Einbruch: Dortmund gewinnt 4:2 gegen Augsburg vor 1 Tag Kicker Spitzenreiter mit «Dosenöffner»: Müder BVB grüßt von oben vor 5 Stunden NE-WS 89.4 5:50 Weihnachtsactivity mit der FCA-U23 vor 8 Stunden FC Augsburg \"Don't Look Back in Anger\": Baum schafft's – Rieder nicht vor 11 Stunden BR Spielbericht und Stimmen nach Dortmund Nach einem 0:4-Rückstand zur Pause – alle vier BVB-Treffer fielen nach Standards von Jan Veerman (darunter drei nach Ecken) – zeigte der FCA in der zweiten Halbzeit Reaktion und verkürzte unter anderem durch Kade (46.), konnte die Niederlage aber nicht mehr abwenden. Mehr Hintergründe zu den Reaktionen nach der Partie liefert BR24 . Trainer Manuel Baum: Will die Pleite nicht überbewerten, fand das Spiel über 90 Minuten „echt komisch“ und sah ohne die Standards in Halbzeit eins ein ausgeglichenes Spiel. BR Kapitän Fabian Rieder: Zeigte sich deutlich frustrierter und betonte, man habe sich die Niederlage selbst zuzuschreiben. FC Augsburg +1 Serie gerissen: Vor dem Gastspiel in Dortmund hatte der FCA vier Pflichtspiele in Serie gewonnen, darunter ein 4:0 in Hoffenheim und ein 2:0 gegen den 1. FC Köln. FC Augsburg +2 Hier sind die Highlights und die Pressekonferenz nach dem Spiel in Dortmund zum Nachschauen: 5:28 Highlights: FCA-Siegesserie endet in Dortmund vor 1 Tag FC Augsburg 3:27 Interviews: \"Gute Reaktion gezeigt!\" vor 23 Stunden FC Augsburg 7:37 Pressekonferenz nach Dortmund: Kovač und Baum vor 1 Tag FC Augsburg Weitere Vereinsmeldungen Weihnachtsaktionen: Auf den Vereinskanälen läuft der FCA-Weihnachtsticker, und die U23 hat ein Weihnachts-Activity-Video veröffentlicht. Kader- und Vertragsthemen: Rund um Marius Wolf wird die Frage nach seinem auslaufenden Vertrag und seiner Zukunft intensiv begleitet. Kicker +2 Möchtest du den Fokus auf bestimmte Themen legen, zum Beispiel: Nächste Spiele und Spielplan des FCA Kader- und Transfergerüchte rund um den Verein Statistiken und Tabellenstand in der Bundesliga Sag mir kurz, was dich interessiert, dann gehe ich gezielt darauf ein. Geteilt 0 Dateien FC Augsburg Alle News | FC Augsburg Alle News. Fabian Rieder im Spiel gegen den BVB. · Alle News. Fabian Rieder im Spiel gegen den BVB. Profis · Rieder: \"Haben uns di... FC Augsburg Highlights: FCA-Siegesserie endet in Dortmund 12.12.2026 — Nach vier Siegen in Folge musste sich der FC Augsburg beim Tabellenführer Borussia Dortmund 2:4 geschlagen geben. 5:28 FC Augsburg Relive: Borussia Dortmund vs. FC Augsburg 12.12.2026 — Mit vier Siegen in Folge im Rücken gastierte der FC Augsburg am 13. Bundesliga-Spieltag bei Tabellenführer Borussia Dortmund. 01:48:43 FC Augsburg FC Augsburg | Die offizielle Website des FC Augsburg FCA-Weihnachtsticker: 24 Tage, 24 Geschichten · Noah George und David Dreo. Hinter den Kulissen · Weihnachtsactivity mit der FCA-U... Kicker FC Augsburg News | Aktuelle Nachrichten & Infos - kicker FC Augsburg: vierter Sieg in Serie, alle drei Spiele der englischen Woche gewonnen, 2:0 gegen 1. FC Köln nach Ecke und Eigentor vo... sportschau.de BVB schlägt Augsburg und verteidigt die Tabellenführung 12.12.2026 — Der Tabellenführer ist plötzlich auch König des ruhenden B",
+        "searchedAt": "2026-12-13T16:39:42.591Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "5 /goto-Token deferred (Hintergrund-Job)",
+            "1 Treffer ohne auflösbare URL verworfen"
+          ]
+        },
+        "wallTimeMs": 4645,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 794
+          },
+          {
+            "name": "serp-wait",
+            "ms": 175,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3138
+          },
+          {
+            "name": "extract",
+            "ms": 5
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 414
+          },
+          {
+            "name": "snapshot",
+            "ms": 105
+          }
+        ]
+      },
+      "durationMs": 4650
+    },
+    {
+      "team": "Mainz 05",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "1. FSV Mainz 05 - News",
+        "url": "https://www.mainz05.de/news",
+        "snippet": "Mainz 05 setzt ein Zeichen: \"Stopp Gewalt gegen Frauen und Mädchen!\" Engagement 07.12.2026. Punsch- und Glühweinverkauf für den guten Zweck · Fußball Frauen ...",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "Mainz 05 News",
+        "results": [
+          {
+            "position": 1,
+            "title": "1. FSV Mainz 05 - News",
+            "url": "https://www.mainz05.de/news",
+            "snippet": "Mainz 05 setzt ein Zeichen: \"Stopp Gewalt gegen Frauen und Mädchen!\" Engagement 07.12.2026. Punsch- und Glühweinverkauf für den guten Zweck · Fußball Frauen ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESVgHEIkXXh5DfzB7tKjTO1KkjjTS3-frAes7Gb69BhXfgpmSDTlWMfnUz4p3Hfgf5tno5g3qUJagp9bJwNsi7Gz_LaszTnUrNRJtZYXWHNcYqqQenunnE&gsessionid=wCmz9ciqJy7OUdNoXIPZ_gVZdSoywqIfisOdA0rpsUJPJ31XRa5UsQ"
+          },
+          {
+            "position": 2,
+            "title": "1. FSV Mainz 05 - Sport-Club Freiburg | 13. Spieltag",
+            "url": "https://www.bundesliga.com/de/bundesliga/news/1-fsv-mainz-05-sport-club-freiburg-spieltag-13-spielbericht-highlights-40406",
+            "snippet": "vor 4 Minuten — Spielbericht: 1. FSV Mainz 05 gegen SC Freiburg endet 1:4. Igor Matanović trifft doppelt, Jan-Niklas Beste und Yuito Suzuki legen für ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAEStQEBxCJF1zZsgkH29InuHiFpYX0ITBrnp9K0UvZ1WQ9ehzO8Nr7HRHBG0wqZpij6wx_JrlwdKtu3qx4oWeyUwWleWxCvfoIbDKeXMSEHTWpZuHyeXl_Z5DcdYvt6qQA3H3tEgJ3epOFqoxYxkCxOJZlJBAXb7gWflfTFybxutieKMg-BeuLYcgOBD5sCJV5UdJL006GaDT5xVsZHgPfA0CnoWmiOTgNykbpiI8KTERiBPsq3F2TL&gsessionid=wCmz9ciqJy7OUdNoXIPZ_gVZdSoywqIfisOdA0rpsUJPJ31XRa5UsQ"
+          },
+          {
+            "position": 3,
+            "title": "LIVE! Keine personellen Änderungen bei Mainz",
+            "url": "https://www.kicker.de/artikel",
+            "snippet": "vor 3 Stunden — Mainz 05 fuhr zuletzt zwei Siege in Folge ein und möchte diese Serie gegen Freiburg ausbauen - allerdings liegt der letzte Sieg gegen die ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESpwEBxCJF17hspLJbpSBVsFiTLDUghaRZ4qPywEZhxP4mBqMLyq6O6Y0C5zZWn2TQYoT-YcLLWhs0D6rgZHty96OCzNkUlefj2Qv8jIGnyotkLyGxhiMaRXev0q1oy6U7mn--1VJFKewBM5TDStSZv0yy0H-3tp763lvdNCWgAo4-X9MmJSKvSz3sDk9D0pdVgLCRG_6mSBQ5iTfBvyKHAPCCAPr1oBCmRA&gsessionid=wCmz9ciqJy7OUdNoXIPZ_gVZdSoywqIfisOdA0rpsUJPJ31XRa5UsQ"
+          }
+        ],
+        "aiSummary": "Der 1. FSV Mainz 05 weist keine akute Schuldenkrise auf und gilt als wirtschaftlich stabil . Eine exakte Einzelzahl für reine Verbindlichkeiten oder Finanzschulden veröffentlicht der Verein öffentlich nicht, rechnerisch ergibt sich aus den auf der Mitgliederversammlung am 30. November 2026 (Geschäftsjahr 2025/26) vorgestellten Bilanzwerten ein Fremdkapital von rund 44,0 Millionen Euro (Bilanzsumme von 78,8 Millionen Euro abzüglich 34,8 Millionen Euro Eigenkapital). 1. FSV Mainz 05 +1 Aktuelle Bilanz- und Finanzkennzahlen (Saison 2025/26) Kennzahl Wert Einordnung Eigenkapital 34,8 Mio. € Eigenkapitalquote von 44,2 % Bilanzsumme 78,8 Mio. € Rechnerisches Fremdkapital: ca. 44,0 Mio. € Rekordumsatz 166,5 Mio. € +24,8 Mio. € gegenüber dem Vorjahr Jahresergebnis ca. +0,2 Mio. € Rund 156.000 € Gewinn nach gestiegenen Kosten Was hinter den Zahlen steckt Kosten und Einnahmen: Der Rekordumsatz profitierte stark von rund 17 Millionen Euro aus der Conference League, 73,9 Millionen Euro Medienverwertung und 35,5 Millionen Euro Transfererlösen. Gleichzeitig stiegen die Aufwendungen um 24,9 Millionen Euro – unter anderem durch höhere Gehälter im Lizenzspielerkader und Trainerbereich (95,8 Millionen Euro). Vorsicht bei Investitionen: Der geplante Neubau der Geschäftsstelle am Bruchwegstadion (rund 40 Millionen Euro) wird trotz Baugenehmigung zurückhaltend angegangen, um die sportliche Handlungsfähigkeit nicht zu gefährden. Frankfurter Rundschau +2 1. FSV Mainz 05 Mainz 05 schließt Rekordgeschäftsjahr nahezu ... Der 1. FSV Mainz 05 hat das Geschäftsjahr 2025/26 bei einem Rekord-Gesamtumsatz von 166,5 Mio. Euro mit einem positiven Jahreserge... Frankfurter Rundschau Mainz 05 macht 166 Millionen Umsatz – und nur 156.000 Euro Gewinn Knatsch bei Mainz 05 – am Ende kippt die Stimmung. ... Die Gehaltskosten bei Mainz 05 stiegen auf 95,8 Millionen Euro. Nun zögert ... Frankfurter Rundschau Mitgliederversammlung von Mainz 05 läuft aus dem Ruder Anträge werden hauchdünn abgelehnt. Es ging um zwei Anträge eines jungen Mitglieds auf Satzungsänderung, die eine Erweiterung der ... General-Anzeiger Bonn Mainz 05 mit Rekordumsatz - Steigerung um rund 25 Millionen Bundesliga Mainz 05 mit Rekordumsatz - Steigerung um rund 25 Millionen. Mainz · Fußball-Bundesligist Mainz 05 verbucht ein Rekordj...",
+        "searchedAt": "2026-12-13T16:39:45.188Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "7 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 5698,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 967
+          },
+          {
+            "name": "serp-wait",
+            "ms": 184,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3923
+          },
+          {
+            "name": "extract",
+            "ms": 6
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 545
+          },
+          {
+            "name": "snapshot",
+            "ms": 60
+          }
+        ]
+      },
+      "durationMs": 5702
+    },
+    {
+      "team": "SV Elversberg",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "News - SV 07 Elversberg",
+        "url": "https://sv07elversberg.de/Aktuelles",
+        "snippet": "News · SVE gewinnt letztes Auswärtsspiel des Jahres deutlich mit 4:1 · Die Klima Becker unterstützt die SVE als Business-Partner · DU TRÄGST DIE SVE IM HERZEN?",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "SV Elversberg News",
+        "results": [
+          {
+            "position": 1,
+            "title": "News - SV 07 Elversberg",
+            "url": "https://sv07elversberg.de/Aktuelles",
+            "snippet": "News · SVE gewinnt letztes Auswärtsspiel des Jahres deutlich mit 4:1 · Die Klima Becker unterstützt die SVE als Business-Partner · DU TRÄGST DIE SVE IM HERZEN?",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESZAHEIkXXTrXwLnln377Au1hwgMWbzVM2kYq4kj99XMFtS9JXfcQx8XqUAq0Uq5s3RTg66w4LqrYwVuDKyPfHWQq65eymvMcmxZMYtktLPDhlgfJ17oQ1OcyoimlKoFBd-WWl_Oo&gsessionid=ojGxlOCG2FaOFxENgKS2cPQgwbSGefQzILw2ltgHUZJCTGTOt7QIMw"
+          },
+          {
+            "position": 2,
+            "title": "Der Ex-Oberliga-Knipser und Klopps nächstes Supertalent",
+            "url": "https://www.spox.com/fussball/news/der-ex-oberliga-knipser-und-das-naechste-supertalent-fuer-juergen-klopp-findet-sich-bei-aufsteiger-elversberg-gerade-ein-spektakulaeres-bundesliga-duo/bltfce6a05164e58c1c",
+            "snippet": "vor 8 Stunden — Noel Futkeu und Francis Onyeka verzaubern aktuell die Bundesliga. Neuner und Zehner der SV Elversberg haben das Zeug zu einem spektakulären",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESiQIBxCJF1-fgnpbUMT9HEJZq4ms6DSyzQHnAlt8uxgMPP4yETqIH4lcFyo3X4FB3SQY_qFIod3ze_fY-q6iSft9S2630WfKaIWl8MgZj4gmenAs3XACGqNRO8oamz9b7ECt7vVrb6gzWzpNblSXzQ8x1LR16NbHQhiUOdikKzkuoAyjjIYo0Dv1UqaiqYZH5KHq0PbVON7zlBYX-WnSJi60IpEtYs9sJ5nEbqCEoM-EdVxj6Qafrlo9aplrVESKrDkZngqj_asPKUF3DOfLpzUO3hAwQ7xOkCIORZcrqB-gPwk7cjpnQOIG9f28PN03_FXcloU5qohjhyZ4pAxgVQmZCg73vZcyQrqce&gsessionid=ojGxlOCG2FaOFxENgKS2cPQgwbSGefQzILw2ltgHUZJCTGTOt7QIMw"
+          },
+          {
+            "position": 3,
+            "title": "Bundesliga - SV Elversberg auf Europa-Kurs? - ran",
+            "url": "https://ran.joyn.de/sports/fussball/bundesliga/bundesliga-feiern-erlaubt-traeumen-vertagt-sv-elversberg-auf-europa-kurs-231631",
+            "snippet": "vor 5 Stunden — Mit 19 Punkten und Tabellenplatz acht hat die SV Elversberg die internationalen Plätze im Blick. Doch mit Europa-Träumen hält sich die ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESuQEBxCJF15lxYlyB5xrbyFA8y2aA0QA66_RL2HICdYSWo2begexN4vVRKYfBwx7PEEczdtQQDTAkHCsRa4BSE6zMWIC54_kwCuSh0WFNrA8swhh_PM1p0niSePtLUfjKW7Q5gH38ooKsIVtGewHDguHcfcaUiwQbWH-fE6HrxCphGOMDwSWiJuI0h86w5ksZ0CTt-3bh2XFOQz6_Qi9DeVfrUCx3ffzL8DvRhiiiSIK3dCQFmPR_B9QH2Q&gsessionid=ojGxlOCG2FaOFxENgKS2cPQgwbSGefQzILw2ltgHUZJCTGTOt7QIMw"
+          }
+        ],
+        "aiSummary": "Die SV Elversberg hat am 12. Dezember 2026 im Bundesliga-Auswärtsspiel beim SC Paderborn einen deutlichen 4:1-Sieg gefeiert und liegt damit nach 13 Spieltagen auf Kurs Richtung Europa . SR.de +2 Futkeu und Onyeka verzaubern die Bundesliga: Der Ex-Oberliga-Knipser und Klopps nächstes Supertalent vor 8 Stunden SPOX So lief das Bundesliga-Duell SC Paderborn vs. SV Elversberg: Freche Elv nimmt Kurs auf Europa - SCP mit Ehrentreffer vor 1 Tag Eurosport So geht Bundesliga: Klein Elversberg macht es dem großen FC Schalke 04 vor vor 39 Minuten WAZ Kleinster Bundesliga-Ort aller Zeiten stellt selbst Schalke-Schreck Paderborn in den Schatten vor 4 Stunden Frankfurter Rundschau 1:4 gegen SVE: SCP-Coach Kettemann stärkt Ulrich nach Doppel-Patzer vor 1 Stunde sportschau.de Fußball-Bundesliga: Eine Hälfte lang spielt der BVB meisterlich. Die andere Hälfte ...naja vor 1 Tag Spiegel Es geht um Millionen: Das ist Webers größte SVE-Baustelle vor 8 Stunden BILD Liveticker | SC Paderborn 07 - SV Elversberg | Spieltag 13 | Bundesliga | Saison 2026/27 vor 1 Tag Bundesliga | official website „Glückwunsch zum Kontakt nach Europa“ – Elversberg mit Bilanz wie der FC Bayern vor 7 Stunden WELT Paderborn: Elversberger Offensiv-Rausch geht weiter vor 2 Stunden Saarbrücker Zeitung Spielbericht & Aktuelle Lage 4:1-Auswärtssieg in Paderborn: Nach dem 5:2-Heimsieg gegen den VfB Stuttgart legte die Mannschaft von Trainer Vincent Wagner am 13. Spieltag nach. Lukas Petkov (43.) und Francis Onyeka (45.+1) sorgten für die 2:0-Pausenführung, ehe Noel Futkeu (49.) und erneut Onyeka per Weitschuss-Lupfer aus über 30 Metern (51.) auf 4:0 erhöhten. Paderborn gelang durch Deniz Zeitler (81.) nur noch der Ehrentreffer. Starke Offensivbilanz: Aufsteiger Elversberg kommt nach 13 Bundesliga-Partien bereits auf 26 erzielte Tore und steht mit 19 Punkten in Schlagdistanz zu den internationalen Rängen. Stimmen aus dem Klub: Sportdirektor Christian Weber lobte den Auftritt als „nahezu perfektes Auswärtsspiel“ und hob Futkeus eiskalten Abschluss hervor. Trainer Vincent Wagner bleibt trotz der Euphorie vorsichtig und mahnt mit Blick auf den Abstiegskampf weiter Punkte für den Klassenerhalt an. Nächstes Spiel: Zum Jahresabschluss empfängt die SVE am Samstag, 19. Dezember 2026 (15:30 Uhr), den Hamburger SV. SPOX +3 Mehr Details zu den Reaktionen im Umfeld des Vereins liefert der Bericht von ran , und BILD.de beleuchtet die finanziellen Aufgaben von Sportdirektor Christian Weber. BILD +1 Für einen Eindruck von Vincent Wagners Eindrücken nach dem 5:2-Heimsieg gegen Stuttgart hilft diese Pressekonferenz: 15:02 \"We were efficient at the right moments\" | Post-match press conference ... 24.571 Aufrufe · vor 6 Tagen YouTube · SV Elversberg Möchtest du genauere Infos zu: Statistiken & Tabelle der SV Elversberg in der aktuellen Bundesliga-Saison Spielerprofilen wie Francis Onyeka oder Noel Futkeu Tickets & Infos für das Heimspiel gegen den Hamburger SV Sag mir einfach, was dich interessiert, damit ich dir gezielt weiterhelfen kann. SPOX Futkeu und Onyeka verzaubern die Bundesliga: Der Ex-Oberliga-Knipser und Klopps nächstes Supertalent Sonderlob für Noel Futkeu: \"Kann richtig gut gegen den Ball arbeiten\" \"Noel zeigt aktuell, dass er vor dem Tor eiskalt ist, dass e... BILD Es geht um Millionen: Das ist Webers größte SVE-Baustelle - BILD.de ... BILD Frauengesundheitsgipfel · Krebs bei BILD · Serviceportal 50Plus · Leben im Alter · Sichere Online-Apotheken · Lieferando ... SR.de SV Elversberg schießt SC Paderborn mit 4:1 ab - SR SV Elversberg schießt SC Paderborn mit 4:1 ab. ... Die SV Elversberg mischt die Bundesliga weiter auf. Zwei SVE-Doppelschläge nach... Joyn Feiern erlaubt, Träumen vertagt - SV Elversberg auf Europa-Kurs? - ran Error occurred. ... Mit 19 Punkten und Tabellenplatz acht hat die SV Elversberg die internationalen Plätze im Blick. Doch mit Euro... WELT SV Elversberg: Aufsteiger mit Bilanz wie FC Bayern - WELT Onyeka schoss in Paderborn noch ein zweites Tor (45.+1). Futkeu (49.",
+        "searchedAt": "2026-12-13T16:39:47.063Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-Token deferred (Hintergrund-Job)",
+            "1 Treffer ohne auflösbare URL verworfen"
+          ]
+        },
+        "wallTimeMs": 6109,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 965
+          },
+          {
+            "name": "serp-wait",
+            "ms": 204,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 4345
+          },
+          {
+            "name": "extract",
+            "ms": 4
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 476
+          },
+          {
+            "name": "snapshot",
+            "ms": 100
+          }
+        ]
+      },
+      "durationMs": 6113
+    },
+    {
+      "team": "Hamburger SV",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Hamburger SV News | Aktuelle Nachrichten & Infos",
+        "url": "https://www.kicker.de/hamburger-sv/team-news",
+        "snippet": "Der Hamburger SV hat zu Hause gegen den FC Schalke einen empfindlichen Rückschlag erlitten. Das 1:3 war hoch verdient und kam mit Blick auf die letzten Wochen .",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "Hamburger SV News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Hamburger SV News | Aktuelle Nachrichten & Infos",
+            "url": "https://www.kicker.de/hamburger-sv/team-news",
+            "snippet": "Der Hamburger SV hat zu Hause gegen den FC Schalke einen empfindlichen Rückschlag erlitten. Das 1:3 war hoch verdient und kam mit Blick auf die letzten Wochen ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESZwHEIkXXqaXLWdulYNEFyZKIhN2hPSGV8xDronHNVVEVKJ5aiErB9nS3OuSpwjTwlwvzpX7NNw7QFSqED6eaPydwjwn2bfRmiZKv5-rNKTj_Nr868iHQkwNcbVI0NBp-23YENHrJHaA&gsessionid=vP1sHumMNp2q56v15JAKZ-Fm5VRkSjEEpcvkR84gNc-7gV7xuRuuww"
+          },
+          {
+            "position": 2,
+            "title": "HSV-NEWS",
+            "url": "https://www.hsv.de/news",
+            "snippet": "1:3 – HSV verliert Traditionsduell mit Schalke 04. Zum Auftakt des 13. Bundesliga-Spieltags gerieten die Hamburger durch Treffer von Karaman (10.), Sylla (11.) ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESUgHEIkXXjdjy3lPuYSv3pK595e2RbOPejSoNeU_A2s5FJEeAAc3L0s9mBknio2MaFGQ6N_SYAKAgx1o7EeNU6wWZSd5YYGSrVqaXprk1QeSJpxo&gsessionid=vP1sHumMNp2q56v15JAKZ-Fm5VRkSjEEpcvkR84gNc-7gV7xuRuuww"
+          },
+          {
+            "position": 3,
+            "title": "HSV: Sturm-Alarm! So schlecht ist der Klub wirklich | Sport",
+            "url": "https://www.bild.de/Sport/Fu%C3%9Fball/Hamburger%20SV",
+            "snippet": "vor 1 Stunde — Sturm-Alarm beim HSV! So schlecht ist der Klub. Was kann helfen, wie geht es weiter?",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESqAEBxCJF197r9eN0YGePlzlFBzNU69egvfkTkR7PkA_BaUCTg49ayIpoCWYsIiit70U-jenx6gzdMe7_nqksqnV8xj6XF__YAJRZGosEUAb2dQ0uEWM_L6AHztnYbSsIIVnjyWWvNHxjyjwZfJnVHzaqi5f6rHCpK2mIPWxJSqYUPbZ9145AxIBOTFLeKiFZoIq11Gl3KeyI6yAAiVzd-kDrfwb10hSLHww&gsessionid=vP1sHumMNp2q56v15JAKZ-Fm5VRkSjEEpcvkR84gNc-7gV7xuRuuww"
+          }
+        ],
+        "aiSummary": "für „Hamburger SV News“ Der Hamburger SV steckt nach einer deutlichen 1:3-Heimniederlage gegen den FC Schalke 04 in der Kritik, während Trainer Merlin Polzin und die Mannschaft nach dem enttäuschenden Auftritt deutliche Worte fanden . Kicker +2 HSV: „Der HSV braucht definitiv …“ Transfer-Ansage von HSV-Legende vor 1 Stunde BILD Nach dem Comeback: Vuskovic steckt plötzlich in der Krise vor 9 Stunden MOPO HSV nach Schalke-Pleite: Wie lange zieht das Argument der 16 Punkte noch? vor 3 Minuten Moin Volkspark HSV-Doku mit Oma Brigitte! So privat ist Rembergs Kreuzband-Reha vor 22 Minuten BILD Bundesliga: Schalke-Sieg irritiert HSV-Trainer – Torwart übt deutliche Kritik vor 6 Stunden RevierSport online Hamburger SV - FC Schalke 04 vor 2 Tagen Eurosport Verkehrschaos am Volkspark droht: HSV warnt Fans vor Anreise zum Heimspiel vor 2 Tagen t-online – Hamburg Fußball-News: Schalke siegt souverän beim Hamburger SV vor 1 Tag magdeburger-news.de Hier läuft HSV vs. FC Schalke 04 jetzt im Free-TV vor 2 Tagen sport.de TSG mit klarem Heimsieg gegen den Hamburger SV vor 1 Tag TSG Hoffenheim Schalke-Pleite und Krisenstimmung: Das 1:3 im Volksparkstadion beendete Schalkes zehnte sieglose Pflichtspielserie und sorgte beim HSV für Unruhe. Trainer Merlin Polzin bezeichnete den Auftritt als „total inakzeptabel“, und direkt nach dem Abpfiff gab es eine Teamsitzung. Zudem wachsen die Diskussionen um Spielidee, Konstanz und die Form von Rückkehrer Vuskovic. NDR.de +6 Verletzungen und Transfer-Rufe: Verteidiger Warmed Omari fällt monatelang aus. Ex-Stürmer Ivica Olić äußerte sich mit einer klaren Transfer-Ansage („Der HSV braucht definitiv ...“), und es gibt Einblicke in Rembergs Kreuzband-Reha. BILD +2 HSV-Frauen: Die HSV-Frauen mussten bei der TSG Hoffenheim eine Auswärtsniederlage hinnehmen. TSG Hoffenheim +1 Möchtest du mehr Details zu einem bestimmten Thema, wie: Spielanalyse & Stimmen zur Niederlage gegen Schalke 04 Kader- und Transfergerüchten rund um den HSV Spielplan und Ergebnissen der Männer oder Frauen Geteilt 0 Dateien Kicker Hamburger SV News | Aktuelle Nachrichten & Infos - kicker Der Hamburger SV hat zu Hause gegen den FC Schalke einen empfindlichen Rückschlag erlitten. Das 1:3 war hoch verdient und kam mit ... TSG Hoffenheim TSG mit klarem Heimsieg gegen den Hamburger SV 12.12.2026 — Die TSG Hoffenheim besiegt den Hamburger SV am zwölften Spieltag der Google Pixel Frauen-Bundesliga mit 5:0 (2:0). BILD HSV: „Der HSV braucht definitiv …“ Transfer-Ansage von HSV ... 13.12.2026 — „Der HSV braucht definitiv ...“: Transfer-Ansage von HSV-Legende. Der ehemalige Stürmer-Star des HSV, Ivica Olic (47), kommt immer... NDR.de Alle Infos zum HSV - News, Spielplan und Ergebnisse | ndr.de HSV: News, Spielplan und Ergebnisse * In der Fremde geht nix - HSV-Frauen verlieren bei TSG Hoffenheim. ... * HSV-Trainer Polzin n... MOPO Nach dem Comeback: Vuskovic steckt plötzlich in der Krise 13.12.2026 — Mario Vuskovic offenbart beim HSV gegen Schalke Schwächen. Warum der Rückkehrer vor der Winterpause besonders gefordert ist. WELT · WELT Schalke beendet Sieglosserie mit Auswärtssieg beim HSV 12.12.2026 — Zehn Pflichtspiele lang hatte Schalke 04 nicht mehr gewonnen. Im Freitagsspiel beim Hamburger SV gelingt den Königsblauen nun die ... 0:17 RevierSport online Bundesliga: Schalke-Sieg irritiert HSV-Trainer – Torwart übt deutliche Kritik 13.12.2026 — Der Hamburger SV hat sein letztes Bundesliga-Heimspiel des Jahres mit 1:3 gegen den FC Schalke 04 verloren. Die Enttäuschung war g... t-online – Hamburg Verkehrschaos am Volkspark droht: HSV warnt Fans vor Anreise zum Heimspiel 11.12.2026 — Der Hamburger SV zählt zu den größten Vereinen Deutschlands. Alle wichtigen Meldungen rund um die \"Rothosen\" gibt es im Newsticker... BILD HSV-Doku mit Oma Brigitte! So privat ist Rembergs Kreuzband-Reha 13.12.2026 — Der HSV im Doku-Fieber. Erst sorgte der Film „Always Hamburg“ (die 18 Monate bis zum Aufstieg in die Bundesliga im Mai 2025) für g... Moin Volkspark HSV nach Schalke",
+        "searchedAt": "2026-12-13T16:39:50.283Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-Token deferred (Hintergrund-Job)",
+            "1 Treffer ohne auflösbare URL verworfen"
+          ]
+        },
+        "wallTimeMs": 7820,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 732
+          },
+          {
+            "name": "serp-wait",
+            "ms": 206,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 6246
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 529
+          },
+          {
+            "name": "snapshot",
+            "ms": 90
+          }
+        ]
+      },
+      "durationMs": 7825
+    },
+    {
+      "team": "VfB Stuttgart",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "ok",
+      "top": {
+        "title": "So läuft die Auslosung für das DFB-Pokal-Viertelfinale",
+        "url": "https://www.vfb.de/de/vfb/aktuell/neues/profis/2627/faq-zur-dfb-pokalauslosung/",
+        "snippet": "vor 4 Stunden — Der VfB ist erstmals doppelt im Viertelfinale des DFB-Pokals vertreten. Sowohl die Jungs als auch die Mädels aus Cannstatt blicken gespannt auf ",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "VfB Stuttgart News",
+        "results": [
+          {
+            "position": 1,
+            "title": "So läuft die Auslosung für das DFB-Pokal-Viertelfinale",
+            "url": "https://www.vfb.de/de/vfb/aktuell/neues/profis/2627/faq-zur-dfb-pokalauslosung/",
+            "snippet": "vor 4 Stunden — Der VfB ist erstmals doppelt im Viertelfinale des DFB-Pokals vertreten. Sowohl die Jungs als auch die Mädels aus Cannstatt blicken gespannt auf ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESigEBxCJF1x7Dfjv743jFXe63HcZL2DV-0dqdbDUaZJ34euKq7RyG8nU0x3UEvZjtd40ArkXTSwGWxMFfHERAPwn1RJyqJa66R1WVyC2_Ad5mqCHxt8SNsLRsasw4fSKKEbZi8c1dPFyYmGlEXKRHN2S6CGj94_VIFmKVeduFvjIy2RvyigEcofxvJ0M&gsessionid=kikmzoln4Xx3jLoZjrN95VeN6iYLqDz58WHLimmShYUFsH4cOkjaug"
+          },
+          {
+            "position": 2,
+            "title": "VfB Stuttgart: Aktuelle News und Infos",
+            "url": "https://www.t-online.de/themen/vfb-stuttgart/",
+            "snippet": "vor 10 Stunden — UEFA bestraft VfB Stuttgart: Keine Auswärtsfans in Eindhoven. Jeff Chabot (li.) neben Teamkollege Ermedin Demirović: Der Abwehrspieler fällt länger aus. VfB ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESaAHEIkXXSo1s2PBsbxpUr1kAwwDpk9f5G7lIbf8zK1MJZ7AqBFeEU0iqLTeHlzGi5sfojMpAh2MUP33L8z_HiuzGXjOAIhg8PRNmASkbNWQHgBrfiivLKqFJbs1ruj0ydv3_bDkOGLfP&gsessionid=kikmzoln4Xx3jLoZjrN95VeN6iYLqDz58WHLimmShYUFsH4cOkjaug"
+          },
+          {
+            "position": 3,
+            "title": "News über den VfB Stuttgart",
+            "url": "https://www.zvw.de/vfb-stuttgart/",
+            "snippet": "VfB Stuttgart - News, Transfers und mehr · Nächste VfB-Pleite: Union-Spiel wird zum Lackmustest für Stimmung in Stuttgart · VfB-Noten zur Lille-Pleite: Nächster ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESXAHEIkXXotkwDlLmMc9GWrDscozS_-aYLBURxmDE-HzfXTZu-NV_f0LG4D_alf0xjw5AQgj4ynb9s0O-HKV5PMUpay_Vivui6_yGmt_u7aSQxGQ5A5B7s3OjIfxF&gsessionid=kikmzoln4Xx3jLoZjrN95VeN6iYLqDz58WHLimmShYUFsH4cOkjaug"
+          }
+        ],
+        "aiSummary": "Jamie Leweling steht beim VfB Stuttgart unter Vertrag (Laufzeit bis Juni 2029) und ist deutscher Fußball-Nationalspieler. Aktuell sorgen vor allem Spekulationen um einen möglichen Wintertransfer sowie seine Einsatzzeiten und Statistiken in der Saison 2026/27 für Schlagzeilen. Wikipedia +4 Aktuelle Situation & Transfergerüchte Winterwechsel im Gespräch: Laut Berichten von Goal und Sport Bild ist die AS Rom weiterhin an einer Verpflichtung interessiert. Schon im Sommer gab es Gerüchte um ein Angebot und eine Ablöse von rund 35 Millionen Euro, das Leweling damals ablehnte – was er Medienberichten zufolge inzwischen bereut. Rolle beim VfB Stuttgart : Leweling pendelt in Stuttgart häufig zwischen Startelf und Ersatzbank und hat keinen unangefochtenen Stammplatz. Zudem gibt es Berichte, dass Stuttgart ab dem 1. Januar 2027 bei einer Ablöse ab 30 Millionen Euro gesprächsbereit sein könnte, um Sommereinkäufe gegenzufinanzieren . sport.de +1 Einsatzzeiten & Saisonstatistik (2026/27) Bundesliga (2026/27): 12 Einsätze, 1 Tor, 1 Vorlage und 644 Spielminuten (davon 5-mal eingewechselt, 6-mal ausgewechselt). UEFA Champions League (2026/27): 6 Einsätze, 1 Tor und 302 Spielminuten. Zuletzt kam er am 9. Dezember 2026 beim 0:1 gegen LOSC Lille nach einer Einwechslung 45 Minuten zum Einsatz. DFB-Pokal (2026/27): 1 Einsatz mit 90 Minuten und 1 Gelber Karte. Wikipedia Jamie Leweling – Wikipedia Jamie Leweling: deutscher Fußballspieler (* 26. Februar 2001 in Nürnberg), Mittelfeld, Rechtsaußen, 184 cm; Vater Ghanaer, Mutter ... Transfermarkt Jamie Leweling - Spielerprofil 26/27 | Transfermarkt Jamie Jaleel Jeremy Leweling (#18): Geb. 26.02.2001 (25), Nürnberg; Staatsbürgerschaft Deutschland, Ghana; Nationalspieler Deutsch... sport.de VfB Stuttgart stellt Leweling ins Winter-Schaufenster VfB Stuttgart: Jamie Leweling steht ab 1. Januar 2027 für mindestens 30 Millionen Euro zum Verkauf, um Ausgaben des 55-Millionen-E... Goal.com Nach Absage: Transferspur bei DFB-Star des VfB Stuttgart wird ... Bist du 24 oder älter? Hilf uns, Dein Alter zu bestätigen, indem Du eine ehrliche Antwort gibst. Diese Seite enthält Werbung für G... Google Google Sports Data This response uses data provided by Google Sports",
+        "searchedAt": "2026-12-13T16:39:48.040Z",
+        "source": "google",
+        "status": {
+          "level": "ok",
+          "notes": []
+        },
+        "wallTimeMs": 4044,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 495
+          },
+          {
+            "name": "serp-wait",
+            "ms": 194,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 2921
+          },
+          {
+            "name": "extract",
+            "ms": 4
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 355
+          },
+          {
+            "name": "snapshot",
+            "ms": 61
+          }
+        ]
+      },
+      "durationMs": 4048
+    },
+    {
+      "team": "1. FC Köln",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "System-Opfer beim 1. FC Köln mit Tor-Bewerbung an ...",
+        "url": "https://www.express.de/sport/fussball/1-fc-koeln/system-opfer-beim-1-fc-koeln-mit-tor-bewerbung-an-wagner-1438947",
+        "snippet": "vor 8 Stunden — Nach einer langen Durststrecke und Verletzungspause meldet sich Ragnar Ache mit einem Tor für den 1. FC Köln gegen RB Leipzig zurück.",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "1. FC Köln News",
+        "results": [
+          {
+            "position": 1,
+            "title": "System-Opfer beim 1. FC Köln mit Tor-Bewerbung an ...",
+            "url": "https://www.express.de/sport/fussball/1-fc-koeln/system-opfer-beim-1-fc-koeln-mit-tor-bewerbung-an-wagner-1438947",
+            "snippet": "vor 8 Stunden — Nach einer langen Durststrecke und Verletzungspause meldet sich Ragnar Ache mit einem Tor für den 1. FC Köln gegen RB Leipzig zurück.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESrAEBxCJF12R2vsn7qlzMheLDeVvjn3esswgO_ebe1TF62KWYakig-4lboTGDJt39GCzFwbWi-c5JtLksNWV_67eMP28GohjVx-Qr7GpjLaiQngUUrYZMFqNQztzT1PW3LzKCbNoY_GMFW88yVz7xg7TvmpcN2pQ--5ZIYXgeD_G3jgT0s-7URav_OZBRnvBUgyu8S_6TTU2BH363Phyq4apW_47TGrpkxkLuMlnp&gsessionid=2QMzAUwc203oEXcmCuIGjCBMQhXH1SyzBhfuWGBdM5JhSkzjgI7Yyg"
+          },
+          {
+            "position": 2,
+            "title": "Bayern-Gerüchte um Juwel des 1. FC Köln",
+            "url": "https://www.sport.de/news",
+            "snippet": "vor 6 Stunden — Offensiv-Juwel Mikey Moore vom 1. FC Köln wird mit dem FC Bayern in Verbindung gebracht. \"Bild\" spekuliert, der von Tottenham Hotspur in die ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESkwEBxCJF1w7pTQTf-Di8quqeY1ymnymiJz2i5Nr7zvQ6uAFBc-sw0gSTBT2MAxSrZHzoLSWwcP-hYKC7Xp3WGbnO9PYREpOxVBT4ycR83CxrCjsoPotPQkGsuaMTwdO8oD84kv6YxFZHPK0yBfVcmceh-02fYthPxfTbcAe8f_OLg1DnLK8_6fikNJmj3mnaQzxAiL8&gsessionid=2QMzAUwc203oEXcmCuIGjCBMQhXH1SyzBhfuWGBdM5JhSkzjgI7Yyg"
+          },
+          {
+            "position": 3,
+            "title": "1. FC Köln",
+            "url": "https://www1.wdr.de/sport/fc-koeln",
+            "snippet": "News und Infos zum 1. FC Köln: Spielberichte und Analysen, Nachrichten zu Transfers und Transfergerüchten und zu Verletzungen beim FC.",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESaAHEIkXXQvt1x-0v5c37SZsRrbYVjStMFC6YQrEXKsKveWrrZ_LTJjmpAcxjCci81S30LdnlgAiAbu8TgbNUfiJ8fmFhVjJMBfeaPX520BOoh7ShUswP01S59JpO3cdtUi6YYYEnHLxh&gsessionid=2QMzAUwc203oEXcmCuIGjCBMQhXH1SyzBhfuWGBdM5JhSkzjgI7Yyg"
+          }
+        ],
+        "aiSummary": "Der 1. FC Köln hat in der Bundesliga am Samstag einen überraschenden 4:1-Heimsieg gegen RB Leipzig gefeiert und damit auf 16 Punkte sowie Platz elf geklettert . sportschau.de FC Bayern: Ist dieser Köln-Star schon einer für die Bayern? vor 5 Stunden BILD Duell um Europa: Kann der FC im Derby den Anschluss an oben halten? vor 2 Stunden geissblog Hier läuft 1. FSV Mainz 05 vs. 1. FC Köln im Stream vor 4 Stunden sport.de (k+) Kleine Schritte, großes Spektakel: Die Faktoren hinter Kölns Entwicklung vor 6 Stunden Kicker 1. FC Köln: Erfolgsgarant Ron-Robert Zieler: „Ich habe es genossen“ vor 3 Stunden General-Anzeiger Bonn Mit Moore und El Mala - 1. FC Köln zu schnell für RB Leipzig vor 23 Stunden sportschau.de Bundesliga - So lief 1. FC Köln vs. RB Leipzig heute live im Ticker: Effzeh überrumpelt müde Leipziger dank Moore vor 23 Stunden Eurosport Nach Köln-Klatsche: RB-Star stellt sich schützend vor angezählten Demichelis vor 8 Stunden RBLive Englische Medien: Die Bayern wollen Mikey Moore – was dafür und was dagegen spricht vor 2 Stunden come-on-fc.com 1. FC Köln entthront Werder Bremen - Dynamo Dresden wird Dritter vor 1 Tag MDR.de Bundesliga & Team 4:1 gegen RB Leipzig: Mikey Moore (5., 32.), Said El Mala (36., Foulelfmeter) und Ragnar Ache (73.) trafen für Köln; Torwart Ron-Robert Zieler überzeugte als Rückhalt. Trainer René Wagner: Nach zuletzt turbulenten Wochen samt DFB-Pokal-Aus in Kiel und „Wagner raus“-Rufen nach der Niederlage in Augsburg lobt die Analyse nun die Entwicklung des Kaders. Nächstes Spiel: Am Samstag, 19. Dezember 2026 (15:30 Uhr), tritt Köln auswärts beim 1. FSV Mainz 05 an. sportschau.de +4 Weitere aktuelle Berichte und Hintergründe findest du auch auf der WDR 1. FC Köln-Seite . WDR Die Pressekonferenz nach dem Heimerfolg ordnet den Auftritt gegen Leipzig direkt ein: 14:22 \"I'm happy for the team\" - Post-match press conference vs. Leipzig 16.914 Aufrufe · vor 21 Stunden YouTube · 1. FC Köln FC-Frauen & Turniere Frauen-Bundesliga: Die Kölnerinnen blicken auf das Derby in Leverkusen und das letzte Heimspiel des Jahres gegen den VfB Stuttgart mit Blick auf die Tabellenregion um Europa. Nachwuchs / Turnier: Der 1. FC Köln gewann die 15. Auflage des Walter-Fritzsch-Turniers in Dresden. MDR.de +1 Möchtest du mehr Details zu einem bestimmten Bereich, etwa: Spielbericht & Statistiken zum Leipzig-Sieg Nächstes Spiel in Mainz (TV/Stream, Kader) FC-Frauen und kommende Termine sportschau.de Mit Moore und El Mala - 1. FC Köln zu schnell für RB Leipzig Zieler ein starker Rückhalt Mit Moore und El Mala - 1. FC Köln zu schnell für RB Leipzig. ... Der 1. FC Köln hat in der Fußball-Bu... WDR 1. FC Köln 1. FC Köln: WDR-Berichterstattung zu Spielberichten, Analysen, Transfers, Transfergerüchten und Verletzungen. Trainer und Personal... sportschau.de 1. FC Köln: News, Ergebnisse & Spielplan des 1. FC Köln | sportschau.de 1. FC Köln: Verliert erneut gegen FC Augsburg nach späten Gegentoren und Sosa-Eigentor; \"Wagner raus\"-Rufe; Trainer René Wagner kü... MDR.de 1. FC Köln entthront Werder Bremen - Dynamo Dresden wird Dritter Auch die 15. Auflage des Walter-Fritzsch-Turniers in der Dresdner Ballsportarena begeisterte. Am Ende setzte sich der 1. FC Köln d... sport.de Hier läuft 1. FSV Mainz 05 vs. 1. FC Köln im Stream Wo läuft FSV Mainz 05 vs. 1. FC Köln live im TV und Stream? ... Der 1. FSV Mainz 05 empfängt am 14. Bundesliga-Spieltag den 1. FC ... General-Anzeiger Bonn 1. FC Köln: Erfolgsgarant Ron-Robert Zieler: „Ich habe es genossen“ 1. FC Köln: FC siegt gegen Leipzig dank Zieler. geissblog Duell um Europa: Kann der FC im Derby den Anschluss an oben halten? Ein kleines Weihnachtsgeschenk? Eine Woche nach dem Derby beendet der FC die Hinrunde mit dem letzten Heimspiel 2026 gegen den Auf... Kicker (k+) Kleine Schritte, großes Spektakel: Die Faktoren hinter Kölns Entwicklung Fast alle Spieler entwickeln sich. Typisch Wagner. Der FC-Coach mahnt im Moment des Triumphs und bleibt ruhig im Moment des Debake... Alle anzeigen Weniger an",
+        "searchedAt": "2026-12-13T16:39:50.786Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 5330,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 1137
+          },
+          {
+            "name": "serp-wait",
+            "ms": 176,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 3390
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 512
+          },
+          {
+            "name": "snapshot",
+            "ms": 99
+          }
+        ]
+      },
+      "durationMs": 5341
+    },
+    {
+      "team": "SC Paderborn",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "News-Profis - Profis - Teams",
+        "url": "https://www.scp07.de/Teams/Profis/News-Profis/",
+        "snippet": "Die Stimmen zum 1:4 gegen Elversberg · Mattes Hansen setzt sich im Duell um den Ball gegen seinen Gegenspieler aus Elversberg durch.",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "SC Paderborn News",
+        "results": [
+          {
+            "position": 1,
+            "title": "News-Profis - Profis - Teams",
+            "url": "https://www.scp07.de/Teams/Profis/News-Profis/",
+            "snippet": "Die Stimmen zum 1:4 gegen Elversberg · Mattes Hansen setzt sich im Duell um den Ball gegen seinen Gegenspieler aus Elversberg durch.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESaQHEIkXXiVa0PArnEnYbgzgK957ZP0Y0A3_yZ6PCK4viTAbLPz_ixD90d9fKwBNrwOTcI4be92lTmcVw0OwqD8hQ_Ss7_h6kfVoJXS27fIs1GzeqSjp151m9lSx1Wz4z-JsavDGDhhGrJA&gsessionid=CmNHt6XWbFs9ktp7UJemS3dsYvgENsj9yN05i02404xD5LWNtHvpBQ"
+          },
+          {
+            "position": 2,
+            "title": "SC Paderborn 07 U21 - SV Rödinghausen: Doppelpack",
+            "url": "https://www.welt.de",
+            "snippet": "vor 1 Stunde — Nyamekye Awortwie-Grant machte in der 52. Minute das 2:1 des SC Paderborn 07 U21 perfekt. Wenig später kamen Marius Luca Bauer und Niklas ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESigIBxCJF1-sW8CXUfh1A6yAheTEUnza2FrYuSDbONmcWZ2wwPJgb0XUeg5uaPm1e-ZeA11fmsRUHHlo86RbQSgLipO8YLpHkx4DPzxXmB1fG7IyFJJuslnH9LaNr487HQvSQZ8_SuM0yO6aekXZeYVg2SB1vHiJsnH605_fwV42-uFPoh5ieZuGIcDxxZ7XNnlfDVptWRYe1Z2NTa3BGhRNmhkLCbNmMsW4gZWMinG_YKvNYWyjFXrjMJAj108RlgCvf_z7ZNtoSQa9SpC_TrbVs6zBdBLWYRPPTZxJK09sr1sxljzmlKISUDAdifuDm5QCmaCMsOVginJLYu3uvNzeNn8ShKzD5717uCw&gsessionid=CmNHt6XWbFs9ktp7UJemS3dsYvgENsj9yN05i02404xD5LWNtHvpBQ"
+          },
+          {
+            "position": 3,
+            "title": "SC Paderborn 07 News | Aktuelle Nachrichten & Infos",
+            "url": "https://www.kicker.de/sc-paderborn-07/team-news",
+            "snippet": "Elversberg siegte im Aufsteigerduell in Paderborn souverän mit 4:1 und auch in dieser Höhe verdient. Einem Doppelschlag kurz vor dem Kabinengang ließen die ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESagHEIkXXhul8ugvoQci8R02_BRUq3PrVXCpzSpHiopHP_Q560YF_g3RuNdNRyu6-3Alp5tHKLXQUMsw-bdmPNbZp4XvuhY3_GjVH1ZYjodWTtd8V8wC9QHanv3bRGgZkwIktCylLs13WR7o&gsessionid=CmNHt6XWbFs9ktp7UJemS3dsYvgENsj9yN05i02404xD5LWNtHvpBQ"
+          }
+        ],
+        "aiSummary": "für „SC Paderborn News“ Der SC Paderborn 07 hat am 12. Dezember 2026 am 13. Bundesliga-Spieltag eine deutliche 1:4-Heimniederlage gegen die SV Elversberg kassiert und rutscht mit 13 Punkten auf Platz 14 ab , während die U21 am 13. Dezember in der Regionalliga West mit 3:1 gegen den SV Rödinghausen gewann. SR.de +2 So lief das Bundesliga-Duell SC Paderborn vs. SV Elversberg: Freche Elv nimmt Kurs auf Europa - SCP mit Ehrentreffer vor 1 Tag Eurosport 6:43 SC Paderborn 07 II vs. SV Rödinghausen | Regionalliga West by LEAGUES | Video vor 48 Minuten Kicker Live Liveticker | SC Paderborn 07 II - SV Rödinghausen 3:1 | 20. Spieltag | Regionalliga West 2026/27 vor 2 Stunden Kicker SC Paderborn 07 U21 - SV Rödinghausen: Doppelpack: Millgramm schießt Paderborn zum Sieg - Regionalliga West vor 1 Stunde WELT Kauftipps bis 2 Mio. vom BVB, VfB Stuttgart, SC Paderborn & Union Berlin vor 3 Stunden ComunioMagazin Souveräner Auftritt vor 2 Stunden SC Paderborn 07 Francis Onyeka gelingt Sahne-Tor! SV Elversberg vermöbelt SC Paderborn vor 1 Tag SPOX Liveticker | SC Paderborn 07 - SV Elversberg | Spieltag 13 | Bundesliga | Saison 2026/27 vor 1 Tag Bundesliga | official website SV Elversberg schießt SC Paderborn mit 4:1 ab vor 1 Tag SR.de SC Paderborn gegen Elversberg: \"Von Abstiegsaspirant 1 zu Abstiegsaspirant 2\" vor 2 Tagen Radio Hochstift Bundesliga: 1:4 gegen SV Elversberg Spielverlauf: Elversberg entschied die Partie mit frühen Treffern jeweils vor und nach der Halbzeitpause. Deniz Zeitler gelang in der 81. Minute lediglich der Ehrentreffer für Paderborn. Bundesliga | official website +1 Stimmung & Lichtblick: Trainer Ralf Kettemann zeigte sich nach dem Auftritt unzufrieden mit der Gesamtleistung. Der 20-jährige Leihspieler Deniz Zeitler empfahl sich durch seinen Treffer erneut für mehr Spielzeit. SR.de +1 Tabellensituation: Nach dem Rückschlag (13 Punkte, Platz 14) muss der SCP den Blick wieder verstärkt nach unten richten, nachdem man zuletzt unter anderem ein 8:1 gegen Schalke 04 und ein knappes 0:1 beim FC Bayern erlebt hatte. SC Paderborn 07 +1 Stimmen zum Spiel gegen die SV Elversberg liefert dieses Interview: 11:44 „In allen Belangen zu wenig“ | SC Paderborn 07 - SV Elversberg vor 21 Stunden YouTube · Sky Sport Bundesliga U21 in der Regionalliga West Am Sonntag, den 13. Dezember 2026, feierte SC Paderborn 07 II am 20. Spieltag der Regionalliga West einen souveränen 3:1-Heimsieg gegen den SV Rödinghausen: SC Paderborn 07 +2 Minute Spielstand Torschütze (Team) 10. 1:0 Albert Millgramm (Paderborn II) 17. 1:1 Luis Frieling (Rödinghausen) 52. 2:1 Nyamekye Awortwie-Grant (Paderborn II) 78. 3:1 Albert Millgramm (Paderborn II) Möchtest du weitere Details zu einem bestimmten Bereich, wie etwa: Nächste Spiele und Termine des SCP Kader- und Personalnews rund um das Team von Ralf Kettemann Statistiken oder die aktuelle Bundesliga-Tabelle Damit ich dir gezielt die passenden Infos zusammenstellen kann. Geteilt 0 Dateien SC Paderborn 07 News-Profis - Profis - Teams - SC Paderborn 07 News-Profis (SC Paderborn 07): Spielberichte, Stimmen und Zahlen zu 0:1 beim FC Bayern München (Felix Götze, Clemens Lippmann, Tja... SR.de SV Elversberg schießt SC Paderborn mit 4:1 ab 12.12.2026 — Die SV Elversberg mischt die Bundesliga weiter auf. Zwei SVE-Doppelschläge nach und vor der Pause entschieden das Aufsteigerduell ... SC Paderborn 07 Souveräner Auftritt 13.12.2026 — Am 20. Spieltag der Regionalliga West hat unsere U21 am Sonntag mit 3:1 (1:1) gegen den SV Rödinghausen gewonnen. WELT SC Paderborn 07 U21 - SV Rödinghausen: Doppelpack: Millgramm schießt Paderborn zum Sieg - Regionalliga West 13.12.2026 — Für den SV Rödinghausen gab es in der Partie gegen den SC Paderborn 07 U21, an deren Ende eine 1:3-Niederlage stand, nichts zu hol... ComunioMagazin Kauftipps bis 2 Mio. vom BVB, VfB Stuttgart, SC Paderborn & Union Berlin 13.12.2026 — Ein Routinier des BVB profitiert von einer Verletzung, ein Youngster spielt sich beim SC Paderborn in den Vordergrund. Vier Kaufti",
+        "searchedAt": "2026-12-13T16:39:51.378Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 4417,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 724
+          },
+          {
+            "name": "serp-wait",
+            "ms": 192,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 2911
+          },
+          {
+            "name": "extract",
+            "ms": 6
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 480
+          },
+          {
+            "name": "snapshot",
+            "ms": 91
+          }
+        ]
+      },
+      "durationMs": 4421
+    },
+    {
+      "team": "TSG Hoffenheim",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Die TSG-Startelf gegen München",
+        "url": "https://www.tsg-hoffenheim.de/aktuelles/news/2026/12/die-tsg-startelf-gegen-muenchen",
+        "snippet": "vor 1 Stunde — Diese Startelf schickt Chris Ilzer gegen den FC Bayern München auf den Platz: Baumann – Coufal, Hranáč, Machida, M. Rots – Avdullahu, ...",
+        "resolvedVia": "goto"
+      },
+      "response": {
+        "query": "TSG Hoffenheim News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Die TSG-Startelf gegen München",
+            "url": "https://www.tsg-hoffenheim.de/aktuelles/news/2026/12/die-tsg-startelf-gegen-muenchen",
+            "snippet": "vor 1 Stunde — Diese Startelf schickt Chris Ilzer gegen den FC Bayern München auf den Platz: Baumann – Coufal, Hranáč, Machida, M. Rots – Avdullahu, ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESjwEBxCJF1xL8czsIumq7w8StNBGdY07RDFVdFxGJ88yGRMJGROQrcmJSuy6gS-ikJ2pCBkYCehIS4k6XwjtO_qNPd12epgzRGoZmFFXC7qYlz75xq243b2XhRs_eGJFz3IYYZVbRA0T6gQk52H5IrmVeO2hFjfeQr5fps3a05akxbMbLndJEN_04FL5DyKcSOQ&gsessionid=EqF5wKHki9FkSYP6Nr1oQkzhpxDAm7VJ-ORMquF5XTfs9NL6USooSA"
+          },
+          {
+            "position": 2,
+            "title": "TSG Hoffenheim News | Aktuelle Nachrichten & Infos",
+            "url": "https://www.kicker.de/tsg-hoffenheim/team-news",
+            "snippet": "Mit dem beeindruckenden 4:1 in Anderlecht hat die TSG Hoffenheim nicht nur ihre Chancen in der Europa League erheblich verbessert. Die Kraichgauer haben damit ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESaQHEIkXXUZ8X6LF0hqOfhw7FidDBv6DHyd3vBzZon1vvueGSEVMyfaqS1Q5t_cIN0rafOlknXDSpkloITe_mysBAocjv6WpSkJ7xkKeY-LjSU1-r7UHPkyyFBYl9oiR-82GgbfYNXWxy8g&gsessionid=EqF5wKHki9FkSYP6Nr1oQkzhpxDAm7VJ-ORMquF5XTfs9NL6USooSA"
+          },
+          {
+            "position": 3,
+            "title": "TSG 1899 Hoffenheim: Aktuelle News, Transfergerüchte & ...",
+            "url": "https://www.bild.de/sport/fussball/hoffenheim/startseite-tsg-hoffenheim-31074440.bild.html",
+            "snippet": "Hoffenheim siegt 3:1: Ilzer gewinnt gegen seine alte Liebe · DFB: Bei der EM nächstes Jahr – deutscher U21 droht Horror-Gruppe! Bei der EM ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESlQEBxCJF19c24OsEjQRVlefmT8pik3h8k2bdM8UqDHGCWdJRu-IraXxknAT-guNU35cmGf7xleXEes827cBsP3_cpFmFcb14knMn91AScUbhizUxvq3TOqOwPEWEDxDz398HmpHfXiBntSiR6l01SEIRhF0OY95CMSWpY3mNhEfRbjifQwR06sI1-aoc598Pzc0cinoRwg&gsessionid=EqF5wKHki9FkSYP6Nr1oQkzhpxDAm7VJ-ORMquF5XTfs9NL6USooSA"
+          }
+        ],
+        "aiSummary": "Für die laufende Saison 2026/27 gab es bei der TSG Hoffenheim bereits zahlreiche Abgänge – das Wintertransferfenster 2027 steht noch bevor . Sky.de +1 Wichtige Abgänge der Saison 2026/27 Bazoumana Touré (Linksaußen) – zu Newcastle United Grischa Prömel (Mittelfeld) – zum VfB Stuttgart Haris Tabaković (Sturm) – zu RB Salzburg Muhammed Damar (Offensives Mittelfeld) – zum VfL Wolfsburg Attila Szalai (Abwehr) – zu Pogoń Stettin Ihlas Bebou (Sturm) – vereinslos Cole Campbell (Sturm) – zur SV 07 Elversberg Umut Tohumcu (Mittelfeld) – per Leihe zu RB Salzburg sportschau.de +4 Aktuelle Gerüchte und Wechsel-Updates findest du laufend bei kicker Transfer-News und der Sportschau-Wechselbörse . Kicker +1 sportschau.de Die Zu- und Abgänge der TSG Hoffenheim zur Saison 2026/27 | sportschau.de Wechselbörse Die Transfers der TSG Hoffenheim zur Saison 2026/27. ... Table_title: Alle Zu- und Abgänge der TSG Hoffenheim zur Sai... Sky.de Fixe Transfers Winter 2027: Alle Wechsel in Bundesliga & 2 ... Wer wechselt im Winter 2027? Hier gibt es alle fixen Transfers in der Bundesliga und 2. Bundesliga für die Saison 2026/27 im Überb... Kicker TSG Hoffenheim Transfer-News & Gerüchte vom 04.12.2026 - kicker TSG Hoffenheim Transfers: Arthur Chaves (Leihe an Botafogo bis Ende 2027, 1,5 Mio. Euro Leihgebühr, Kaufverpflichtung 6 Mio. Euro) RND.de Warum die Bundesliga-Saison 2026/2027 für die TSG Hoffenheim ein Misserfolg wird TSG Hoffenheim: Misserfolgsprognose für die Bundesliga-Saison 2026/2027 aufgrund des Verkaufs von Linksaußen Bazoumana Touré (50 M... fussballdaten.de 1899 Hoffenheim: Transfers 2026/27 – Zugänge & Abgänge - Fussballdaten Zu- und Abgänge 2026/2715 Zugänge · 19 Abgänge · Ø Alter 21,7 / 23,9. Bundesliga-Transfers. 1899 Hoffenheim hat in der Saison 2026... weltfussball.de TSG Hoffenheim Transfers 2026/2027: Zugänge & Abgänge Abgänge ; 07/2026, Bosnien-Herzegowina · Haris Tabaković, ST, RB Salzburg · RB Salzburg. 07/2026, Ungarn · Attila Szalai, AB, Pogo... Transfermarkt TSG 1899 Hoffenheim - Transfers 26/27 - Transfermarkt Abgänge ; Attila Szalai. Innenverteidiger. 28. Pogon Stettin. Polen Ekstraklasa ; Grischa Prömel. Zentrales Mittelfeld. 31. VfB St... www.transfermarkt.de TSG 1899 Hoffenheim - Transfers 26/27 - Transfermarkt Table_title: Abgänge Table_content: | Spieler | Alter | Aufnehmender Verein | | --- | --- | --- | | Bazoumana Touré Linksaußen | 2...",
+        "searchedAt": "2026-12-13T16:39:51.778Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "6 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 3282,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 747
+          },
+          {
+            "name": "serp-wait",
+            "ms": 204,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 1779
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 478
+          },
+          {
+            "name": "snapshot",
+            "ms": 57
+          }
+        ]
+      },
+      "durationMs": 3286
+    },
+    {
+      "team": "Schalke 04",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Königsblaue News aus erster Hand - Fußball - Schalke 04",
+        "url": "https://schalke04.de/Aktuelles",
+        "snippet": "Alle News rund um den FC Schalke 04: Aktuelle Nachrichten, Spielberichte, Highlights, Transfers, Interviews, Faninfos und vieles mehr auf einem Blick.",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "Schalke 04 News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Königsblaue News aus erster Hand - Fußball - Schalke 04",
+            "url": "https://schalke04.de/Aktuelles",
+            "snippet": "Alle News rund um den FC Schalke 04: Aktuelle Nachrichten, Spielberichte, Highlights, Transfers, Interviews, Faninfos und vieles mehr auf einem Blick.",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESZQHEIkXXGih6HzD8qi5JuGNDfjr7Z0bzx5XjDR5AhlkmhUHNdxrZRYy1pOugAu1nKFAq0Yl_dj50SP1_FpJX5-oFzLgJ5cMlrm0JpqDC3DEk-6EwRR3Nxl5H0B-5BM6NCr55qY_5&gsessionid=tUGdMSSSLKu9NyKGRMszYdJ3H2YBG4mEc_Ul0zSIsPLhP8R-GRVmsQ"
+          },
+          {
+            "position": 2,
+            "title": "Sky-Kommentator empört mit Aussagen Schalke-Fans",
+            "url": "https://www.derwesten.de/sport/fussball/s04/schalke-schmidt-sommerfeld-gelsenkirchen-fans-id302216305.html",
+            "snippet": "vor 21 Stunden — Schalke 04 News heute: Irre Serie geht weiter ++ S04-Konkurrenz gewinnt nicht · FC Schalke 04 – Transfer-News: Ex-Bundesliga-Stürmer im Winter?",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESpQEBxCJF15lozfyUv4CByyIAXLaQ416Dh7uu5paHFVJ2dI4ISO7vGRB2XlMYOwoRIo-y2UQGeRWJrKKCoBJ_3FHNccJDon0-lBuVPn22ZIgqeXBzYcUtfKyOz-W1JCVQuYVrXTl7iJI5m7EJMwIwFFMz9k74TOMclasJjPZ8r3OSxfpt0pG67CzeHDIToiL6cNJtTimXUFpenROlsrpeKtciKr9t9cU&gsessionid=tUGdMSSSLKu9NyKGRMszYdJ3H2YBG4mEc_Ul0zSIsPLhP8R-GRVmsQ"
+          },
+          {
+            "position": 3,
+            "title": "FC Schalke 04",
+            "url": "https://www1.wdr.de/sport/schalke/index.html",
+            "snippet": "vor 21 Minuten — News und Infos zum FC Schalke 04: Spielberichte und Analysen, Nachrichten zu Transfers und Transfergerüchten und zu Verletzungen beim S04.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESZwHEIkXXuVntqRKbacCcOWdZUd5orIAi_Qq5Um83r0Bd4LcFR6etjaYJ7mHNItnx5IMnjob2F1Q6Mz7T2LD49CEDWfZ8t449bErtMEyzqwnStgev2rhWyMowXkVJZdhTpxN1z8fmjhs&gsessionid=tUGdMSSSLKu9NyKGRMszYdJ3H2YBG4mEc_Ul0zSIsPLhP8R-GRVmsQ"
+          }
+        ],
+        "aiSummary": "Für den anstehenden Winter-Transfermarkt (Januar 2027) gibt es beim FC Schalke 04 noch keine offiziell bestätigten Neuzugänge , sondern vor allem Gerüchte und Personalspekulationen – darunter auch Absagen wie bei Pablo Rodriguez . Aktuelle Winter-Gerüchte & Lage Pablo Rodriguez (kein Thema): Ein Wechsel des Offensivspielers von Lech Posen zu Schalke zeichnet sich laut Berichten nicht ab. Defensiv-Kandidaten im Gespräch: In Gerüchten tauchten zuletzt unter anderem Abwehrspieler wie Tim Oermann (Bayer Leverkusen) und Berkay Yilmaz (SC Freiburg) auf, während bei anderen Verteidiger-Kandidaten eine Winterleihe teils unwahrscheinlich wirkt. Kader- und Personalfragen: Parallel zu möglichen Zugängen werden auch Abgänge oder Kaderumbauten diskutiert, etwa rund um Edin Džeko . Mehr Details zu aktuellen Wechseln und Gerüchten findest du auch auf der kicker Transferseite des FC Schalke 04 und bei DerWesten . Kicker +1 Kicker FC Schalke 04 Transfer-News & Gerüchte vom 08.12.2026 - kicker Weitere Informationen * kicker App. * kicker+ (inkl. eMagazine) ... Werbung und Tracking: Um dir relevante Inhalte und personalisi... DerWesten Schalke 04 – Transfer-News: Blitz-Abschied von Dzeko möglich 10. Dezember: Aus einem möglichen Wechsel von Pablo Rodriguez zum FC Schalke 04 wird offenbar nichts. Nach Informationen von Sky S... YouTube · Schalke INSIDE 18:23 Schalke will Oermann! Kein Offensivzugang? Transfers zu ... RUHR24 Transfer-News zu Schalke 04: Aktuelle Transfergerüchte und Wechsel von heute – S04-News bei RUHR24 FC Schalke 04: Winter-Leihe eines Verteidiger-Kandidaten wird konkreter, wohl nicht nach Gelsenkirchen; Youri Mulder skizziert Tra... YouTube · Schalke INSIDE 2m Schalke sucht günstige Verstärkungen! Neuzugänge aus ...",
+        "searchedAt": "2026-12-13T16:39:58.122Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "5 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 8117,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 881
+          },
+          {
+            "name": "serp-wait",
+            "ms": 177,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 6573
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 414
+          },
+          {
+            "name": "snapshot",
+            "ms": 56
+          }
+        ]
+      },
+      "durationMs": 8120
+    },
+    {
+      "team": "Union Berlin",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Union Berlin: „Stellt sich über die Mannschaft“",
+        "url": "https://www.welt.de",
+        "snippet": "vor 9 Stunden — Die Krise von Union Berlin spitzt sich weiter zu. Auch unter dem neuen Trainer kann der freie Fall nicht gestoppt werden.",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "Union Berlin News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Union Berlin: „Stellt sich über die Mannschaft“",
+            "url": "https://www.welt.de",
+            "snippet": "vor 9 Stunden — Die Krise von Union Berlin spitzt sich weiter zu. Auch unter dem neuen Trainer kann der freie Fall nicht gestoppt werden.",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAES-gEBxCJF1z37AdCPc5h6qG7Lhj_Tzd3SXO7dz2LrDwVR8SkIFkqs40SAkPky8fPmlc-6sVR16iTu5dRvwus2_EPWVPBj7bZC-xvk0eg_3UIkV5fw8WV-pF7L6prAv6t16BtoLvXU6yUfSDcJliSOunFDD0X0oSgl2o6_TlO_MhvX2yNRtoAY5uaZDoN87NCgD231RXgqNkDehYXJv2oW_8XhSdtpF6E4u2CgqHetWvKQXHZTybv-kygOS2B11SX32msHovEqLh2X3zbRJjXVvQHCgv-BxgWMjUBHqmOpqeLUQLQMSsxpbF4hHBuVoyxZ_ARzxBFp48smyHkh&gsessionid=PCaybg2r97YOaXXGa8P04U5z_9Y7EEuAu-uok29I-IPGxRrQluOXeQ"
+          },
+          {
+            "position": 2,
+            "title": "1. FC Union Berlin: Aktuelle News, Transfergerüchte & mehr",
+            "url": "https://www.bild.de/sport/fussball/union-berlin/startseite-union-31148690.bild.html",
+            "snippet": "vor 32 Minuten — Video · „Berliner Großmannssucht“: Union droht Katastrophen-Szenario · Hammer-Transfer!: Union holt Deutschlands beste Keeperin · „Günther, das ist nicht okay“: ...",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESjgEBxCJF15sjRGeAIhHJhzqDQuKJ045CpH3ZgltuyIVMn7eJb2t7skffHAm5Y7fBV-kFWiLufUlO693zGIRb0339Apsi7IfDLphRdRSvdDLLM8pdl0Fty6Z60v2nUbJWES3J-mPNNa6ESc4JeeqKETlX2_PE3ik_H8cS3m1z7k-gYhIDAzcqbG73aoT4IkS-&gsessionid=PCaybg2r97YOaXXGa8P04U5z_9Y7EEuAu-uok29I-IPGxRrQluOXeQ"
+          },
+          {
+            "position": 3,
+            "title": "Startseite | 1. FC Union Berlin",
+            "url": "https://www.fc-union-berlin.de/",
+            "snippet": "vor 10 Stunden — Offizielle Webseite vom 1. FC Union Berlin - Hier gibt es alle News zum Fußballverein aus Berlin Köpenick, dem Union-Zeughaus und dem Stadion An der Alten ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESWgHEIkXX1Nbex2PLBhKOs9VcM9zFt2QKCKk6Kkx8IdDZ7j-Sfr-DpRIJGjy-v3Bw8DLgfep30QNu802dSFhgFqkRo7chgaOF-nYUh5-y2Mq8p2jrcmkULAxSUg&gsessionid=PCaybg2r97YOaXXGa8P04U5z_9Y7EEuAu-uok29I-IPGxRrQluOXeQ"
+          }
+        ],
+        "aiSummary": "Fest steht bisher kein neuer Spieler für die kommende Winterpause, und offizielle Verpflichtungsziele für den Januar 2027 hat der 1. FC Union Berlin noch nicht verkündet . Nach dem Trainerwechsel zu Jess Thorup (auf Mauro Lustrinelli) und der angekündigten Kaderverkleinerung dürften die Planungen erst richtig anlaufen . Kicker +1 Aktuell gibt es vor allem diese Punkte und Gerüchte rund um den Kader: Gerüchteküche: Auf Portalen wie Transfermarkt werden immer wieder Namen wie Emmanuel Godwin oder Maximilian Herwerth im Zusammenhang mit Zugängen genannt, handfeste Vollzugsmeldungen für den Winter gibt es aber nicht . Kaderumbau & Abgänge: Union setzt verstärkt auf Kostenkontrolle und Transfererlöse . Zuletzt wurden unter anderem Zugänge wie Kastriot Imeri , Felix Uduokhai , Michel Aebischer und Emmanuel Latte Lath geholt , während auf der Abgangsseite Namen wie Danilho Doekhi oder Ilyas Ansah im Raum standen bzw. den Verein verließen . Trainer- und Führungsebene: Mit Jess Thorup als neuem Chefcoach und dem kommenden Wechsel auf der Sportdirektoren-/Geschäftsführer-Position (Horst Heldt geht nach der Saison, Maximilian Hoffmann wird Sportdirektor) werden Wünsche für die Rückrunde oft neu bewertet . sportschau.de +7 Mehr dazu findest du auch laufend aktuell in den Transfer-News bei kicker . Kicker sportschau.de Die Zu- und Abgänge von Union Berlin zur Saison 2026/27 | sportschau.de Wechselbörse Die Transfers von Union Berlin zur Saison 2026/27. ... Table_title: Alle Zu- und Abgänge von Union Berlin zur Saison ... Kicker 1. FC Union Berlin Transfer-News & Gerüchte vom 08.12.2026 - kicker 1. FC Union Berlin: Jess Thorup neuer Chefcoach nach Mauro Lustrinelli; Sportchef Horst Heldt geht nach Saisonende, Maximilian Hof... Eiserne-Unioner.de 1. FC Union Berlin Transfergerüchte – Wer kommt & wer geht? 1. FC Union Berlin Transfergerüchte: Spekulationen, Wechselwahrscheinlichkeiten, abgeschlossene Transfers; Danilho Doekhi (RB Leip... Transfermarkt 1.FC Union Berlin - Gerüchte zum Verein - Transfermarkt Table_title: Gerüchte um Zugänge Table_content: | Spieler | Marktwert | Wertung | | --- | --- | --- | | Emmanuel Godwin Rechtes Mi... Berliner Zeitung Transfermarkt 2026: Wen der 1. FC Union Berlin ablösefrei holen könnte 1. FC Union Berlin: neuer Trainer Mauro Lustrinelli (ab 1. Juli), Geschäftsführer Horst Heldt, Dirk Zingler; Ziel ablösefreie oder... Fussball Transfers News Union Berlin: Transfernews und Gerüchte aktuell 1. FC Union Berlin News: Trainerwechsel mit Thorup, Lustrinelli-Rauswurf, Heldt-Abgang im Sommer, U19-Coach Härtel legt Amt nieder... BILD Union Berlin: Boss Dirk Zingler plant Transfererlöse schon für 2027 | Sport Union-Präsident Dirk Zingler erklärt, warum Transfererlöse fest eingeplant sind, wie Union bereits für 2027 plant und welche Rolle... sport.de ⚽ 1. FC Union Berlin - Fußball - Transfers 2026/2027 1. FC Union Berlin Transfers 2026/2027 (Deutschland, Fußball (M)): Zugänge (07/2026–09/2026): Kastriot Imeri (Young Boys), Felix U... OneFootball Unión plant 2027: sieben Abgänge, mindestens sechs Neuzugänge im ... Sieben Spieler werden Unión wohl verlassen. Ein zentraler Bestandteil der Planung ist die Verkleinerung des Kaders. Sieben Spieler...",
+        "searchedAt": "2026-12-13T16:39:58.067Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "7 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 6573,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 837
+          },
+          {
+            "name": "serp-wait",
+            "ms": 195,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 4890
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 576
+          },
+          {
+            "name": "snapshot",
+            "ms": 57
+          }
+        ]
+      },
+      "durationMs": 6577
+    },
+    {
+      "team": "Borussia Mönchengladbach",
+      "ok": true,
+      "problems": [],
+      "statusLevel": "degraded",
+      "top": {
+        "title": "Effenberg mahnt nach Gladbach-Wette: „Nicht mehr ...",
+        "url": "https://www.gladbachlive.de/News/Team%20und%20Trainer",
+        "snippet": "vor 6 Stunden — Gegen die formstarke Frankfurter Eintracht war das 2:2 von Borussia Mönchengladbach ein durchaus annehmbares Ergebnis – allerdings nur losgelöst",
+        "resolvedVia": "cite"
+      },
+      "response": {
+        "query": "Borussia Mönchengladbach News",
+        "results": [
+          {
+            "position": 1,
+            "title": "Effenberg mahnt nach Gladbach-Wette: „Nicht mehr ...",
+            "url": "https://www.gladbachlive.de/News/Team%20und%20Trainer",
+            "snippet": "vor 6 Stunden — Gegen die formstarke Frankfurter Eintracht war das 2:2 von Borussia Mönchengladbach ein durchaus annehmbares Ergebnis – allerdings nur losgelöst ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESmwEBxCJF1-aYxw8BSbMM05rsRJxsaQ5jK6bki3RqHkkGrycE4HJ0lxJmT2sMC7_XY30tqV3jB1SeJaunR7yoD2Gx-UZcPm7lnGRqYV_b-2iN0IXY-TUtjR7x0Dr6XbUZJFm8JRJxxJAxhYpyW1xhMXFK5x2EjfpERWgjZEhCP0wg7PipJD8jZhVpW3lOMmYkA1UlZwmXTsGdCpAyRA&gsessionid=C-u50U0dmaMahqxG_wWOr8uBW-gbwcwMgaQRRsNN8eBtJ8MIZ2EKng"
+          },
+          {
+            "position": 2,
+            "title": "Neuhaus fassungslos nach Karten-Festival",
+            "url": "https://www.bild.de/sport/fussball/borussia-moenchengladbach-florian-neuhaus-fassungslos-nach-karten-festival-6b1dbf61c406446a2f0049a0",
+            "snippet": "vor 7 Stunden — Beim 2:2 gegen Frankfurt gab es für Gladbach in der Schlussphase erneut Schiedsrichter-Frust.",
+            "resolvedVia": "goto",
+            "gotoHref": "https://www.google.com/goto?url=CAESwgEBxCJF13Iux5ViZROdtxPNyknxk3MDf4A8oZO0FxMxxktGoJdEle-A9R1U65Fg0Nb3coM0rXfpy1cOHveHf3vVMZFY7E7trcFz_adeC-epRAirc8sEVgSd60Z1bsEBcP1SnEJI9QKVCdenyQw2o7htdT2YOlgn2J_9rmaV_0KyWMxlZDH-Ar479lljnNiCJ9Nso7efwhEz8Hjnxcn2Y_5UqpxIB15pRQxIanlvZCmQ4GuwGKO-cH9rFqnYMZ-yDy2ElA&gsessionid=C-u50U0dmaMahqxG_wWOr8uBW-gbwcwMgaQRRsNN8eBtJ8MIZ2EKng"
+          },
+          {
+            "position": 3,
+            "title": "News",
+            "url": "https://www.borussia.de/news",
+            "snippet": "News · Borussia spielt 2:2 gegen Frankfurt · Stimmen zu #BMGSGE · Fohlen starten wie in Leverkusen, Hack zurück im Kader · Borussia und das Weihnachtswunder ...",
+            "resolvedVia": "cite",
+            "gotoHref": "https://www.google.com/goto?url=CAESVwHEIkXXsI7suw7pRjANHav_Su9LgaEQGVCNH2RUWZORXWDo7eGZCVNdvEZknEcmZnom-KJGAeKoISqdqauXObIK60Q1-UEWSkGnuPte3X8MM6VoyU5BDw&gsessionid=C-u50U0dmaMahqxG_wWOr8uBW-gbwcwMgaQRRsNN8eBtJ8MIZ2EKng"
+          }
+        ],
+        "aiSummary": "für „Borussia Mönchengladbach News“ Borussia Mönchengladbach steckt im Bundesliga-Abstiegskampf und holte am Samstagabend nach zweimaliger Führung ein 2:2-Remis gegen Eintracht Frankfurt . Eurosport +2 Borussia Mönchengladbach: Florian Neuhaus fassungslos nach Karten-Festival vor 7 Stunden BILD So lief Borussia Mönchengladbach vs. Eintracht Frankfurt im Ticker: Fohlen verspielen Sieg nach zweimaliger Führung vor 21 Stunden Eurosport Rettet sich Gladbach? Effenberg wird deutlich vor 4 Stunden SPORT1 „Bemerkenswert“: Hoffnungsträger Mohya führt Gladbach an – Nur Karl & Wirtz waren wertvoller vor 4 Stunden Transfermarkt Borussia Mönchengladbach – Eintracht Frankfurt 2:2 vor 8 Minuten Faszination Fankurve Mohyas Solo aus dem Nichts - und noch ein letztes Frankfurter Wort vor 21 Stunden Kicker Gladbach-Stars mit Mega-Zoff um Pokal-Kohle vor 2 Tagen sport.de Zu 86 Prozent: Steht der Gladbach-Abstieg schon fest? vor 7 Stunden fussballdaten.de Stimmen zu #BMGSGE vor 20 Stunden Borussia Mönchengladbach Borussia-Debatte im „Doppelpass“: Effenberg mahnt nach Gladbach-Wette: „Nicht mehr erlauben“ vor 6 Stunden GladbachLIVE Aktuelle Lage und Spielbericht 2:2 gegen Frankfurt: Gladbach gab eine zweimalige Führung aus der Hand und verpasste einen wichtigen Befreiungsschlag am Tabellenende. Kicker +1 Frust und Kritik: Nach dem Spiel sorgte die Kartenflut für Unmut, Florian Neuhaus zeigte sich fassungslos über die Schiedsrichterleistung. BILD +1 Debatte im „Doppelpass“: Stefan Effenberg lobte trotz Platz 18 die Spielweise der Fohlen, mahnte aber mit Blick auf die Lage des Klubs. SPORT1 +1 Blick nach vorn: Als Nächstes wartet das wichtige Duell beim FC Schalke 04, bevor es gegen den FC Bayern geht . Über die Klubplanungen äußerte sich auch die Vereinsführung – mehr dazu im Bericht von BILD.de . Talente und nächste Spiele Hoffnungsträger Mohya: Das U18-Talent sorgt mit einem Solo-Treffer und seinem Marktwert für Aufsehen, während andere Klubs Interesse zeigen. Nächste Aufgabe: Auswärtsspiel beim FC Schalke 04 (vier Punkte Abstand auf den Relegationsplatz). fussballdaten.de +2 Trainer Alexander Blessin geht im Clip auf das anstehende Duell ein: 0:44 Bundesliga - Trainer Alexander Blessin von Borussia ... vor 7 Stunden Eurosport Möchtest du mehr Infos zu den nächsten Gegnern (wie Schalke 04 und Bayern), eine Einordnung der Abstiegssituation oder Details zu den Personalien und Talenten ? Geteilt 0 Dateien BILD Borussia Mönchengladbach: Florian Neuhaus fassungslos nach Karten-Festival 13.12.2026 — Beim 2:2 gegen Frankfurt gab es für Gladbach in der Schlussphase erneut Schiedsrichter-Frust. BILD Borussia Mönchengladbach: Fohlen-Boss spricht ... - BILD.de 13.12.2026 — 13.12.2026 - 11:31 Uhr. TTS-Player überspringen↵. Text to Speech: Borussia Mönchengladbach: Fohlen-Boss spricht über Gladbach-Plan... Eurosport So lief Borussia Mönchengladbach vs. Eintracht Frankfurt im Ticker: Fohlen verspielen Sieg nach zweimaliger Führung 12.12.2026 — Das war der Liveticker zur Partie zwischen Borussia Mönchengladbach und Eintracht Frankfurt. Herzlichen Dank fürs Mitlesen, einen ... GladbachLIVE Borussia-Debatte im „Doppelpass“: Effenberg mahnt nach Gladbach-Wette: „Nicht mehr erlauben“ 13.12.2026 — Stefan Effenberg und Fredi Bobic analysieren die Lage von Borussia Mönchengladbach und mahnen im Abstiegskampf zu mehr Konsequenz ... fussballdaten.de Zu 86 Prozent: Steht der Gladbach-Abstieg schon fest? 13.12.2026 — Borussia Mönchengladbach könnte am Ende dieser Saison tatsächlich in die 2. Bundesliga absteigen. Die Wahrscheinlichkeit dafür wir... Kicker Bor. Mönchengladbach News | Aktuelle Nachrichten & Infos - kicker Borussia Mönchengladbach: 1:3-Niederlage nach Führung bei Bayer Leverkusen (Patrik Schick-Hattrick, 14 Spiele sieglos gegen Leverk... Kicker Mohyas Solo aus dem Nichts - und noch ein letztes Frankfurter Wort 12.12.2026 — Die Gladbacher Borussia hat auch gegen Eintracht Frankfurt einen wichtigen Befreiungsschlag am Bundesliga-Tabellenende verpasst. Transfer",
+        "searchedAt": "2026-12-13T16:39:59.685Z",
+        "source": "google",
+        "status": {
+          "level": "degraded",
+          "notes": [
+            "5 /goto-Token deferred (Hintergrund-Job)"
+          ]
+        },
+        "wallTimeMs": 6724,
+        "phaseTimings": [
+          {
+            "name": "connect",
+            "ms": 0
+          },
+          {
+            "name": "navigate",
+            "ms": 649
+          },
+          {
+            "name": "serp-wait",
+            "ms": 182,
+            "capped": true
+          },
+          {
+            "name": "scroll",
+            "ms": 5401
+          },
+          {
+            "name": "extract",
+            "ms": 3
+          },
+          {
+            "name": "goto-phase1",
+            "ms": 389
+          },
+          {
+            "name": "snapshot",
+            "ms": 87
+          }
+        ]
+      },
+      "durationMs": 6737
+    }
+  ]
+}

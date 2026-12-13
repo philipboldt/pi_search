@@ -1,0 +1,38 @@
+[stealth] ▶ 1/3 «Bayern München News» (human) …
+[goto] CAESVwHEIk…(122) p1 302 -> https://fcbayern.com/de/news
+[goto] CAEScgHEIk…(158) p1 held 3925ms
+[goto] CAESUAHEIk…(112) p1 held 5013ms
+[goto] CAESXQHEIk…(130) p1 held 7062ms
+[goto] CAESjwEBxC…(198) p1 held 11151ms
+[goto] CAESngEBxC…(218) p1 302 -> https://www.bild.de/sport/fussball/bayern-muenchen/startseite-fc
+[goto] CAESXAHEIk…(128) p1 held 19512ms
+[goto] CAESogEBxC…(223) p1 held 36205ms
+[goto] done 2/8 (+6 pending)
+[stealth]   10.3 s total | connect 0.0s | navigate 6.5s | serp-wait 0.2s | scroll 2.9s | extract 0.0s | goto-phase1 0.6s | snapshot 0.1s | 3 Treffer (degraded: 6 /goto-Token deferred (Hintergrund-Job))
+[stealth] ▶ 2/3 «Borussia Dortmund News» (human) …
+[goto] CAEScgHEIk…(158) p2#1 held 36386ms
+[goto] CAESUAHEIk…(112) p2#1 held 39772ms
+[goto] CAESXQHEIk…(130) p2#1 held 42473ms
+[goto] CAESVQHEIk…(119) p1 302 -> https://www.ruhr24.de/bvb/
+[goto] CAESbAHEIk…(150) p1 held 3934ms
+[goto] CAESjwEBxC…(198) p2#1 held 43681ms
+[goto] CAESZwHEIk…(143) p1 held 5040ms
+[goto] CAESegHEIk…(168) p1 held 7123ms
+[goto] CAESkQEBxC…(200) p1 held 11198ms
+[goto] CAEScQHEIk…(156) p1 302 -> https://www.sport.de/fussball/te258/borussia-dortmund/
+[goto] done 2/6 (+4 pending)
+[stealth]   13.0 s total | connect 0.0s | navigate 7.7s | serp-wait 0.2s | scroll 4.7s | extract 0.0s | goto-phase1 0.4s | snapshot 0.1s | 3 Treffer (degraded: 4 /goto-Token deferred (Hintergrund-Job))
+[stealth] ▶ 3/3 «RB Leipzig News» (human) …
+[goto] CAESbAHEIk…(150) p2#1 held 14251ms
+[goto] CAESZwHEIk…(143) p2#1 held 30740ms
+[goto] CAESegHEIk…(168) p2#1 held 33216ms
+[goto] CAESTQHEIk…(108) p1 302 -> https://rblive.de/
+[goto] CAESywEBxC…(278) p1 held 3961ms
+[goto] CAESaQHEIk…(146) p1 held 5020ms
+[goto] CAESUwHEIk…(116) p1 held 11254ms
+[goto] CAESYAHEIk…(134) p1 held 6970ms
+[goto] CAESUgHEIk…(115) p1 held 19523ms
+[goto] CAEShgEBxC…(186) p1 302 -> https://www.goal.com/de/team/rb-leipzig/meldungen/9gefq4dz9b2hl8
+[goto] CAESkgEBxC…(202) p1 held 37776ms
+[goto] done 2/8 (+6 pending)
+[stealth]   9.5 s total | connect 0.0s | navigate 6.0s | serp-wait 0.2s | scroll 2.7s | extract 0.0s | goto-phase1 0.5s | snapshot 0.1s | 3 Treffer (degraded: 6 /goto-Token deferred (Hintergrund-Job))

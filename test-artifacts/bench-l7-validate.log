@@ -1,0 +1,632 @@
+
+> googlesearch@0.1.0 validate:bundesliga
+> tsx tools/validate-bundesliga.ts
+
+[t+0.0 s] ▶ Bayern München («Bayern München News») …
+[t+1.5 s] ▶ Borussia Dortmund («Borussia Dortmund News») …
+[t+3.0 s] ▶ Bayer Leverkusen («Bayer Leverkusen News») …
+[goto] CAESUAHEIk…(112) p1 302 -> https://fcbinside.de/
+[goto] CAESVwHEIk…(122) p1 302 -> https://fcbayern.com/de/news
+[goto] CAESmQEBxC…(211) p1 302 -> https://www.fussballdaten.de/news/bayern-droht-olise-verlust-sec
+[goto] CAESjQEBxC…(195) p1 302 -> https://www.sport.de/news/ne17533722/transfer-hammer-fc-bayern-w
+[goto] CAESswEBxC…(246) p1 302 -> https://www.bild.de/sport/fussball/kompany-aendert-startaufstell
+[goto] CAESjwEBxC…(198) p1 302 -> https://www.goal.com/de/team/bayern-muenchen/meldungen/170/apoaw
+[goto] CAESUgHEIk…(115) p1 302 -> https://fcbayern.com/de
+[goto] done 7/7
+[t+4.0 s] ✓ Bayern München (4.0 s, 3 Treffer, via goto)
+    Transfer-Hammer? FC Bayern winkt Schnäppchen
+    https://www.sport.de/news/ne17533722/transfer-hammer-fc-bayern-winkt-schnaeppchen/
+[t+4.5 s] ▶ SC Freiburg («SC Freiburg News») …
+[goto] CAESxQEBxC…(270) p1 302 -> https://www.spox.com/fussball/news/nicht-zu-akzeptieren-ole-book
+[goto] CAESVQHEIk…(119) p1 302 -> https://www.ruhr24.de/bvb/
+[goto] CAESZwHEIk…(143) p1 302 -> https://www.bvb.de/de/de/aktuelles/news.html
+[goto] CAEScQHEIk…(156) p1 302 -> https://www.sport.de/fussball/te258/borussia-dortmund/
+[goto] CAESYQHEIk…(135) p1 held 4207ms
+[goto] CAES5AEBxC…(311) p1 held 17663ms
+[goto] CAESbAHEIk…(150) p1 held 10695ms
+[goto] done 4/7 (+3 pending)
+[t+5.8 s] ✓ Borussia Dortmund (4.3 s, 3 Treffer, via goto ⚠ degraded)
+    BVB-News | Aktuelle Nachrichten von Borussia Dortmund
+    https://www.bvb.de/de/de/aktuelles/news.html
+[t+6.0 s] ▶ RB Leipzig («RB Leipzig News») …
+[t+7.5 s] ▶ SV Werder Bremen («SV Werder Bremen News») …
+[goto] CAESoQEBxC…(222) p1 302 -> https://bnn.de/nachrichten/baden-wuerttemberg/matanovic-trifft-d
+[goto] CAESewHEIk…(170) p1 held 3932ms
+[goto] CAESkwEBxC…(203) p1 held 4990ms
+[goto] CAESrAEBxC…(236) p1 held 6936ms
+[goto] CAESVgHEIk…(120) p1 302 -> https://www.scfreiburg.com/
+[goto] CAESmQEBxC…(211) p1 held 11154ms
+[goto] done 2/6 (+4 pending)
+[t+8.5 s] ✓ SC Freiburg (4.0 s, 3 Treffer, via cite ⚠ degraded)
+    Alle Nachrichten
+    https://www.scfreiburg.com/aktuell/alle-nachrichten
+[t+9.0 s] ▶ Eintracht Frankfurt («Eintracht Frankfurt News») …
+[goto] CAESbgHEIk…(152) p1 302 -> https://www.kicker.de/bayer-04-leverkusen/team-news
+[goto] CAESfAHEIk…(171) p1 302 -> https://www.fussballtransfers.com/verein/bayer-04-leverkusen/new
+[goto] CAESZwHEIk…(143) p1 302 -> https://www.bayer04.de/de-de/page/newscenter
+[goto] CAESlwEBxC…(208) p1 challenge(595)
+[goto] CAEScAHEIk…(155) p1 challenge(595)
+[goto] CAESjAEBxC…(194) p1 challenge(595)
+[goto] CAESeAHEIk…(166) p1 challenge(595)
+[goto] CAESYAHEIk…(134) p1 challenge(594)
+[goto] CAEScAHEIk…(155) p1 challenge(595)
+[goto] done 3/9
+[goto] CAESaQHEIk…(146) p1 302 -> https://rbleipzig.com/de/news-alle-neuigkeiten
+[goto] CAEShgEBxC…(186) p1 302 -> https://www.goal.com/de/team/rb-leipzig/meldungen/9gefq4dz9b2hl8
+[goto] CAESqQEBxC…(232) p1 302 -> https://rblive.de/news/rb-leipzig-pleite-in-koeln-alarmierende-z
+[t+10.3 s] ✓ Bayer Leverkusen (7.3 s, 3 Treffer, via cite ⚠ degraded)
+    Bayer 04 Leverkusen: Aktuelle News, Transfergerüchte & ...
+    https://www.bild.de/Sport/Fu%C3%9Fball
+[goto] CAESYAHEIk…(134) p1 held 4207ms
+[goto] CAESUwHEIk…(116) p1 held 13079ms
+[goto] CAESTQHEIk…(108) p1 held 19151ms
+[goto] CAESUgHEIk…(115) p1 held 21258ms
+[goto] done 3/7 (+4 pending)
+[t+10.5 s] ✓ RB Leipzig (4.5 s, 3 Treffer, via goto ⚠ degraded)
+    RB Leipzig News - Aktuelle Nachrichten zu RB Leipzig
+    https://rbleipzig.com/de/news-alle-neuigkeiten
+[t+10.5 s] ▶ FC Augsburg («FC Augsburg News») …
+[goto] CAESYQHEIk…(135) p2#1 held 14937ms
+[t+12.0 s] ▶ Mainz 05 («Mainz 05 News») …
+[goto] CAESmwEBxC…(214) p1 302 -> https://www.fussballtransfers.com/a2104673759036229358-sv-werder
+[goto] CAESlwEBxC…(208) p1 held 3899ms
+[goto] CAESZQHEIk…(140) p1 held 5003ms
+[goto] CAESXwHEIk…(132) p1 held 7088ms
+[goto] CAESyAEBxC…(274) p1 302 -> https://www.deichstube.de/news/werder-bremen-startelf-bayer-leve
+[goto] CAESWgHEIk…(126) p1 held 19763ms
+[goto] CAEScwHEIk…(159) p1 held 11062ms
+[goto] CAESiQEBxC…(190) p1 held 36266ms
+[goto] CAESuAEBxC…(252) p1 held 42035ms
+[goto] done 2/9 (+7 pending)
+[t+12.6 s] ✓ SV Werder Bremen (5.1 s, 3 Treffer, via cite ⚠ degraded)
+    SV Werder Bremen: Aktuelle News, Transfergerüchte & mehr
+    https://www.bild.de/Sport/Fu%C3%9Fball
+[t+13.5 s] ▶ SV Elversberg («SV Elversberg News») …
+[goto] CAESewHEIk…(170) p2#1 held 14072ms
+[goto] CAESxgEBxC…(271) p1 302 -> https://www.augsburger-allgemeine.de/sport/fc-augsburg/fc-augsbu
+[goto] CAESWQHEIk…(124) p1 held 3929ms
+[goto] CAESVQHEIk…(119) p1 held 4973ms
+[goto] CAESkwEBxC…(203) p1 held 7042ms
+[t+15.0 s] ▶ Hamburger SV («Hamburger SV News») …
+[goto] CAESvgEBxC…(260) p1 held 11243ms
+[goto] CAESZgHEIk…(142) p1 302 -> https://www.kicker.de/fc-augsburg/team-news
+[goto] CAESYAHEIk…(134) p1 held 19659ms
+[goto] done 2/7 (+5 pending)
+[goto] CAESkwEBxC…(203) p2#1 held 30779ms
+[t+15.2 s] ✓ FC Augsburg (4.7 s, 3 Treffer, via cite ⚠ degraded)
+    Alle News
+    https://www.fcaugsburg.de/news
+[goto] CAESYAHEIk…(134) p2#1 held 22148ms
+[t+16.5 s] ▶ VfB Stuttgart («VfB Stuttgart News») …
+[goto] CAESoAEBxC…(220) p1 302 -> https://www.kicker.de/fortschritt-trifft-schwachstellen-die-eint
+[goto] CAESnAEBxC…(215) p1 held 3949ms
+[goto] CAESzwEBxC…(283) p1 held 4979ms
+[goto] CAEShAEBxC…(183) p1 held 7105ms
+[goto] CAESjgEBxC…(196) p1 held 11316ms
+[goto] CAESvAEBxC…(258) p1 302 -> https://www.fr.de/eintracht-frankfurt/schiedsrichter-glueck-eint
+[goto] CAEStwEBxC…(251) p1 held 20183ms
+[goto] CAESrAEBxC…(236) p2#1 held 33867ms
+[goto] CAESXwHEIk…(132) p1 held 37612ms
+[goto] done 2/8 (+6 pending)
+[t+17.2 s] ✓ Eintracht Frankfurt (8.2 s, 3 Treffer, via cite ⚠ degraded)
+    News zu Eintracht Frankfurt ➤ Torschütze Maluze kritisch ...
+    https://www.hessenschau.de
+[goto] CAEStQEBxC…(248) p1 302 -> https://www.bundesliga.com/de/bundesliga/news/1-fsv-mainz-05-spo
+[goto] CAESpwEBxC…(230) p1 held 3943ms
+[goto] CAESkQEBxC…(200) p1 held 5003ms
+[goto] CAESiQEBxC…(190) p1 held 7036ms
+[goto] CAESjgEBxC…(196) p1 held 11312ms
+[goto] CAESVgHEIk…(120) p1 302 -> https://www.mainz05.de/news
+[goto] CAEShAEBxC…(183) p1 held 19424ms
+[goto] CAESUgHEIk…(115) p1 held 37710ms
+[goto] CAESrgEBxC…(239) p1 held 42258ms
+[goto] done 2/9 (+7 pending)
+[t+17.7 s] ✓ Mainz 05 (5.7 s, 3 Treffer, via goto ⚠ degraded)
+    1. FSV Mainz 05 - News
+    https://www.mainz05.de/news
+[t+18.0 s] ▶ 1. FC Köln («1. FC Köln News») …
+[goto] CAESbAHEIk…(150) p2#1 302 -> https://www.kicker.de/borussia-dortmund/team-news
+[goto] CAESlwEBxC…(208) p2#1 held 41449ms
+[goto] CAESZQHEIk…(140) p2#1 held 44641ms
+[goto] CAESuQEBxC…(254) p1 302 -> https://ran.joyn.de/sports/fussball/bundesliga/bundesliga-feiern
+[goto] CAES5QEBxC…(312) p1 held 3957ms
+[goto] CAESZAHEIk…(139) p1 held 4971ms
+[goto] CAESkgEBxC…(202) p1 held 6970ms
+[goto] CAEScgHEIk…(158) p1 held 11097ms
+[goto] CAESiQIBxC…(360) p1 302 -> https://www.spox.com/fussball/news/der-ex-oberliga-knipser-und-d
+[goto] CAESdwHEIk…(164) p1 held 19497ms
+[t+19.5 s] ▶ SC Paderborn («SC Paderborn News») …
+[goto] CAESsAEBxC…(242) p1 held 37498ms
+[goto] done 2/8 (+6 pending)
+[t+19.6 s] ✓ SV Elversberg (6.1 s, 3 Treffer, via cite ⚠ degraded)
+    News - SV 07 Elversberg
+    https://sv07elversberg.de/Aktuelles
+[goto] CAESaAHEIk…(144) p1 302 -> https://www.t-online.de/themen/vfb-stuttgart/
+[goto] CAESaAHEIk…(144) p1 302 -> https://www.kicker.de/vfb-stuttgart/team-news
+[goto] CAESigEBxC…(191) p1 302 -> https://www.vfb.de/de/vfb/aktuell/neues/profis/2627/faq-zur-dfb-
+[goto] CAESXAHEIk…(128) p1 302 -> https://www.zvw.de/vfb-stuttgart/
+[goto] CAESeQHEIk…(167) p1 302 -> https://www.transfermarkt.de/vfb-stuttgart/geruechte/verein/79
+[goto] CAESmAEBxC…(210) p1 302 -> https://www.sportschau.de/fussball/vereine/vfb-stuttgart,vfb-stu
+[goto] CAESxwEBxC…(272) p1 302 -> https://www.bild.de/sport/fussball/vfb-stuttgart-ich-will-leistu
+[goto] CAESTgHEIk…(110) p1 302 -> https://www.vfb.de/
+[goto] done 8/8
+[t+20.6 s] ✓ VfB Stuttgart (4.0 s, 3 Treffer, via goto)
+    So läuft die Auslosung für das DFB-Pokal-Viertelfinale
+    https://www.vfb.de/de/vfb/aktuell/neues/profis/2627/faq-zur-dfb-pokalauslosung/
+[goto] CAESWQHEIk…(124) p2#1 held 31668ms
+[t+21.0 s] ▶ TSG Hoffenheim («TSG Hoffenheim News») …
+[goto] CAESmQEBxC…(211) p2#1 held 34230ms
+[goto] CAESXwHEIk…(132) p2#1 held 47686ms
+[goto] CAESVQHEIk…(119) p2#1 held 34827ms
+[goto] CAESZwHEIk…(143) p1 302 -> https://www.kicker.de/hamburger-sv/team-news
+[goto] CAESXwHEIk…(132) p1 held 3936ms
+[goto] CAESqAEBxC…(231) p1 held 4964ms
+[t+22.5 s] ▶ Schalke 04 («Schalke 04 News») …
+[goto] CAESbgHEIk…(152) p1 held 6965ms
+[goto] CAESmAEBxC…(210) p1 held 11498ms
+[goto] CAESUgHEIk…(115) p1 302 -> https://www.hsv.de/news
+[goto] CAESowEBxC…(224) p1 held 19711ms
+[goto] CAESdgHEIk…(163) p1 held 36599ms
+[goto] done 2/8 (+6 pending)
+[goto] CAESnAEBxC…(215) p2#1 held 37000ms
+[t+22.8 s] ✓ Hamburger SV (7.8 s, 3 Treffer, via goto ⚠ degraded)
+    Hamburger SV News | Aktuelle Nachrichten & Infos
+    https://www.kicker.de/hamburger-sv/team-news
+[goto] CAESygEBxC…(276) p1 302 -> https://www.bild.de/sport/fussball/1-fc-koeln-nehmt-die-kneipen-
+[goto] CAESaAHEIk…(144) p1 held 3864ms
+[goto] CAESkwEBxC…(203) p1 held 4980ms
+[goto] CAESSQHEIk…(103) p1 held 6957ms
+[goto] CAESrAEBxC…(236) p1 302 -> https://www.express.de/sport/fussball/1-fc-koeln/system-opfer-be
+[goto] CAESUgHEIk…(115) p1 held 11031ms
+[goto] CAESUwHEIk…(116) p1 held 19932ms
+[goto] CAESZQHEIk…(140) p1 held 37664ms
+[goto] done 2/8 (+6 pending)
+[goto] CAESpwEBxC…(230) p2#1 held 41450ms
+[t+23.3 s] ✓ 1. FC Köln (5.3 s, 3 Treffer, via goto ⚠ degraded)
+    System-Opfer beim 1. FC Köln mit Tor-Bewerbung an ...
+    https://www.express.de/sport/fussball/1-fc-koeln/system-opfer-beim-1-fc-koeln-mit-tor-bewerbung-an-wagner-1438947
+[goto] CAESaQHEIk…(146) p1 302 -> https://www.scp07.de/Teams/Profis/News-Profis/
+[goto] CAESigIBxC…(362) p1 held 3959ms
+[goto] CAESagHEIk…(147) p1 held 5035ms
+[goto] CAEScAHEIk…(155) p1 held 7018ms
+[goto] CAESfwHEIk…(175) p1 held 20183ms
+[goto] CAESkgEBxC…(202) p1 held 11456ms
+[goto] CAESkgEBxC…(202) p1 302 -> https://www.sr.de/sr/home/sport/fussball_bundesliga_sc_paderborn
+[goto] CAESzwEBxC…(283) p2#1 held 40221ms
+[goto] CAESkwEBxC…(203) p2#1 held 39043ms
+[goto] CAESeQHEIk…(167) p1 held 37469ms
+[goto] done 2/8 (+6 pending)
+[goto] CAESlQEBxC…(206) p1 302 -> https://www.bild.de/sport/fussball/hoffenheim/startseite-tsg-hof
+[t+23.9 s] ✓ SC Paderborn (4.4 s, 3 Treffer, via goto ⚠ degraded)
+    News-Profis - Profis - Teams
+    https://www.scp07.de/Teams/Profis/News-Profis/
+[goto] CAESZwHEIk…(143) p1 held 5069ms
+[goto] CAESaQHEIk…(146) p1 held 3942ms
+[t+24.0 s] ▶ Union Berlin («Union Berlin News») …
+[goto] CAESeAHEIk…(166) p1 held 7064ms
+[goto] CAESggEBxC…(180) p1 held 11263ms
+[goto] CAESdAHEIk…(160) p1 held 19833ms
+[goto] CAESjwEBxC…(198) p1 302 -> https://www.tsg-hoffenheim.de/aktuelles/news/2026/12/die-tsg-sta
+[goto] CAESlQEBxC…(206) p1 held 37317ms
+[goto] done 2/8 (+6 pending)
+[t+24.3 s] ✓ TSG Hoffenheim (3.3 s, 3 Treffer, via goto ⚠ degraded)
+    Die TSG-Startelf gegen München
+    https://www.tsg-hoffenheim.de/aktuelles/news/2026/12/die-tsg-startelf-gegen-muenchen
+[goto] CAESkQEBxC…(200) p2#1 held 45691ms
+[goto] CAES5AEBxC…(311) p2#1 302 -> https://www.news.de/sport/860266897/alaba-gratuliert-gregoritsch
+[goto] CAES5QEBxC…(312) p2#1 held 36008ms
+[goto] CAESUwHEIk…(116) p2#1 held 16906ms
+[goto] CAEScwHEIk…(159) p2#1 held 49308ms
+[t+25.5 s] ▶ Borussia Mönchengladbach («Borussia Mönchengladbach News») …
+[goto] CAEShAEBxC…(183) p2#1 held 44121ms
+[goto] CAESZAHEIk…(139) p2#1 held 39630ms
+[goto] CAESiQEBxC…(190) p2#1 held 47316ms
+[goto] CAESvgEBxC…(260) p2#1 held 38051ms
+[goto] CAESkgEBxC…(202) p2#1 held 42907ms
+[goto] CAESXwHEIk…(132) p2#1 held 35474ms
+[goto] CAESaAHEIk…(144) p2#1 held 36691ms
+[goto] CAESqAEBxC…(231) p2#1 held 40116ms
+[goto] CAESigIBxC…(362) p2#1 held 36898ms
+[goto] CAESaQHEIk…(146) p2#1 held 36386ms
+[goto] CAESkwEBxC…(203) p2#1 held 40508ms
+[goto] CAESjgEBxC…(196) p2#1 held 44910ms
+[goto] CAESjgEBxC…(196) p1 302 -> https://www.bild.de/sport/fussball/union-berlin/startseite-union
+[goto] CAESWgHEIk…(126) p1 held 3973ms
+[goto] CAES-gEBxC…(340) p1 held 5024ms
+[goto] CAESbQHEIk…(151) p1 held 6969ms
+[goto] CAESZwHEIk…(143) p1 302 -> https://www1.wdr.de/sport/schalke/index.html
+[goto] CAESbwHEIk…(154) p1 held 11432ms
+[goto] CAESxwEBxC…(272) p1 302 -> https://www.spiegel.de/sport/fussball/union-berlin-schneedienst-
+[goto] CAEScgHEIk…(158) p1 held 3928ms
+[goto] CAESZQHEIk…(140) p1 held 5028ms
+[goto] CAEScAHEIk…(155) p1 held 19665ms
+[goto] CAESewHEIk…(170) p1 held 37770ms
+[goto] CAESmQEBxC…(211) p1 held 7005ms
+[goto] CAESawHEIk…(148) p1 held 41255ms
+[goto] done 2/9 (+7 pending)
+[goto] CAESlQEBxC…(206) p1 held 11496ms
+[goto] CAESagHEIk…(147) p2#1 held 41164ms
+[goto] CAESpQEBxC…(227) p1 302 -> https://www.derwesten.de/sport/fussball/s04/schalke-schmidt-somm
+[goto] CAESUwHEIk…(116) p1 held 19472ms
+[goto] done 2/7 (+5 pending)
+[t+30.6 s] ✓ Union Berlin (6.6 s, 3 Treffer, via cite ⚠ degraded)
+    Union Berlin: „Stellt sich über die Mannschaft“
+    https://www.welt.de
+[goto] CAESjgEBxC…(196) p2#1 held 49874ms
+[t+30.6 s] ✓ Schalke 04 (8.1 s, 3 Treffer, via cite ⚠ degraded)
+    Königsblaue News aus erster Hand - Fußball - Schalke 04
+    https://schalke04.de/Aktuelles
+[goto] CAESZwHEIk…(143) p2#1 held 39091ms
+[goto] CAESTQHEIk…(108) p2#1 held 13122ms
+[goto] CAESbgHEIk…(152) p2#1 held 44034ms
+[goto] CAESwgEBxC…(266) p1 302 -> https://www.bild.de/sport/fussball/borussia-moenchengladbach-flo
+[goto] CAESSQHEIk…(103) p2#1 held 43145ms
+[goto] CAESmwEBxC…(214) p1 held 5035ms
+[goto] CAESVwHEIk…(122) p1 held 3955ms
+[goto] CAESeQHEIk…(167) p1 held 7124ms
+[goto] CAESbwHEIk…(154) p1 held 11396ms
+[goto] CAESeQHEIk…(167) p1 held 20271ms
+[goto] CAESVwHEIk…(122) p1 302 -> https://www.gladbachlive.de/
+[goto] done 2/7 (+5 pending)
+[t+32.2 s] ✓ Borussia Mönchengladbach (6.7 s, 3 Treffer, via cite ⚠ degraded)
+    Effenberg mahnt nach Gladbach-Wette: „Nicht mehr ...
+    https://www.gladbachlive.de/News/Team%20und%20Trainer
+
+Deferred-Jobs abwarten (waitForDeferredResolutions) …
+[goto] CAEScgHEIk…(158) p2#1 held 42784ms
+[goto] CAEScAHEIk…(155) p2#1 held 43038ms
+[goto] CAESeAHEIk…(166) p2#1 held 43069ms
+[goto] CAESYQHEIk…(135) p2#2 302 -> https://sport.sky.de/borussia-dortmund
+[goto] deferred done 3/3
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESUgHEIk…(115) p2#1 held 17842ms
+[goto] CAESewHEIk…(170) p2#2 held 25813ms
+[goto] CAESmAEBxC…(210) p2#1 held 44763ms
+[goto] CAESUgHEIk…(115) p2#1 held 43011ms
+[goto] CAESWgHEIk…(126) p2#1 held 40675ms
+[goto] CAEScgHEIk…(158) p2#1 held 31743ms
+[goto] CAESkgEBxC…(202) p2#1 held 44610ms
+[goto] CAESggEBxC…(180) p2#1 held 44058ms
+[goto] CAES-gEBxC…(340) p2#1 held 44624ms
+[goto] CAESZQHEIk…(140) p2#1 held 36121ms
+[goto] CAESVwHEIk…(122) p2#1 held 30891ms
+[goto] CAESmwEBxC…(214) p2#1 held 35318ms
+[goto] CAESbQHEIk…(151) p2#1 held 48156ms
+[goto] CAESmQEBxC…(211) p2#1 held 37401ms
+[goto] CAESeQHEIk…(167) p2#1 held 38942ms
+[goto] CAESbwHEIk…(154) p2#1 held 47837ms
+[goto] CAESlQEBxC…(206) p2#1 held 39518ms
+[goto] CAESYAHEIk…(134) p2#2 held 10806ms
+[goto] CAESbwHEIk…(154) p2#1 held 39659ms
+[goto] CAESUwHEIk…(116) p2#2 held 13919ms
+[goto] CAESTQHEIk…(108) p2#2 held 15797ms
+[goto] CAESkwEBxC…(203) p2#2 held 13343ms
+[goto] CAESrAEBxC…(236) p2#2 held 12780ms
+[goto] CAESUgHEIk…(115) p2#2 302 -> https://www.rb-fans.de/
+[goto] CAESWQHEIk…(124) p2#2 held 13161ms
+[goto] CAESmQEBxC…(211) p2#2 held 12559ms
+[goto] CAESYAHEIk…(134) p2#3 302 -> https://www.lvz.de/themen/rb-leipzig/
+[goto] CAESVQHEIk…(119) p2#2 held 12120ms
+[goto] CAESlwEBxC…(208) p2#2 held 11927ms
+[goto] CAESnAEBxC…(215) p2#2 held 11949ms
+[goto] CAESewHEIk…(170) p2#3 held 11473ms
+[goto] CAES5QEBxC…(312) p2#2 held 12015ms
+[goto] CAESUwHEIk…(116) p2#3 302 -> https://rbleipzig.com/de
+[goto] CAESkwEBxC…(203) p2#2 held 11789ms
+[goto] CAESZQHEIk…(140) p2#2 held 12499ms
+[goto] CAESXwHEIk…(132) p2#2 held 14186ms
+[goto] CAESzwEBxC…(283) p2#2 held 13958ms
+[goto] CAESpwEBxC…(230) p2#2 held 13317ms
+[goto] CAESaAHEIk…(144) p2#2 held 11569ms
+[goto] CAESZAHEIk…(139) p2#2 held 12257ms
+[goto] CAESkwEBxC…(203) p2#3 held 12641ms
+[goto] CAESvgEBxC…(260) p2#2 held 13767ms
+[goto] CAESaQHEIk…(146) p2#2 held 12146ms
+[goto] CAESigIBxC…(362) p2#2 held 13655ms
+[goto] CAESTQHEIk…(108) p2#3 302 -> https://rblive.de/
+[goto] deferred done 4/4
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAEScgHEIk…(158) p2#2 held 11482ms
+[goto] CAESVwHEIk…(122) p2#2 held 14213ms
+[goto] CAESXwHEIk…(132) p2#2 held 13850ms
+[goto] CAESqAEBxC…(231) p2#2 held 12129ms
+[goto] CAESkQEBxC…(200) p2#2 held 13103ms
+[goto] CAEShAEBxC…(183) p2#2 held 13083ms
+[goto] CAESZwHEIk…(143) p2#2 held 14843ms
+[goto] CAESkwEBxC…(203) p2#2 held 11887ms
+[goto] CAESrAEBxC…(236) p2#3 held 12023ms
+[goto] CAESkgEBxC…(202) p2#2 held 14067ms
+[goto] CAESagHEIk…(147) p2#2 held 12273ms
+[goto] CAESWQHEIk…(124) p2#3 held 12567ms
+[goto] CAESZQHEIk…(140) p2#2 held 12872ms
+[goto] CAESiQEBxC…(190) p2#2 held 14646ms
+[goto] CAESmwEBxC…(214) p2#2 held 11633ms
+[goto] CAEScwHEIk…(159) p2#2 held 13650ms
+[goto] CAESmQEBxC…(211) p2#3 held 11710ms
+[goto] CAESjgEBxC…(196) p2#2 held 12635ms
+[goto] CAESSQHEIk…(103) p2#2 held 12022ms
+[goto] CAEScgHEIk…(158) p2#2 held 14717ms
+[goto] CAESVQHEIk…(119) p2#3 held 15003ms
+[goto] CAESbgHEIk…(152) p2#2 held 13527ms
+[goto] CAEScAHEIk…(155) p2#2 held 13961ms
+[goto] CAESeAHEIk…(166) p2#2 held 13269ms
+[goto] CAESmQEBxC…(211) p2#2 held 13140ms
+[goto] CAESWgHEIk…(126) p2#2 held 13403ms
+[goto] CAESlwEBxC…(208) p2#3 held 13853ms
+[goto] CAESnAEBxC…(215) p2#3 held 13564ms
+[goto] CAESewHEIk…(170) p2#4 held 15524ms
+[goto] CAESUgHEIk…(115) p2#2 held 14683ms
+[goto] CAES5QEBxC…(312) p2#3 held 13676ms
+[goto] CAESeQHEIk…(167) p2#2 held 13712ms
+[goto] CAESjgEBxC…(196) p2#2 held 11757ms
+[goto] CAESmAEBxC…(210) p2#2 held 13175ms
+[goto] CAESggEBxC…(180) p2#2 held 11262ms
+[goto] CAESkwEBxC…(203) p2#3 held 12720ms
+[goto] CAESkgEBxC…(202) p2#2 held 13314ms
+[goto] CAES-gEBxC…(340) p2#2 held 14143ms
+[goto] CAESZQHEIk…(140) p2#3 held 14762ms
+[goto] CAESlQEBxC…(206) p2#2 held 12435ms
+[goto] CAESaAHEIk…(144) p2#3 held 15659ms
+[goto] CAESzwEBxC…(283) p2#3 held 12674ms
+[goto] CAESpwEBxC…(230) p2#3 held 10971ms
+[goto] CAESZAHEIk…(139) p2#3 held 13722ms
+[goto] CAESXwHEIk…(132) p2#3 held 13141ms
+[goto] CAESbwHEIk…(154) p2#2 held 12346ms
+[goto] CAESaQHEIk…(146) p2#3 held 12105ms
+[goto] CAESkwEBxC…(203) p2#4 held 13268ms
+[goto] CAEScgHEIk…(158) p2#3 held 15268ms
+[goto] CAESvgEBxC…(260) p2#3 held 14017ms
+[goto] CAESigIBxC…(362) p2#3 held 13004ms
+[goto] CAESbQHEIk…(151) p2#2 held 12984ms
+[goto] CAESqAEBxC…(231) p2#3 held 15270ms
+[goto] CAESkwEBxC…(203) p2#3 held 12463ms
+[goto] CAESrAEBxC…(236) p2#4 held 15915ms
+[goto] CAESXwHEIk…(132) p2#3 held 12412ms
+[goto] CAESVwHEIk…(122) p2#3 held 13318ms
+[goto] CAEShAEBxC…(183) p2#3 held 11866ms
+[goto] CAESkQEBxC…(200) p2#3 held 10894ms
+[goto] CAESagHEIk…(147) p2#3 held 10722ms
+[goto] CAESbwHEIk…(154) p2#2 held 12187ms
+[goto] CAESWQHEIk…(124) p2#4 held 15219ms
+[goto] CAESZwHEIk…(143) p2#3 held 13119ms
+[goto] CAESkgEBxC…(202) p2#3 held 13923ms
+[goto] CAESmwEBxC…(214) p2#3 held 12531ms
+[goto] CAESZQHEIk…(140) p2#3 held 14044ms
+[goto] CAESmQEBxC…(211) p2#4 held 13987ms
+[goto] CAESYAHEIk…(134) p2#1 held 17171ms
+[goto] CAESSQHEIk…(103) p2#3 held 11811ms
+[goto] CAESjgEBxC…(196) p2#3 held 11026ms
+[goto] CAEScwHEIk…(159) p2#3 held 9530ms
+[goto] CAESiQEBxC…(190) p2#3 held 10680ms
+[goto] CAESbgHEIk…(152) p2#3 held 11985ms
+[goto] CAESeAHEIk…(166) p2#3 held 11434ms
+[goto] CAEScAHEIk…(155) p2#3 held 12746ms
+[goto] CAESmQEBxC…(211) p2#3 held 11816ms
+[goto] CAEScgHEIk…(158) p2#3 held 11851ms
+[goto] CAESWgHEIk…(126) p2#3 held 13218ms
+[goto] CAESVQHEIk…(119) p2#4 held 14849ms
+[goto] CAESnAEBxC…(215) p2#4 held 13947ms
+[goto] CAESlwEBxC…(208) p2#4 held 12788ms
+[goto] CAESjgEBxC…(196) p2#3 held 12709ms
+[goto] CAESggEBxC…(180) p2#3 held 13874ms
+[goto] CAES5QEBxC…(312) p2#4 held 15857ms
+[goto] CAESUgHEIk…(115) p2#3 held 13698ms
+[goto] CAESeQHEIk…(167) p2#3 held 9876ms
+[goto] CAEStwEBxC…(251) p2#1 held 17270ms
+[goto] CAESWgHEIk…(126) p2#1 held 17419ms
+[goto] CAESmAEBxC…(210) p2#3 held 11032ms
+[goto] CAESkwEBxC…(203) p2#4 held 20526ms
+[goto] CAESrAEBxC…(236) mop held 10464ms
+[goto] CAESewHEIk…(170) mop held 17659ms
+[goto] CAESmQEBxC…(211) mop held 20630ms
+[goto] CAESkwEBxC…(203) mop held 25649ms
+[goto] deferred done 0/4
+[goto] deferred upgrade: 1 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESkgEBxC…(202) p2#3 held 11343ms
+[goto] CAESdwHEIk…(164) p2#1 held 19134ms
+[goto] CAESpwEBxC…(230) p2#4 held 14611ms
+[goto] CAESlQEBxC…(206) p2#3 held 14583ms
+[goto] CAES-gEBxC…(340) p2#3 held 11291ms
+[goto] CAESaQHEIk…(146) p2#4 held 15031ms
+[goto] CAESbwHEIk…(154) p2#3 held 13353ms
+[goto] CAESzwEBxC…(283) p2#4 held 16268ms
+[goto] CAEShAEBxC…(183) p2#1 held 16279ms
+[goto] CAESZQHEIk…(140) p2#4 held 18942ms
+[goto] CAESXwHEIk…(132) p2#4 held 14553ms
+[goto] CAESZAHEIk…(139) p2#4 held 21071ms
+[goto] CAESdAHEIk…(160) p2#1 held 15395ms
+[goto] CAESXwHEIk…(132) p2#1 held 23056ms
+[goto] CAESaAHEIk…(144) p2#4 held 9843ms
+[goto] CAESiQEBxC…(190) p2#1 held 22502ms
+[goto] CAESowEBxC…(224) p2#1 held 13711ms
+[goto] CAESigIBxC…(362) p2#4 held 10124ms
+[goto] CAESsAEBxC…(242) p2#1 held 23173ms
+[goto] CAESbQHEIk…(151) p2#3 held 13726ms
+[goto] CAESvgEBxC…(260) p2#4 held 17479ms
+[goto] CAESkQEBxC…(200) p2#4 held 20765ms
+[goto] CAESUwHEIk…(116) p2#1 held 12675ms
+[goto] CAEScgHEIk…(158) p2#4 held 13003ms
+[goto] CAESagHEIk…(147) p2#4 held 16880ms
+[goto] CAESfwHEIk…(175) p2#1 held 19490ms
+[goto] CAESkwEBxC…(203) p2#4 held 20830ms
+[goto] CAEShAEBxC…(183) p2#4 held 21295ms
+[goto] CAESXwHEIk…(132) p2#4 held 25572ms
+[goto] CAESUgHEIk…(115) p2#1 held 23680ms
+[goto] CAESVwHEIk…(122) p2#4 held 9776ms
+[goto] CAESUwHEIk…(116) p2#1 held 14222ms
+[goto] CAESeQHEIk…(167) p2#1 held 24666ms
+[goto] CAESZQHEIk…(140) p2#1 held 20240ms
+[goto] CAESuAEBxC…(252) p2#1 held 27980ms
+[goto] CAESqAEBxC…(231) p2#4 held 17985ms
+[goto] CAESbwHEIk…(154) p2#3 held 14734ms
+[goto] CAEScwHEIk…(159) p2#4 held 28330ms
+[goto] CAESeQHEIk…(167) p2#1 held 15224ms
+[goto] CAESZwHEIk…(143) p2#4 held 16862ms
+[goto] CAESmwEBxC…(214) p2#4 held 20471ms
+[goto] CAESdgHEIk…(163) p2#1 held 21126ms
+[goto] CAESjgEBxC…(196) p2#4 held 24421ms
+[goto] CAESSQHEIk…(103) p2#4 held 27533ms
+[goto] CAESiQEBxC…(190) p2#4 held 22455ms
+[goto] CAESkgEBxC…(202) p2#4 held 23176ms
+[goto] CAESlQEBxC…(206) p2#1 held 19571ms
+[goto] CAESZQHEIk…(140) p2#4 held 16509ms
+[goto] CAESrgEBxC…(239) p2#1 held 27154ms
+[goto] CAESeAHEIk…(166) p2#4 held 22232ms
+[goto] CAESbgHEIk…(152) p2#4 held 20822ms
+[goto] CAESmQEBxC…(211) p2#4 held 17463ms
+[goto] CAEScgHEIk…(158) p2#4 held 21711ms
+[goto] CAEScAHEIk…(155) p2#4 held 21467ms
+[goto] CAESWgHEIk…(126) p2#4 held 14093ms
+[goto] CAESeQHEIk…(167) p2#4 held 18950ms
+[goto] CAESYAHEIk…(134) p2#2 held 12611ms
+[goto] CAESmAEBxC…(210) p2#4 held 20624ms
+[goto] CAESjgEBxC…(196) p2#4 held 27626ms
+[goto] CAEScAHEIk…(155) p2#1 held 14612ms
+[goto] CAESggEBxC…(180) p2#4 held 23767ms
+[goto] CAESkgEBxC…(202) p2#4 held 20292ms
+[goto] CAESUgHEIk…(115) p2#4 held 23287ms
+[goto] CAES-gEBxC…(340) p2#4 held 16404ms
+[goto] CAESewHEIk…(170) p2#1 held 24507ms
+[goto] CAESlQEBxC…(206) p2#4 held 14578ms
+[goto] CAESbwHEIk…(154) p2#4 held 16375ms
+[goto] CAEStwEBxC…(251) p2#2 held 16592ms
+[goto] CAESWgHEIk…(126) p2#2 held 20240ms
+[goto] CAESowEBxC…(224) p2#2 held 16695ms
+[goto] CAEShAEBxC…(183) p2#2 held 23008ms
+[goto] CAESUwHEIk…(116) p2#2 held 20640ms
+[goto] CAESbQHEIk…(151) p2#4 held 23997ms
+[goto] CAESdAHEIk…(160) p2#2 held 22874ms
+[goto] CAESdwHEIk…(164) p2#2 held 13257ms
+[goto] CAESawHEIk…(148) p2#1 held 23924ms
+[goto] CAESUwHEIk…(116) p2#2 held 11523ms
+[goto] CAESbwHEIk…(154) p2#4 held 25528ms
+[goto] CAESeQHEIk…(167) p2#2 held 13581ms
+[goto] CAESfwHEIk…(175) p2#2 held 13588ms
+[goto] CAESiQEBxC…(190) p2#2 held 12283ms
+[goto] CAESXwHEIk…(132) p2#2 held 9137ms
+[goto] CAESYAHEIk…(134) p2#3 302 -> https://www.fcaugsburg.de/news/verein
+[goto] CAESsAEBxC…(242) p2#2 held 12664ms
+[goto] CAESZQHEIk…(140) p2#2 held 14451ms
+[goto] CAESlQEBxC…(206) p2#2 held 16018ms
+[goto] CAESUgHEIk…(115) p2#2 held 14019ms
+[goto] CAESdgHEIk…(163) p2#2 held 13569ms
+[goto] CAEScAHEIk…(155) p2#2 held 26416ms
+[goto] CAESeQHEIk…(167) p2#2 held 8348ms
+[goto] CAESWQHEIk…(124) mop 302 -> https://www.fcaugsburg.de/news
+[goto] CAESVQHEIk…(119) mop 302 -> https://www.fcaugsburg.de/
+[goto] CAESvgEBxC…(260) mop 302 -> https://www.br.de/nachrichten/sport/fussball-don-t-look-back-in-
+[goto] CAESkwEBxC…(203) mop held 4655ms
+[goto] deferred done 4/5
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESuAEBxC…(252) p2#2 held 12120ms
+[goto] CAEStwEBxC…(251) p2#3 302 -> https://www.bild.de/sport/fussball/eintracht-frankfurt-dieser-ex
+[goto] CAESdwHEIk…(164) p2#3 held 4790ms
+[goto] CAESrgEBxC…(239) p2#2 held 12300ms
+[goto] CAESUwHEIk…(116) p2#3 302 -> https://schalketotal.de/
+[goto] CAESowEBxC…(224) p2#3 held 5369ms
+[goto] CAESXwHEIk…(132) p2#3 held 7068ms
+[goto] CAESWgHEIk…(126) p2#3 302 -> https://www.deichstube.de/news/
+[goto] CAESeQHEIk…(167) p2#3 302 -> https://www.sport.de/fussball/te253/borussia-moenchengladbach/
+[goto] CAESewHEIk…(170) p2#2 held 14745ms
+[goto] CAESiQEBxC…(190) p2#3 302 -> https://www.goal.com/de/team/werder-bremen/meldungen/cu0eztmjcsb
+[goto] CAESUwHEIk…(116) p2#3 held 5747ms
+[goto] CAESfwHEIk…(175) p2#3 held 3655ms
+[goto] CAESsAEBxC…(242) p2#3 302 -> https://www.mopo.de/sport/fussball/bilanz-wie-einst-die-bayern-n
+[goto] CAESeQHEIk…(167) p2#3 held 7936ms
+[goto] CAEShAEBxC…(183) p2#3 302 -> https://www.kicker.de/mainz-gegen-freiburg-2026-bundesliga-52269
+[goto] CAESZQHEIk…(140) mop 302 -> https://schalke04.de/aktuelles/newscenter/
+[goto] CAESmQEBxC…(211) mop 302 -> https://www.reviersport.de/fussball/1bundesliga-2627-mannschafte
+[goto] CAEScgHEIk…(158) mop 302 -> https://www.fussballtransfers.com/verein/fc-schalke-04/
+[goto] CAESlQEBxC…(206) mop held 10603ms
+[goto] deferred done 4/5
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESdAHEIk…(160) p2#3 302 -> https://www.ligainsider.de/tsg-hoffenheim/10/verein/news/
+[goto] CAESZQHEIk…(140) p2#3 held 6491ms
+[goto] CAESdwHEIk…(164) p2#4 302 -> https://www.bundesliga.com/de/bundesliga/clubs/sv-elversberg
+[goto] CAESawHEIk…(148) p2#2 held 12083ms
+[goto] CAESdgHEIk…(163) p2#3 302 -> https://www.bundesliga.com/de/bundesliga/clubs/hamburger-sv
+[goto] CAESUgHEIk…(115) p2#3 302 -> https://www.mainz05.de/
+[goto] CAESbwHEIk…(154) mop 302 -> https://www.kicker.de/bor-moenchengladbach/team-news
+[goto] CAESeQHEIk…(167) mop 302 -> https://www1.wdr.de/sport/borussia-moenchengladbach/index.html
+[goto] CAESmwEBxC…(214) mop 302 -> https://www.gladbachlive.de/news/effenberg-mahnt-nach-gladbach-w
+[goto] CAESVwHEIk…(122) mop 302 -> https://www.borussia.de/news
+[goto] deferred done 5/5
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESowEBxC…(224) p2#4 302 -> https://moinvolkspark.de/artikel/hsv-nach-schalke-pleite-wie-lan
+[goto] CAESlQEBxC…(206) p2#3 302 -> https://www.express.de/sport/fussball/liveticker-tsg-hoffenheim-
+[goto] CAESuAEBxC…(252) p2#3 302 -> https://www.dazn.com/de-DE/news/fussball/livestream-werder-breme
+[goto] CAESfwHEIk…(175) p2#4 302 -> https://www1.wdr.de/sport/fussball/uebersicht-s-c-paderborn-100.
+[goto] CAESXwHEIk…(132) p2#4 302 -> https://www.90min.de/teams/eintracht
+[goto] CAESUwHEIk…(116) p2#4 302 -> https://geissblog.koeln/
+[goto] CAESrgEBxC…(239) p2#3 302 -> https://www.eurosport.de/fussball/bundesliga/2026-2027/1-fsv-mai
+[goto] CAESkgEBxC…(202) mop 302 -> https://www.sr.de/sr/home/sport/fussball_bundesliga_sc_paderborn
+[goto] CAEScgHEIk…(158) mop 302 -> https://www.sport.de/fussball/te13214/sv-07-elversberg/
+[goto] CAES5QEBxC…(312) mop 302 -> https://www.welt.de/sport/fussball/bundesliga/article6b1e4dcdd86
+[goto] CAESZAHEIk…(139) mop 302 -> https://sv07elversberg.de/aktuelles/news/
+[goto] deferred done 6/6
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESXwHEIk…(132) mop 302 -> https://www.abendblatt.de/sport/hsv/
+[goto] CAESqAEBxC…(231) mop 302 -> https://www.bild.de/sport/fussball/hsv-sturm-alarm-so-schlecht-i
+[goto] CAESbgHEIk…(152) mop 302 -> https://ran.joyn.de/sports/teams/te943-hamburger-sv
+[goto] CAESmAEBxC…(210) mop 302 -> https://www.transfermarkt.de/merlin-polzin-trainer-/thread/forum
+[goto] deferred done 6/6
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESZwHEIk…(143) mop 302 -> https://www.tsg-hoffenheim.de/aktuelles/news
+[goto] CAESaQHEIk…(146) mop 302 -> https://www.kicker.de/tsg-hoffenheim/team-news
+[goto] CAESeAHEIk…(166) mop 302 -> https://www.bundesliga.com/de/bundesliga/clubs/tsg-hoffenheim
+[goto] CAESggEBxC…(180) mop 302 -> https://www.rheinpfalz.de/themen_seite,6_topic,tsg-1899-hoffenhe
+[goto] deferred done 6/6
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESeQHEIk…(167) p2#4 302 -> https://www.bundesliga.com/de/bundesliga/clubs/sc-paderborn-07
+[goto] CAESZQHEIk…(140) p2#4 302 -> https://www.t-online.de/themen/1-fc-koeln/
+[goto] CAESlwEBxC…(208) mop 302 -> https://www.bild.de/sport/fussball/werder-bremen/startseite-werd
+[goto] CAEScwHEIk…(159) mop 302 -> https://www.butenunbinnen.de/sport/werder-bremen100.html
+[goto] CAESXwHEIk…(132) mop 302 -> https://www.werder.de/news/alle-news
+[goto] CAESZQHEIk…(140) mop 302 -> https://www.kreiszeitung.de/werder-bremen/
+[goto] deferred done 7/7
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAEScAHEIk…(155) p2#3 302 -> https://www.sport.de/fussball/te19/1-fc-union-berlin/
+[goto] CAESzwEBxC…(283) mop 302 -> https://www.hessenschau.de/sport/fussball/eintracht-frankfurt/ne
+[goto] CAESnAEBxC…(215) mop 302 -> https://www.sport.de/news/ne17534262/eintracht-frankfurt-ebnouta
+[goto] CAEShAEBxC…(183) mop 302 -> https://profis.eintracht.de/news/das-war-gladbach-gegen-frankfur
+[goto] CAESjgEBxC…(196) mop 302 -> https://www.goal.com/de/team/eintracht-frankfurt/meldungen/c5hde
+[goto] deferred done 6/6
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESewHEIk…(170) p2#3 302 -> https://www.bundesliga.com/de/bundesliga/clubs/1-fc-union-berlin
+[goto] CAESkQEBxC…(200) mop 302 -> https://www.bild.de/sport/fussball/mainz-05/startseite-fsv-mainz
+[goto] CAESjgEBxC…(196) mop 302 -> https://www.ligainsider.de/1-fsv-mainz-05/17/aufstellung-vom-1-f
+[goto] CAESiQEBxC…(190) mop 302 -> https://www.dfb.de/news/mainz-05-erkaempft-torloses-remis-bei-ka
+[goto] CAESpwEBxC…(230) mop 302 -> https://www.kicker.de/live-keine-personellen-aenderungen-bei-mai
+[goto] deferred done 7/7
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESawHEIk…(148) p2#3 302 -> https://www.fc-union-berlin.de/de/meldungen-UkLW
+[goto] CAESkgEBxC…(202) mop 302 -> https://www.bild.de/sport/fussball/sc-paderborn/startseite-pader
+[goto] CAEScAHEIk…(155) mop 302 -> https://www.sport.de/fussball/te1651/sc-paderborn-07/
+[goto] CAESigIBxC…(362) mop 302 -> https://www.welt.de/sport/fussball/regionalliga/regionalliga-wes
+[goto] CAESagHEIk…(147) mop 302 -> https://www.kicker.de/sc-paderborn-07/team-news
+[goto] deferred done 6/6
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESSQHEIk…(103) mop 302 -> https://fc.de/
+[goto] CAESaAHEIk…(144) mop 302 -> https://www1.wdr.de/sport/fc-koeln/index.html
+[goto] CAESUgHEIk…(115) mop 302 -> https://come-on-fc.com/
+[goto] CAESkwEBxC…(203) mop 302 -> https://www.sport.de/news/ne17533449/fc-bayern-bayern-geruechte-
+[goto] deferred done 6/6
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+[goto] CAESWgHEIk…(126) mop 302 -> https://www.fc-union-berlin.de/
+[goto] CAES-gEBxC…(340) mop 302 -> https://www.welt.de/sport/fussball/bundesliga/1-fc-union-berlin/
+[goto] CAESbQHEIk…(151) mop 302 -> https://www.bz-berlin.de/berlin-sport/union-berlin
+[goto] CAESbwHEIk…(154) mop 302 -> https://www.rbb24.de/sport/fussball/fc-union-berlin/
+[goto] deferred done 7/7
+[goto] deferred upgrade: 3 Result(s) im Cache-JSON nachgerüstet
+Deferred-Jobs fertig (160.8 s Wartezeit): 83 deferred, 77 post-deferred aufgelöst.
+
+──────────────────────────────
+Ergebnis: 18/18 Teams mit validem Top-Treffer
+Wall-Time: 32.2 s gesamt (Modus parallel, Stagger 1500 ms) — pro Suche: min 3.3 / median 5.2 / max 8.2 s
+Deferred-Wartezeit nach letzter Suche: 160.8 s
+Deferred-Zähler: 83 Tokens deferred, 77 davon post-deferred aufgelöst
+URL-Auflösung first-pass:  goto: 34, cite: 20
+URL-Auflösung post-deferred: goto: 51, cite: 3
+Canary/Status: 16 degraded-Läufe: Borussia Dortmund, Bayer Leverkusen, SC Freiburg, RB Leipzig, SV Werder Bremen, Eintracht Frankfurt, FC Augsburg, Mainz 05, SV Elversberg, Hamburger SV, 1. FC Köln, SC Paderborn, TSG Hoffenheim, Schalke 04, Union Berlin, Borussia Mönchengladbach
+
+Details: C:\Users\phili\googlesearch\test-artifacts/bundesliga-validation.json

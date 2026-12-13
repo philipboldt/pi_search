@@ -1,0 +1,82 @@
+{
+  "query": "Playwright Browser Automation",
+  "results": [
+    {
+      "position": 1,
+      "title": "Playwright: Fast and reliable end-to-end testing for modern ...",
+      "url": "https://playwright.dev/",
+      "snippet": "Playwright enables reliable web automation for testing, scripting, and AI agents. ... One API to drive Chromium, Firefox, and WebKit — in your tests, your scripts ...",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESUgHEIkXXkPVw-CZkC3-Tfw4TE6AcXbBIAP-PjIZ2KbjHPZheK1QkDaoG3SEopppKkr9LF6zsDaQnPzzxOsYr7_sfkTc4W84smn8j5k5cuuPDtEo&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    },
+    {
+      "position": 2,
+      "title": "Playwright (software)",
+      "url": "https://en.wikipedia.org/wiki/Playwright_(software)",
+      "snippet": "Playwright is an open-source automation library for browser testing and web scraping developed by Microsoft and launched on 31 January 2020, which has since ...",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESbgHEIkXXEBSgZJ58dnyH1mjgVY40uOtTqjBfb3XC94BHoKhhS-9GrKgMl_FDrrW8Gp46qAaqmanvy6wbjyjzR4e8j2tQi38kpfV9SgAhJ0EMSXol6zRhnpk2cslxY_h-yAU_yw8CGvjq7KPZHAYo&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    },
+    {
+      "position": 3,
+      "title": "Playwright is a framework for Web Testing and Automation. ...",
+      "url": "https://github.com/microsoft",
+      "snippet": "Use playwright as a library for browser automation scripts — web scraping, PDF generation, screenshot capture, and any workflow that needs programmatic browser ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESYgHEIkXXWBwW0Ml1vO6fuJv3-O3JFBfdHtwoN-0dUCRvAb10rqeJjQ0b_QHeadRFSKX4pIage_mIypk__dkPmUmpHEc-FrZsxtoS-cMhtzEfIci_jygxC0TFAG4dbSDk7d-d&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    },
+    {
+      "position": 4,
+      "title": "Playwright: A Guide to Browser Automation & Testing",
+      "url": "https://dev.to/austinwdigital",
+      "snippet": "16.02.2025 — Playwright is a Node.js library for browser automation. It allows you to control browsers, interact with elements, take screenshots, record ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESjQEBxCJF180AVsfuNvtXL_Nhp3z3Lztyu1bJvwQwmRHB4GA5PO-fN-0TUL6veOd-sT-VhsiS92psmjpClp8HqlKfnFPzY1G_QpooDJ9zVo5-KWnyPy232rAjAFvR8M8VieEO3j0wHlALMTe6cnM-O8lK84yEc_Eb_rbEMoL0gZHM-ZuoXrJnrRxpTvaVyK8&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    },
+    {
+      "position": 5,
+      "title": "Playwright for Browser Automation",
+      "url": "https://intunedhq.com/blog",
+      "snippet": "25.03.2026 — A comprehensive guide to using Playwright for deterministic browser automation — from navigation and element finding to data extraction, ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESdwHEIkXX3TE1LkvCAgoRcZMFJ_RWC2s6y3oKWTryTwb-trN0_w5ac3vqZb9GQmo0nccuAE6Eog60YR8qVbiLdRQRiT1HlvGveP6cJD8rpwa396r6WbanHLEhCxXZ6q-SF_oVStQa4CxK7Gf827HN3yjww0Kyl-v_&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    },
+    {
+      "position": 6,
+      "title": "Playwright | Claude by Anthropic",
+      "url": "https://claude.com/plugins",
+      "snippet": "Playwright MCP enables Claude to automate browser interactions through structured accessibility data rather than screenshots.",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESbAHEIkXX02f7G9z1tPmV_pAJWpnBoFjzWugfRdn1MEfnqbgL7FuEv2zfce7QW3mGHaGSg64146twxoPljRJ3naJgwYYz9chHAo9fwk-cYjoABGqPn42GgA-XjXgBQRAGgVQHyCGoJGm_S-aybg&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    },
+    {
+      "position": 7,
+      "title": "Browser Automation with Playwright - Modern QA Course",
+      "url": "https://modernqacourse.com/docs",
+      "snippet": "It ships with auto-waiting, built-in assertions, browser contexts for isolation, and first-class support for modern web patterns like Shadow DOM, iframes, and ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESgwEBxCJF1zEFyEe7KO1XMSyT0tXAP2UZHZhW3McA5lIow06UpnFF2-tKEzJa2g1ELqSJWQuK6TE69u8hm2dRf36BYcofGMEQaW7TpqhDv4uxHbXUYeKmY8fEuN4JLjvA4Yut0toflHwAjXXCR2yasDx3XLrsl0cQ1Snzmb2oJ1QmgpvWiQ&gsessionid=etG6rTCCjax7N5sZZojj5KNITXrQUt6Xj3f7VUd4WVj_k3LaxcjHLA"
+    }
+  ],
+  "aiSummary": "Yes, Playwright can programmatically control web browsers to automate user actions, run tests, scrape data, and power AI agents. Playwright +2 According to the Playwright Documentation , it supports all modern rendering engines and can operate in both visible (headed) and background (headless) modes. Playwright +1 Supported Browsers Bundled engines. Playwright automatically downloads and manages isolated builds of Chromium , Firefox , and WebKit (the engine behind Apple Safari). YouTube · QAFox Branded browsers. It can launch and control existing installations of Google Chrome and Microsoft Edge (including Beta, Dev, and Canary channels) on your machine. Playwright +1 Mobile emulation. It can emulate mobile and tablet viewports, user agents, and touch events. Playwright What Playwright Can Control User interactions. Click buttons, fill out forms, type text, hover, drag-and-drop, upload files, and handle browser dialogs. Navigation and tabs. Open multiple isolated browser contexts (similar to incognito profiles) and manage multiple tabs ( Page objects) simultaneously. Network and storage. Intercept, inspect, or mock network requests, and read or modify cookies, localStorage , and sessionStorage . JavaScript execution. Run custom JavaScript directly inside the browser page context via page.evaluate() . Existing browser instances. Attach to an already-running Chromium browser using the Chrome DevTools Protocol ( connect_over_cdp() ), or connect to remote browser servers. AI agent integration. Through the Playwright MCP (Model Context Protocol) server, LLMs can read structured accessibility snapshots of a page and control the browser directly. YouTube · Michael Mintz +4 Playwright Browsers # Chromium: new headless mode Google Chrome & Microsoft Edge While Playwright can download and use the recent Chromium build, it c... Playwright Browsers | Playwright Python Each version of Playwright needs specific versions of browser binaries to operate. Playwright can install supported browsers. Play... Playwright Playwright MCP # Playwright MCP A Model Context Protocol server that provides browser automation capabilities using Playwright. Enables LLMs to i... YouTube · Michael Mintz 2m Playwright can hijack web browsers and become stealthy with ... Reddit · r/gamedev How I use Playwright for automated in-browser testing of HTML5 game ... Playwright is a \"remote control\" for web browsers that allows you to control them via API and in the last year or so they've worke... www.devtutorials.ai Playwright Library and Advanced Browser Control | DevTutorials Playwright Library and Advanced Browser Control. So far, you used Playwright Test: the test runner with test , expect , fixtures a... YouTube · QAFox 7:34 Different browsers supported by Playwright ... Intuned Playwright for Browser Automation # Basics * Executing JavaScript Use page.evaluate() to execute custom JavaScript in the browser context. This is useful for progra... YouTube · Sreenidhi Rajakrishnan 1:56 Page vs browser vs browserContext in Playwright. Medium · Brolly academy Playwright Supported Browsers - by Brolly academy - Medium Beyond the bundled engines, Playwright can drive the real Google Chrome and Microsoft Edge installed on the machine, across four c... remote-browser.dev Playwright Connect to Remote Browser: A Practical Guide The primary reason to connect Playwright to a remote browser is infrastructure separation. Your test script or AI agent logic runs...",
+  "searchedAt": "2026-12-13T14:36:17.657Z",
+  "source": "google",
+  "status": {
+    "level": "degraded",
+    "notes": [
+      "5 /goto-Token deferred (Hintergrund-Job)",
+      "1 Treffer ohne auflösbare URL verworfen"
+    ]
+  },
+  "wallTimeMs": 3,
+  "phaseTimings": [
+    {
+      "name": "cache",
+      "ms": 3
+    }
+  ]
+}
+
+Deferred: keine /goto-Token deferred (alle in Phase 1 aufgelöst).
+Suchdauer: 0,0 s
+Phasen: cache 0,0 s

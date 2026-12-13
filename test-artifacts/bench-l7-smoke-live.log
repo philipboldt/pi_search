@@ -1,0 +1,123 @@
+[goto] CAESegHEIk…(168) p1 302 -> https://www.90min.de/fussball-transfergeruchte-heute-10-12-2026
+[goto] CAESmwEBxC…(214) p1 challenge(595)
+[goto] CAESmQEBxC…(211) p1 challenge(595)
+[goto] CAESeAHEIk…(166) p1 challenge(595)
+[goto] CAESqQEBxC…(232) p1 challenge(595)
+[goto] CAESmgEBxC…(212) p1 302 -> https://www.realtotal.de/real-madrid-bestaetigt-aurelien-tchouam
+[goto] CAESoQEBxC…(222) p1 challenge(595)
+[goto] CAESlgEBxC…(207) p1 challenge(594)
+[goto] done 2/8
+{
+  "query": "Real Madrid Transfer Gerüchte Dezember",
+  "results": [
+    {
+      "position": 1,
+      "title": "Real Madrid heiß auf Winter-Deal mit Liverpool-Star",
+      "url": "https://www.90min.de/fussball-transfergeruchte-heute-10-12-2026",
+      "snippet": "vor 3 Tagen — Fußball-Transfergerüchte heute: Real Madrid heiß auf Winter-Deal mit Liverpool-Star – VfB an CL-Knipser dran? Wir fassen für euch die neuesten ...",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESegHEIkXXsxsBljxYXEWQjzAfxkkHjSOZ8ewTcalrfbHSmE6lu-0RBFw8YsL5TP9Un4UdC82a3m95cmysCEgPUTVE3XdggnJCExDO8WGxINctZsZm5VfAJHTMw4laPnwDIDrW3DIAiUlKASv_tnzvQ-SNjcQubVroqYaZ&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 2,
+      "title": "Transfer-Ticker: XXL-Deal? Milliarden-Offerte für Vini Jr.",
+      "url": "https://www.sport.de/news",
+      "snippet": "vor 5 Tagen — +++ 8. Dezember: Milliarden-Offerte für Vinicius Jr. +++. Der saudi-arabische Klub Al-Hilal erwägt dem spanischen Journalisten Juan Jesus ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESmQEBxCJF1wgyWpwXX47ewutoWrANjQ253JVD4phzo0eja2pMmXt2Pev68_n1-fFKkmRvX8MQn0gRqO69UKx242OXVoIhWo5ZeQg2Db6lvaKwFz5Gy961fO-DGNKQxyRkfRwhDTbZ9HbvDmgwW0g02J6nGokYGecrUfTkZQp_4EPdlPwPCxq8s0gxvCuF9vMIvuxwxJKoglqqMME&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 3,
+      "title": "Könnte Vinícius Real verlassen? Sein Umfeld drängt ihn ...",
+      "url": "https://zamin.uz/Nachrichten/Sport",
+      "snippet": "vor 4 Stunden — Laut der spanischen Zeitung Marca wünschen sich Vinícius nahestehende Personen, dass er seine Zukunft in Madrid ernsthaft überdenkt. Der Grund ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESmwEBxCJF1_KC7dZeD52RCO1cbWwGmJMx9GHhP_qe9n3kYyBzqUt1Lpzf_oiMqQHHotdV5wr1rfvt3T897hmbdVn0rc9SEGr0rm8lOlUlBwxZCp7mEcSIAVMDOdX-WPMWIbBG7wG7i_uVw80Ox77LcJN1W4dJnocoJ4EohSHWtIfsQJpsCOTig5PNvDb0fCyNFvb0WZZ_Oaj_EDMUZw&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 4,
+      "title": "Real Madrid bestätigt Tchouaméni-Verlängerung",
+      "url": "https://www.realtotal.de/real-madrid-bestaetigt-aurelien-tchouameni-verlaengerung-vertrag-2032/",
+      "snippet": "19.11.2026 — Jetzt ist es offiziell: Aurélien Tchouaméni verlängert seinen Vertrag bei Real Madrid. Der 26 Jahre alte Franzose unterschreibt bis Mitte 2032.",
+      "resolvedVia": "goto",
+      "gotoHref": "https://www.google.com/goto?url=CAESmgEBxCJF1y9-XqBY--I1S9C7_-oQY2-5yN57xhpm5iSatvjG9pqFpV7BmiZhTTISgCX0FHSMw7k3PTMbGy9LIxbxUosDCaoR80dQ6ltB7EOyx-PomFct0lFUykdVvjaO1MmBLgdMHHqrcO6JPeE2mowiKuHwR6KRzh1tMFbTmAQqH-Z0tLt0KFK1Cr6Of_7N-9kfrvC8nLnMyqKj&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 5,
+      "title": "Real Madrid - Gerüchte zum Verein",
+      "url": "https://www.transfermarkt.de/real-madrid/geruechte",
+      "snippet": "Gerüchte um Zugänge ; Gianluigi Donnarumma. Torwart. Italien, Manchester City ; Kike Salas. Innenverteidiger. Spanien, FC Sevilla ; Joane Gadou. Innenverteidiger ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESeAHEIkXXzcpW2nTqk6WfGbl4OApZ-7AGoaameydYgRtEGs7GBN5jZ-OxQ8mk1073wvfh3f6sk_s7_uxJZrVHdb5v2oktZBMCtVx9f-o2XlJqQ3b_UNdGIJ7igSbFRBRdxgj_NLW47g0PL9Nzn70vkJ6Gv5SgAgzInA&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 6,
+      "title": "Real-Abschied von Vinícius Júnior zeitnah möglich",
+      "url": "https://www.4-4-2.com/LA%20LIGA/Real%20Madrid",
+      "snippet": "vor 8 Stunden — Vinícius Júnior hat seinen Vertrag bei Real Madrid langfristig bis 2032 verlängert. Seine Zukunft ist dennoch nicht vollständig gesichert.",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESqQEBxCJF16GZZY06rl9iPMrGShJKoT3l0MRktLmgIym1Lf6JdL2oE4WJkNW1fjk7bjGkX5xkft7ie7cDW5nnhURoLCFnMvhzNgB-CM2wnW3uGBX--U9SxXcs77lKQV0HFRT7pW_L0NUnj8b1LG5jgMU-EIqk_NDqnFsWIOwxpXLDW0RGsIOjjd18qubRZrgDfdeGD-eUIffBMYMsVQFqQXd_D8COy0TTMzV4&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 7,
+      "title": "\"Arbeite jeden Tag daran\": Milan-Boss äußert sich zu Endrick",
+      "url": "https://www.fussballeuropa.com/News/Milan",
+      "snippet": "vor 2 Tagen — Gerry Cardinale hat bei Milan den Hut auf – und Endrick zum Toptransferziel für den Winter erklärt. Demnächst soll ein erstes Angebot bei ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESoQEBxCJF14yiToDesnOvrtBXFgYdCC8HBvr4CJYu7Y_BipDUeWCOw0FnAsJq6D2bkE0PyO4ICLbKQByLI0l95n1TkUpWcACW1vjMJdkEmIlzUSDe5khcStckrr-k9hw8o8-wZeL_PKjZ3VU5OQ9yULP8dG2rKDUqEplozvq6aFSy3cclts_JXhSE0OfV0pnEuxALUy8dv1F89auCQSOvnLt6dg&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    },
+    {
+      "position": 8,
+      "title": "Mourinhos Entscheidung zu Real Madrids Wintertransfers ...",
+      "url": "https://www.fussballdaten.de/Fu%C3%9Fball%20News",
+      "snippet": "27.11.2026 — Mourinhos Entscheidung zu Real Madrids Wintertransfers ist klar. José Mourinho hat bislang keine Verstärkungen für den Winter gefordert. Laut „ ...",
+      "resolvedVia": "cite",
+      "gotoHref": "https://www.google.com/goto?url=CAESlgEBxCJF1-g_zhDaln67UfmcOuVIGoJK9nJGu1BydsBXpYNNJLaPm5rfNhdvmQubAysxBS_rpexzQHyRstBINawQxFMjlve4o9VsKTYf5x1u19FqHWQ5ihU0XbQY_LipnbbNk4uZpDTbir5u3VtB8jAypNk_xI4YUqQC4F2hFKT7ejO28YN_gTyh1TScZvnbLqTmIQRQdZA&gsessionid=Rhach4ZMqx0egHGgXalPHnf0GJg55R5MjxGKc2NQLfnx9iHxsouqjQ"
+    }
+  ],
+  "aiSummary": "Im Sommer 2026 sind für die Saison 2026/27 unter anderem Yan Diomande , Marc Cucurella , Carlos Espí , Denzel Dumfries , Ibrahima Konaté , Bernardo Silva und Endrick (nach Leihende) zu Real Madrid gewechselt. Spiegel +2 Wichtige Neuzugänge 2026 Yan Diomande (von RB Leipzig, ca. 125 Mio. €) Marc Cucurella (vom FC Chelsea, ca. 55 Mio. €) Carlos Espí (von Levante UD, ca. 25 Mio. €) Denzel Dumfries (von Inter Mailand, ca. 20 Mio. €) Ibrahima Konaté (vom FC Liverpool) Bernardo Silva (von Manchester City) Endrick (Rückkehr nach Leihende) Spiegel +7 Weitere Details zu den Transfers findest du bei Transfermarkt und Fussballdaten . Spiegel Real Madrid | Transfers 2026/2027 Real Madrid (Transfers 2026/2027): Zugänge (07/2026–09/2026) umfassen u. a. Sergio Martínez, Yan Diomande, Denzel Dumfries, Ibrahi... Transfermarkt Real Madrid - Transfers 26/27 | Transfermarkt Real Madrid Transfers 26/27: Gesamtbilanz -166,40 Mio. €; Kader 1,50 Mrd. € (26 Spieler, Ø 26,4). Zugänge (10, 225,00 Mio. €): Yan... fussballdaten.de Real Madrid: Transfers 2026/27 – Zugänge & Abgänge - Fussballdaten Real Madrid Transfers 2026/27: 10 Zugänge (225 Mio. € Ausgaben, Ø Alter 23,8), 9 Abgänge (58,5 Mio. € Einnahmen, Ø Alter 25,3), −1... SPOX.com Schon der vierte neue Star in diesem Sommer! Real Madrid macht den nächsten namhaften Transfer perfekt | SPOX Real Madrid Neuzugänge Sommer 2026: Denzel Dumfries (von Inter Mailand, 20 Mio. Euro, Vertrag bis Sommer 2030); Marc Cucurella (vo... sport.de Real Madrid - Fußball - Transfers 2026/2027 - sport.de Transfers - Zugänge ; 08/2026, Spanien, Javi Navarro, TW, Real Madrid Castilla · RM Castilla. 08/2026, Elfenbeinküste, Yan Diomand... Fussball Europa Real Madrid – Transfers, Rekorde & Bilanz | Fussball Europa Neuzugänge * › Yan Diomande06.08.2026 · von RB Leipzig125 Mio. € * › Marc Cucurella01.07.2026 · von Chelsea55 Mio. € * › Carlos Es... weltfussball.de Real Madrid Transfers 2026/2027: Zugänge & Abgänge | weltfussball.de Zugänge ; 07/2026, Ukraine · Ilya Voloshyn, TW, Real Madrid U19 · Real Madrid U19. 07/2026, Frankreich · Ibrahima Konaté, AB, Live... Google Google Sports Data This response uses data provided by Google Sports",
+  "searchedAt": "2026-12-13T16:42:59.805Z",
+  "source": "google",
+  "status": {
+    "level": "degraded",
+    "notes": [
+      "6 /goto-URL(s) nicht auflösbar (cite-Fallback)"
+    ]
+  },
+  "wallTimeMs": 3410,
+  "phaseTimings": [
+    {
+      "name": "connect",
+      "ms": 119
+    },
+    {
+      "name": "navigate",
+      "ms": 739
+    },
+    {
+      "name": "serp-wait",
+      "ms": 168,
+      "capped": true
+    },
+    {
+      "name": "scroll",
+      "ms": 1743
+    },
+    {
+      "name": "extract",
+      "ms": 3
+    },
+    {
+      "name": "goto-phase1",
+      "ms": 567
+    },
+    {
+      "name": "snapshot",
+      "ms": 52
+    }
+  ]
+}
+
+Deferred: keine /goto-Token deferred (alle in Phase 1 aufgelöst).
+Suchdauer: 3,4 s
+Phasen: connect 0,1 s, navigate 0,7 s, serp-wait 0,2 s, scroll 1,7 s, extract 0,0 s, goto-phase1 0,6 s, snapshot 0,1 s

@@ -1,0 +1,38 @@
+
+> googlesearch@0.1.0 bench:latency
+> tsx tools/bench-latency.ts --samples 3 --cold
+
+[bench] --cold: Broker stoppen (erste Suche wird cold starten)…
+[bench] ▶ Sample 1/3 «Bayern München News» …
+[goto] CAESjQEBxC…(195) p1 302 -> https://www.sport.de/news/ne17533722/transfer-hammer-fc-bayern-w
+[goto] CAESUAHEIk…(112) p1 held 3967ms
+[goto] CAESVwHEIk…(122) p1 held 5001ms
+[goto] CAESjwEBxC…(198) p1 held 6974ms
+[goto] CAESUgHEIk…(115) p1 held 11183ms
+[goto] CAESmQEBxC…(211) p1 302 -> https://www.fussballdaten.de/news/bayern-droht-olise-verlust-sec
+[goto] CAESswEBxC…(246) p1 held 19505ms
+[goto] done 2/7 (+5 pending)
+[bench]   10.5 s total | connect 1.1 s | warmup 4.6 s | navigate 0.8 s | serp-wait 0.2 s | scroll 3.4 s | extract 0.0 s | goto-phase1 0.4 s | snapshot 0.1 s | 3 Treffer (degraded: 5 /goto-Token deferred (Hintergrund-Job))
+[bench] ▶ Sample 2/3 «Borussia Dortmund News» …
+[goto] CAESUAHEIk…(112) p2#1 held 31693ms
+[goto] CAESVwHEIk…(122) p2#1 held 34437ms
+[goto] CAESjwEBxC…(198) p2#1 held 38241ms
+[goto] CAESUgHEIk…(115) p2#1 held 38799ms
+[bench]   20.5 s total | connect 13.6 s | warmup 6.1 s | navigate 0.8 s | serp-wait 0.0 s | scroll 0.0 s | extract 0.0 s | goto-phase1 0.0 s | snapshot 0.0 s | 3 Treffer (degraded: Deadline erreicht: serp-wait abgeschnitten; 7 /goto-Token deferred (Hintergrund-Job); 1 Treffer ohne auflösbare URL verworfen)
+[bench] ▶ Sample 3/3 «Bayer Leverkusen News» …
+[bench]   17.3 s total | connect 11.0 s | warmup 5.3 s | navigate 0.8 s | serp-wait 0.0 s | scroll 0.0 s | extract 0.0 s | goto-phase1 0.0 s | snapshot 0.0 s | 3 Treffer (degraded: Deadline erreicht: serp-wait abgeschnitten; 9 /goto-Token deferred (Hintergrund-Job))
+
+──────────────────────────────
+Bench-Latency: 3/3 Samples ok (Modus serial, cold)
+
+total        min 10.5 s  p50 17.3 s  p95 20.5 s
+connect      min 1.1 s  p50 11.0 s  p95 13.6 s
+warmup       min 4.6 s  p50 5.3 s  p95 6.1 s
+navigate     min 0.8 s  p50 0.8 s  p95 0.8 s
+serp-wait    min 0.0 s  p50 0.0 s  p95 0.2 s
+scroll       min 0.0 s  p50 0.0 s  p95 3.4 s
+extract      min 0.0 s  p50 0.0 s  p95 0.0 s
+goto-phase1  min 0.0 s  p50 0.0 s  p95 0.4 s
+snapshot     min 0.0 s  p50 0.0 s  p95 0.1 s
+
+RESULT p50=17.3s p95=20.5s
