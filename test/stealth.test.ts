@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { headlessUserAgent, sharedLaunchOptions, stealthInitScript } from "../src/stealth.js";
+import { config } from "../src/config.js";
 
 /**
  * Programmatische Stealth-Verifikation (Checkliste: webdriver, plugins,
@@ -85,24 +86,14 @@ test("Stealth: chrome.csi/loadTimes liefern plausible Werte", async (t) => {
 // ---------------------------------------------------------------------------
 // H2: Headless-Härtung (UA-Override, window-size, Common-Flags)
 // ---------------------------------------------------------------------------
+// Seit R2 liest sharedLaunchOptions() den Modus aus config.headless (beim
+// Modul-Load geparst); Env-Reload-Tests gehören in test/config.test.ts.
+// Hier zählt der Override-Parameter opts.headless (Daemon-Flag-Pfad).
 
-/** GOOGLESEARCH_HEADLESS temporär setzen/resetzen (Env-Restore). */
-function withHeadlessEnv(value: string | undefined, fn: () => void): void {
-	const saved = process.env.GOOGLESEARCH_HEADLESS;
-	try {
-		if (value === undefined) delete process.env.GOOGLESEARCH_HEADLESS;
-		else process.env.GOOGLESEARCH_HEADLESS = value;
-		fn();
-	} finally {
-		if (saved === undefined) delete process.env.GOOGLESEARCH_HEADLESS;
-		else process.env.GOOGLESEARCH_HEADLESS = saved;
-	}
-}
-
-test("Stealth H2: Headless-Default — ohne Env headless, UA-Override + window-size", () => {
-	withHeadlessEnv(undefined, () => {
-		const opts = sharedLaunchOptions();
-		assert.equal(opts.headless, true, "Default muss headless sein");
+test("Stealth H2: Default folgt config.headless — Headless: UA-Override + window-size", () => {
+	const opts = sharedLaunchOptions();
+	assert.equal(opts.headless, config.headless, "Default muss aus der Config kommen");
+	if (config.headless) {
 		assert.ok(opts.userAgent, "userAgent-Context-Option muss gesetzt sein");
 		assert.ok(
 			!opts.userAgent!.includes("HeadlessChrome"),
@@ -112,32 +103,37 @@ test("Stealth H2: Headless-Default — ohne Env headless, UA-Override + window-s
 			opts.args.includes("--window-size=1920,1080"),
 			"headless bekommt --window-size=1920,1080",
 		);
-	});
-	withHeadlessEnv("1", () => {
-		const opts = sharedLaunchOptions();
-		assert.equal(opts.headless, true, "explizites 1 bleibt headless");
-	});
+	}
 });
 
-test("Stealth H2: GOOGLESEARCH_HEADLESS=0 schaltet auf headed (Opt-out)", () => {
-	withHeadlessEnv("0", () => {
-		const opts = sharedLaunchOptions();
-		assert.equal(opts.headless, false, "headless muss false sein");
-		assert.equal(opts.userAgent, undefined, "headed: kein UA-Override");
-		assert.ok(
-			!opts.args.includes("--window-size=1920,1080"),
-			"headed: kein window-size (Fensterränder vom Window-Manager)",
-		);
-	});
+test("Stealth H2: headless → UA-Override + window-size; headed (Opt-out) → beides weg", () => {
+	const headless = sharedLaunchOptions({ headless: true });
+	assert.equal(headless.headless, true);
+	assert.ok(headless.userAgent, "userAgent-Context-Option muss gesetzt sein");
+	assert.ok(
+		!headless.userAgent!.includes("HeadlessChrome"),
+		"UA darf keinen 'HeadlessChrome'-Token enthalten",
+	);
+	assert.ok(
+		headless.args.includes("--window-size=1920,1080"),
+		"headless bekommt --window-size=1920,1080",
+	);
+
+	// Opt-out wie GOOGLESEARCH_HEADLESS=0 (parity zum alten Env-Muster)
+	const headed = sharedLaunchOptions({ headless: false });
+	assert.equal(headed.headless, false, "headed muss false sein");
+	assert.equal(headed.userAgent, undefined, "headed: kein UA-Override");
+	assert.ok(
+		!headed.args.includes("--window-size=1920,1080"),
+		"headed: kein window-size (Fensterränder vom Window-Manager)",
+	);
 });
 
 test("Stealth H2: DevToolsPrivacyUI + srgb in beiden Modi", () => {
-	for (const headless of ["1", "0"]) {
-		withHeadlessEnv(headless, () => {
-			const { args } = sharedLaunchOptions();
-			assert.ok(args.includes("--disable-features=DevToolsPrivacyUI"), "DevToolsPrivacyUI fehlt");
-			assert.ok(args.includes("--force-color-profile=srgb"), "srgb-Color-Profil fehlt");
-		});
+	for (const headless of [true, false]) {
+		const { args } = sharedLaunchOptions({ headless });
+		assert.ok(args.includes("--disable-features=DevToolsPrivacyUI"), "DevToolsPrivacyUI fehlt");
+		assert.ok(args.includes("--force-color-profile=srgb"), "srgb-Color-Profil fehlt");
 	}
 });
 

@@ -13,29 +13,19 @@ import {
 	removeBrokerPortFileIfOurs,
 	writeBrokerPortFile,
 } from "../src/broker.js";
+import { config } from "../src/config.js";
 
 /**
  * Offline-Tests für den CDP-Broker: Port-File-Roundtrip (Temp-Verzeichnis),
- * Env-Override des Ports und Health-Check gegen einen lokalen HTTP-Server.
+ * Port-Quelle (config) und Health-Check gegen einen lokalen HTTP-Server.
  * Kein Chrome, kein Daemon – nur Node-Stdlib.
  */
 
-test("brokerPort: Default 9333, Env-Override gewinnt", () => {
-	const saved = process.env.GOOGLESEARCH_CDP_PORT;
-	try {
-		delete process.env.GOOGLESEARCH_CDP_PORT;
-		assert.equal(brokerPort(), 9333);
-
-		process.env.GOOGLESEARCH_CDP_PORT = "9444";
-		assert.equal(brokerPort(), 9444);
-
-		// Müll/ausserhalb → zurück auf Default
-		process.env.GOOGLESEARCH_CDP_PORT = "kaputt";
-		assert.equal(brokerPort(), 9333);
-	} finally {
-		if (saved === undefined) delete process.env.GOOGLESEARCH_CDP_PORT;
-		else process.env.GOOGLESEARCH_CDP_PORT = saved;
-	}
+test("brokerPort: liefert config.cdpPort (Env-Validierung liegt in config.ts)", () => {
+	// brokerPort() ist seit R2 eine bloße Ansicht auf die geladene Config;
+	// Default/Override/Grenzfälle deckt test/config.test.ts ab.
+	assert.equal(brokerPort(), config.cdpPort);
+	assert.equal(typeof brokerPort(), "number");
 });
 
 test("brokerPortFile/brokerUrl: Konventionen", () => {

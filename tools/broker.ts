@@ -28,13 +28,14 @@ import {
 const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten ohne offene Client-Pages
 
 // Modus-Flags: Headless ist Default; --headed schaltet auf sichtbar zurück.
-// Flags verankern GOOGLESEARCH_HEADLESS in der Env DES DAEMONS, damit
-// sharedLaunchOptions() den Modus sieht (`npm run broker -- --headed`).
-if (process.argv.includes("--headed")) {
-	process.env.GOOGLESEARCH_HEADLESS = "0";
-} else if (process.argv.includes("--headless")) {
-	process.env.GOOGLESEARCH_HEADLESS = "1";
-}
+// sharedLaunchOptions() liest den Modus aus der (beim Modul-Load
+// geparsTEN) Config – die Flags überschreiben ihn hier explizit per
+// Override-Parameter (`npm run broker -- --headed`).
+const headlessOverride = process.argv.includes("--headless")
+	? true
+	: process.argv.includes("--headed")
+		? false
+		: undefined;
 
 const port = brokerPort();
 
@@ -69,7 +70,9 @@ async function main(): Promise<void> {
 	}
 
 	// Gemeinsame Launch-Optionen mit dem Local-Launch-Fallback (browser.ts).
-	const base = sharedLaunchOptions();
+	const base = sharedLaunchOptions(
+		headlessOverride === undefined ? undefined : { headless: headlessOverride },
+	);
 	const debugArgs = [...base.args, `--remote-debugging-port=${port}`];
 
 	// Launch mit Retry: erst echtes Chrome (channel), dann Playwright-Chromium

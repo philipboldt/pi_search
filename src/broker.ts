@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { PACKAGE_ROOT, PROFILE_DIR } from "./paths.js";
+import { config } from "./config.js";
 import { GoogleSearchError } from "./errors.js";
 import { stealthInitScript } from "./stealth.js";
 
@@ -20,13 +21,10 @@ import { stealthInitScript } from "./stealth.js";
  *  - connectToBroker()   connectOverCDP + Stealth-Init-Script PRO CLIENT
  *                        (CDP teilt Init-Scripts nicht zwischen Clients!)
  *
- * Port-Override: GOOGLESEARCH_CDP_PORT (Default 9333).
+ * Port-Override: GOOGLESEARCH_CDP_PORT (Default 9333, validiert in src/config.ts).
  */
 
 const execFileAsync = promisify(execFile);
-
-/** Standard-Port des Brokers, wenn GOOGLESEARCH_CDP_PORT nicht gesetzt ist. */
-const DEFAULT_CDP_PORT = 9333;
 
 /** Port-File-Inhalt: wo lauscht der Daemon, wer hält ihn, seit wann. */
 export interface BrokerPortFile {
@@ -35,10 +33,13 @@ export interface BrokerPortFile {
 	startedAt: string;
 }
 
-/** Port des Brokers (Env-Override GOOGLESEARCH_CDP_PORT wins. Default 9333). */
+/**
+ * Port des Brokers (Env-Override GOOGLESEARCH_CDP_PORT, validiert in
+ * src/config.ts; Default 9333). Als Funktion bleiben, weil die Signatur
+ * (tools/, Tests, Default-Parameter) überall `brokerPort()` erwartet.
+ */
 export function brokerPort(): number {
-	const raw = Number(process.env.GOOGLESEARCH_CDP_PORT);
-	return Number.isInteger(raw) && raw > 0 && raw < 65536 ? raw : DEFAULT_CDP_PORT;
+	return config.cdpPort;
 }
 
 /** Pfad des Port-Files: <PROFILE_DIR>/cdp.json. */

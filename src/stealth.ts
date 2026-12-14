@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import type { LaunchOptions } from "playwright";
+import { config } from "./config.js";
 import { pickHumanViewport } from "./human.js";
 
 /**
@@ -212,6 +213,12 @@ export function stealthLaunchOptions(): StealthOptions {
  * --remote-debugging-port dazu; browser.ts/Daemon wählen den Browser-Channel
  * selbst (erst echtes Chrome, dann Playwright-Chromium als Fallback).
  *
+ * Headless-Quelle: config.headless (beim Modul-Load aus process.env
+ * geparst – s. src/config.ts). Option `opts.headless` überschreibt das:
+ * nötig, weil tools/broker.ts die --headed/--headless-Flags erst NACH
+ * dem Modul-Load liest (früher verankerte das Flag in process.env und
+ * sharedLaunchOptions las die Env zur Aufrufzeit).
+ *
  * Headless-Härtung (H2, nur im Headless-Zweig):
  *  - UA-Override als Context-Option (headlessUserAgent): entfernt den
  *    „HeadlessChrome"-Token aus navigator.userAgent UND HTTP-Header;
@@ -221,15 +228,16 @@ export function stealthLaunchOptions(): StealthOptions {
  *    (headless=new); webaio-Bauart. H1 §4 P2: im Headed-Modus liefert der
  *    Window-Manager eh plausibles Delta →headed bleibt unverändert.
  */
-export function sharedLaunchOptions(): StealthOptions & {
+export function sharedLaunchOptions(opts?: {
+	/** Expliziter Headless-Override (z. B. Daemon-Flag --headed/--headless). */
+	headless?: boolean;
+}): StealthOptions & {
 	viewport: { width: number; height: number };
 	locale: string;
 } {
 	// Headless ist Default (H3-Validierung: produktionsreif); Opt-out via
-	// GOOGLESEARCH_HEADLESS=0/false bzw. `broker -- --headed`.
-	const headless = !["0", "false"].includes(
-		(process.env.GOOGLESEARCH_HEADLESS ?? "1").toLowerCase(),
-	);
+	// GOOGLESEARCH_HEADLESS=0/false (config.headless) bzw. `broker -- --headed`.
+	const headless = opts?.headless ?? config.headless;
 	const base = {
 		headless,
 		viewport: pickHumanViewport(),
