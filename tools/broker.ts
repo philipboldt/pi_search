@@ -27,10 +27,12 @@ import {
 
 const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten ohne offene Client-Pages
 
-// --headless-Flag: Daemon headless starten, ohne dass der Aufrufer die Env
-// selbst setzen muss (`npm run broker -- --headless`). sharedLaunchOptions()
-// liest GOOGLESEARCH_HEADLESS – also in der Env DES DAEMONS verankern.
-if (process.argv.includes("--headless")) {
+// Modus-Flags: Headless ist Default; --headed schaltet auf sichtbar zurück.
+// Flags verankern GOOGLESEARCH_HEADLESS in der Env DES DAEMONS, damit
+// sharedLaunchOptions() den Modus sieht (`npm run broker -- --headed`).
+if (process.argv.includes("--headed")) {
+	process.env.GOOGLESEARCH_HEADLESS = "0";
+} else if (process.argv.includes("--headless")) {
 	process.env.GOOGLESEARCH_HEADLESS = "1";
 }
 

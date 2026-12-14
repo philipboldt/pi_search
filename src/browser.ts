@@ -78,8 +78,8 @@ export function brokerWasCold(): boolean {
  */
 async function launchContext(): Promise<BrowserContext> {
 	// Echter Chrome, eigenes Profil für persistente Cookies/Consent.
-	// Standard sichtbar (menschlichste Anmutung); GOOGLESEARCH_HEADLESS=1
-	// schaltet auf headless=new um (Experiment/Server-Betrieb).
+	// Standard headless=new (produktionsreif validiert, H3); GOOGLESEARCH-
+	// HEADLESS=0 schaltet auf sichtbar zurück (Experiment/Notausgang).
 	const base = sharedLaunchOptions();
 
 	/** Init-Script + Context fertig stellen. */

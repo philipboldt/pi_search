@@ -35,8 +35,9 @@ export interface StealthOptions extends Partial<LaunchOptions> {
  *  - Launch-Flags: --enable-automation raus, --disable-blink-features rein,
  *    DevToolsPrivacyUI + srgb-Color-Profil explizit rein
  *  - Accept-Language-Header konsistent zur Locale (Consistency-Check)
- *  - Headless (GOOGLESEARCH_HEADLESS=1): UA-Override ohne „HeadlessChrome"-
- *    Token + --window-size (s. sharedLaunchOptions, H1 §4 P0/P2)
+ *  - Headless (Default, GOOGLESEARCH_HEADLESS=0 schaltet auf headed): UA-
+ *    Override ohne „HeadlessChrome"-Token + --window-size (s.
+ *    sharedLaunchOptions, H1 §4 P0/P2)
  *
  * Kein aggressives Spoofing (WebGL/GPU/Media-Codecs bleiben echt, da der
  * Browser ein sichtbarer, realer Chrome auf echter Hardware ist – dort
@@ -204,8 +205,8 @@ export function stealthLaunchOptions(): StealthOptions {
 /**
  * Gemeinsame Launch-Optionen für den CDP-Broker (Daemon, tools/broker.ts)
  * UND den lokalen launchPersistentContext-Fallback (browser.ts): Chrome
- * (GOOGLESEARCH_HEADLESS=1 schaltet auf headless=new um), menschliche
- * Viewport-Größe, DE-Locale, Stealth-Args/Headers. Der Daemon hängt nur den
+ * (Standard headless=new; GOOGLESEARCH_HEADLESS=0 schaltet auf headed
+ * zurück), menschliche Viewport-Größe, DE-Locale, Stealth-Args/Headers. Der Daemon hängt nur den
  * --remote-debugging-port dazu; browser.ts/Daemon wählen den Browser-Channel
  * selbst (erst echtes Chrome, dann Playwright-Chromium als Fallback).
  *
@@ -222,7 +223,11 @@ export function sharedLaunchOptions(): StealthOptions & {
 	viewport: { width: number; height: number };
 	locale: string;
 } {
-	const headless = ["1", "true"].includes(process.env.GOOGLESEARCH_HEADLESS ?? "");
+	// Headless ist Default (H3-Validierung: produktionsreif); Opt-out via
+	// GOOGLESEARCH_HEADLESS=0/false bzw. `broker -- --headed`.
+	const headless = !["0", "false"].includes(
+		(process.env.GOOGLESEARCH_HEADLESS ?? "1").toLowerCase(),
+	);
 	const base = {
 		headless,
 		viewport: pickHumanViewport(),

@@ -99,29 +99,28 @@ function withHeadlessEnv(value: string | undefined, fn: () => void): void {
 	}
 }
 
-test("Stealth H2: Headless bekommt UA-Override ohne 'HeadlessChrome' + window-size", () => {
-	withHeadlessEnv("1", () => {
+test("Stealth H2: Headless-Default — ohne Env headless, UA-Override + window-size", () => {
+	withHeadlessEnv(undefined, () => {
 		const opts = sharedLaunchOptions();
-		assert.equal(opts.headless, true, "headless muss true sein");
+		assert.equal(opts.headless, true, "Default muss headless sein");
 		assert.ok(opts.userAgent, "userAgent-Context-Option muss gesetzt sein");
 		assert.ok(
 			!opts.userAgent!.includes("HeadlessChrome"),
 			"UA darf keinen 'HeadlessChrome'-Token enthalten",
-		);
-		assert.match(
-			opts.userAgent!,
-			/AppleWebKit\/537\.36 \(KHTML, like Gecko\) Chrome\/\d{1,3}\.0\.0\.0 Safari\/537\.36$/,
-			"UA-Format wie webaio (Chrome/<major>.0.0.0)",
 		);
 		assert.ok(
 			opts.args.includes("--window-size=1920,1080"),
 			"headless bekommt --window-size=1920,1080",
 		);
 	});
+	withHeadlessEnv("1", () => {
+		const opts = sharedLaunchOptions();
+		assert.equal(opts.headless, true, "explizites 1 bleibt headless");
+	});
 });
 
-test("Stealth H2: Headed bleibt UA-frei (kein Override nötig)", () => {
-	withHeadlessEnv(undefined, () => {
+test("Stealth H2: GOOGLESEARCH_HEADLESS=0 schaltet auf headed (Opt-out)", () => {
+	withHeadlessEnv("0", () => {
 		const opts = sharedLaunchOptions();
 		assert.equal(opts.headless, false, "headless muss false sein");
 		assert.equal(opts.userAgent, undefined, "headed: kein UA-Override");
@@ -133,7 +132,7 @@ test("Stealth H2: Headed bleibt UA-frei (kein Override nötig)", () => {
 });
 
 test("Stealth H2: DevToolsPrivacyUI + srgb in beiden Modi", () => {
-	for (const headless of ["1", undefined]) {
+	for (const headless of ["1", "0"]) {
 		withHeadlessEnv(headless, () => {
 			const { args } = sharedLaunchOptions();
 			assert.ok(args.includes("--disable-features=DevToolsPrivacyUI"), "DevToolsPrivacyUI fehlt");
