@@ -166,8 +166,18 @@ function connectOnce(): Promise<BrowserContext> {
 /** Holt (oder erzeugt) die Browser-Context-Singleton (Broker-first). */
 export async function getBrowserContext(): Promise<BrowserContext> {
 	if (context) {
-		touchIdleClose();
-		return context;
+		// Server-seitiger Tod detection: stirbt der Daemon-Browser (Crash,
+		// externer Kill, fremder CDP-Client mit Browser.close), bleibt der
+		// gecachte Context trotzdem „gesetzt“ – der erste Zugriff (z. B.
+		// ctx.cookies) würde nur werfen. isConnected() ist rein lokal und
+		// deckt genau das ab → Singleton verwerfen und neu verbinden.
+		if (connectedBrowser && !connectedBrowser.isConnected()) {
+			context = null;
+			connectedBrowser = null;
+		} else {
+			touchIdleClose();
+			return context;
+		}
 	}
 	// Race-Schutz: alle gleichzeitigen Aufrufer teilen sich dieselbe
 	// connect-Promise – genau einmal connecten/launchen.
