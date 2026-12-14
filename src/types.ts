@@ -139,6 +139,53 @@ export interface SearchResponse {
  */
 export type StealthMode = "balanced" | "human";
 
+// ---------------------------------------------------------------------------
+// DuckDuckGo-Engine (Schritt D1, plan-ddg-parallel.md): Typen der DDG-
+// Suchfunktion. Struktur-Spiegel in src/ddgDom.ts — die Datei läuft als
+// page.evaluate-Kernel im Browser-Kontext und darf dort nur erasable TS
+// nutzen (keine Imports); die Typen sind deshalb dort lokal definiert.
+// ---------------------------------------------------------------------------
+
+/** Ein DDG-Suchtreffer, wie aus dem DOM extrahiert (ddgDom.ts). */
+interface RawDdgResult {
+	title: string;
+	url: string;
+	snippet: string;
+}
+
+/**
+ * Diagnose-Zähler der DDG-DOM-Extraktion (Grundlage für Graceful Degrade).
+ */
+export interface DdgParseStats {
+	/** `.result`-Blöcke im DOM (vor Ad-/URL-Verwerfung). */
+	entries: number;
+	/** Einträge ohne auflösbare Ziel-URL (verworfen). */
+	dropped: number;
+	/** Als Werbung erkannte und aussortierte Blöcke (result--ad/Badge). */
+	ads: number;
+	/**
+	 * Selector-Canary: "ok" = div.result-Anker vorhanden; "drift" = DDG hat
+	 * das Layout geändert oder die Anomaly-Challenge ausgeliefert.
+	 */
+	canary: "ok" | "drift";
+}
+
+/** Roh-Ergebnis der DDG-DOM-Extraktion: Treffer + Diagnose-Zähler. */
+export interface DdgParseResult {
+	results: RawDdgResult[];
+	stats: DdgParseStats;
+}
+
+/** Ein DDG-Suchtreffer (positioniert, von duckDuckGoSearch() gemappt). */
+export interface DdgResult {
+	/** Position in der Ergebnisliste, beginnend bei 1. */
+	position: number;
+	title: string;
+	/** Klartext-Ziel-URL (uddg-Redirect im Parser dekodiert). */
+	url: string;
+	snippet: string;
+}
+
 export interface SearchOptions {
 	/** Maximale Anzahl Treffer (1–10, Standard 10). */
 	numResults?: number;

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>DDG Fixture: Ads + Organics</title></head>
+<body>
+<!-- Fixture (D1): synthetisch, NACHGEBaut nach dem live verifizierten
+     html.duckduckgo.com/html/-Markup (Query „titanic cast", Dez 2026 —
+     siehe Kopf von src/ddgDom.ts für den Markup-Befund). Die Live-SERP-
+     Fixtures der Verifikation enthielten keine Ads (DDG schaltet Anzeigen
+     je nach Query/Region ein); dieser Fixture deckt die Ad-Aussortierung
+     ab: 2 organische Treffer + 1 Ad-Block (result--ad-Klasse UND
+     result__badge-Marker) + 1 Ad-Block NUR mit Badge-Text (ohne
+     result--ad-Klasse, um den Badge-Pfad eigenständig zu belegen). -->
+<div id="links" class="results">
+	<div class="result results_links results_links_deep web-result ">
+		<div class="links_main links_deep result__body">
+			<h2 class="result__title">
+				<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0120338%2Ffullcredits%2F&amp;rut=473b7e7e">Titanic (1997) - Full cast &amp; crew - IMDb</a>
+			</h2>
+			<a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0120338%2Ffullcredits%2F&amp;rut=473b7e7e">Leonardo DiCaprio plays Jack Dawson and Kate Winslet is Rose in <b>Titanic</b>.</a>
+		</div>
+	</div>
+	<div class="result results_links results_links_deep result--ad">
+		<div class="links_main links_deep result__body">
+			<h2 class="result__title">
+				<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.hosting.example%2Ftitanic-deal&amp;rut=aaaa">Webhosting im Titanic-Design - Hosting Example</a>
+			</h2>
+			<div class="result__extras">
+				<span class="result__badge result__badge--ad">Ad</span>
+			</div>
+			<a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.hosting.example%2Ftitanic-deal&amp;rut=aaaa">Ad-Block mit result--ad-Klasse und Badge.</a>
+		</div>
+	</div>
+	<div class="result results_links results_links_deep web-result ">
+		<div class="links_main links_deep result__body">
+			<h2 class="result__title">
+				<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FTitanic_(1997_film)&amp;rut=9829">Titanic (1997 film) - Wikipedia</a>
+			</h2>
+			<a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FTitanic_(1997_film)&amp;rut=9829">The film stars Leonardo DiCaprio, Kate Winslet, Billy Zane.</a>
+		</div>
+	</div>
+	<div class="result results_links results_links_deep web-result ">
+		<div class="links_main links_deep result__body">
+			<h2 class="result__title">
+				<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.themoviedb.org%2Fmovie%2F597&amp;rut=bbbb">Titanic (1997) - Cast &amp; Crew — TMDB</a>
+			</h2>
+			<div class="result__extras">
+				<span class="result__badge">Anzeige</span>
+			</div>
+			<a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.themoviedb.org%2Fmovie%2F597&amp;rut=bbbb">Ad nur mit Badge-Text „Anzeige" (ohne result--ad).</a>
+		</div>
+	</div>
+</div>
+</body>
+</html>

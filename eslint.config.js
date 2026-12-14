@@ -124,4 +124,16 @@ export default tseslint.config(
 			"@typescript-eslint/no-explicit-any": "off",
 		},
 	},
+
+	// ddgDom.ts: DDG-Gegenstück zu parserDom.ts – ebenfalls page.evaluate-
+	// Kernel (Browser-Globals, any locker).
+	{
+		files: ["src/ddgDom.ts"],
+		languageOptions: {
+			globals: { ...globals.browser },
+		},
+		rules: {
+			"@typescript-eslint/no-explicit-any": "off",
+		},
+	},
 );

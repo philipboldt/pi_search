@@ -37,7 +37,7 @@ import type { ParsedSerp, RawParseResult } from "./types.js";
  * Ladezeit) — der wiedergebaute Kernel ist selbstenthaltend und damit
  * serialisierungsfest.
  */
-function scrubKernel<T>(source: string): T {
+export function scrubKernel<T>(source: string): T {
 	// Beabsichtigt (Modul-Doc oben): der gescrubte Kernel-Quelltext wird hier
 	// bewusst per new Function wieder aufgebaut, damit er selbstenthaltend und
 	// page.evaluate-serialisierungsfest ist.
