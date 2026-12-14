@@ -1,4 +1,5 @@
 import { getBrowserContext } from "./browser.js";
+import { searchLog } from "./log.js";
 
 /**
  * Node-seitige Auflösung von google.com/goto?url=CAES…-Redirects.
@@ -207,7 +208,7 @@ function shortHref(href: string): string {
 
 /** Outcome-Log eines /goto-Asks (serpmaven: outcomes-Telemetrie). */
 function logAnswer(href: string, outcome: string): void {
-	console.error(`[goto] ${shortHref(href)} ${outcome}`);
+	searchLog(`[goto] ${shortHref(href)} ${outcome}`);
 }
 
 /**
@@ -445,7 +446,7 @@ export async function resolveGotoTargets(
 		}
 	});
 
-	console.error(
+	searchLog(
 		`[goto] done ${resolved.size}/${unique.length}` +
 			`${pending.length > 0 ? ` (+${pending.length} pending)` : ""}` +
 			`${state.refused ? " (exit refused)" : ""}`,
@@ -470,7 +471,7 @@ export async function resolveDeferred(
 	const state: ResolveState = { refused: false };
 	const resolved = new Set<string>();
 	const summary = (): void => {
-		console.error(
+		searchLog(
 			`[goto] deferred done ${resolved.size}/${pending.length}${state.refused ? " (exit refused)" : ""}`,
 		);
 	};

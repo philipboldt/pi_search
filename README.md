@@ -46,7 +46,7 @@ autonom aufgerufen werden. Pi-native Integration (docs/extensions.md):
 - `signal`/`onProgress` – Esc-Abbruch + Fortschritt („SERP scrollen…“) in der Tool-UI
 - `renderCall`/`renderResult` – kompakte TUI-Anzeige mit KI-Zusammenfassungs-Badge
 
-Der Einbau-/Ausbau-Plan liegt in [`PLAN.md`](PLAN.md).
+Architektur, DOM-/Google-Wissen und Problemchronik: [`project.md`](project.md).
 
 ## Architektur
 
@@ -55,6 +55,9 @@ Der Einbau-/Ausbau-Plan liegt in [`PLAN.md`](PLAN.md).
 src/
   paths.ts      Pfad-Anker (Paket-Wurzel statt cwd): Profil, Cache, Artefakte –
                 überlebt die globale Installation in ~/.pi/agent/extensions/
+  log.ts        Telemetrie-Log (.cache/search.log, Rotation ~1 MB) – ersetzt
+                console.error: die Extension läuft IM Pi-TUI-Prozess, stderr
+                würde die TUI-Darstellung übermalen
   broker.ts     CDP-Broker-Library: ensureBroker() (Spawn + Health-Poll),
                 connectToBroker() (connectOverCDP + Stealth pro Client),
                 Port-File .profile/cdp.json, stopBroker()
@@ -178,6 +181,11 @@ gesamt – LRU nach letztem Zugriff/Speichern). Dadurch:
   Deep-Links per `upgradeSnapshot()` ins Cache-JSON – der nächste Cache-Hit
   liefert die aufgelösten URLs (Best-effort: Jobs sterben bei Prozess-Exit,
   Runner awaiten `waitForDeferredResolutions()`).
+
+Neben dem SERP-Cache liegt die **Telemetrie** in `.cache/search.log`:
+`[goto]`-Outcomes (302/held/refused), Phasen-Summaries (`done 7/9 (+2 pending)`,
+`deferred done …`), Rate-Limit- und Diagnose-Meldungen. Grund: Die Extension
+läuft im Pi-TUI-Prozess – `console.error()` würde dort die TUI übermalen.
 
 Cache-Befehle:
 

@@ -14,6 +14,7 @@ import { humanScroll, humanPause, humanType } from "./human.js";
 import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
 import { GoogleSearchError } from "./errors.js";
 import { saveSnapshot } from "./persist.js";
+import { searchLog } from "./log.js";
 
 const GOOGLE_HOME = "https://www.google.com/";
 const SEARCH_BOX = 'textarea[name="q"]';
@@ -62,10 +63,10 @@ async function googleAiSearchUnlocked(
 		const fresh = !(await profileHasHistory());
 		if (fresh) {
 			step("Rate-Limit…");
-			console.error("[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s");
+			searchLog("[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s");
 			await throttleSearch();
 		} else {
-			console.error("[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen");
+			searchLog("[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen");
 		}
 	}
 	step("Profil aufwarmsen…");

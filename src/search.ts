@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { searchLog } from "./log.js";
 import {
 	newPage,
 	handleConsentPage,
@@ -171,10 +172,10 @@ export async function googleSearch(
 		const fresh = !(await profileHasHistory());
 		if (fresh) {
 			step("Rate-Limit…");
-			console.error("[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s");
+			searchLog("[rate-limit] Cold + Frischprofil (keine Historie-Cookies) – Throttle 8–25 s");
 			await throttleSearch();
 		} else {
-			console.error("[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen");
+			searchLog("[rate-limit] Cold-Start, aber Historie-Cookie im Profil – Throttle übersprungen");
 		}
 	}
 	endPhase("connect", phaseStart);
@@ -474,12 +475,12 @@ function startDeferredResolution(
 			});
 			if (resolutions.size > 0 && snapshot) {
 				const upgraded = await upgradeSnapshot(snapshot.jsonPath, resolutions);
-				console.error(
+				searchLog(
 					`[goto] deferred upgrade: ${upgraded?.upgraded ?? "?"} Result(s) im Cache-JSON nachgerüstet`,
 				);
 			}
 		} catch (err) {
-			console.error(
+			searchLog(
 				`[goto] deferred job fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`,
 			);
 		}
@@ -710,7 +711,7 @@ async function saveDiagnostics(page: Page, err: unknown, query: string): Promise
 			path.join(dir, `error-${stamp}.txt`),
 			`URL: ${page.url()}\nFehler: ${err instanceof Error ? err.message : String(err)}`,
 		);
-		console.error(`[diagnose] Screenshot + URL in test-artifacts/ gespeichert (error-${stamp}.png)`);
+		searchLog(`[diagnose] Screenshot + URL in test-artifacts/ gespeichert (error-${stamp}.png)`);
 	} catch {
 		// Diagnose darf den Originalfehler nie verdecken
 	}

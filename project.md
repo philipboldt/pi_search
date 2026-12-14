@@ -1,8 +1,8 @@
 # project.md — Googlesearch
 
 Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: nach Headless-Arbeit H1–H4
-(2026-12-13); früherer Stand: Latency-Arbeit L1–L8, davor Broker-
+Wettbewerbsrecherche und Learnings. Stand: nach Telemetrie-Log-Fix (2026-12-14);
+davor Headless-Arbeit H1–H4 (2026-12-13), Latency-Arbeit L1–L8, Broker-
 Architektur S1–S10 (`82f6377`).
 
 ---
@@ -88,6 +88,7 @@ Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
 | `src/rateLimit.ts` | Zufällige Sperrzeit 8–25 s (Anti-Frequency-Signatur) — **nur noch Cold-Start** (S3); den Versatz paralleler Suchen übernimmt der Runner per Stagger |
 | `src/errors.ts` | `GoogleSearchError`, `CaptchaError`, `ProfileLockError` |
 | `src/paths.ts` | Pfad-Anker: Paket-Root (nicht CWD!) + `GOOGLESEARCH_HOME`-Override — wichtig, weil die Extension global aus `~/.pi/agent/extensions/` laufen kann |
+| `src/log.ts` | **Telemetrie-Log** `searchLog()` → `.cache/search.log` (Rotation ~1 MB, Fehler werden verschluckt). Ersetzt `console.error()` in `src/`: die Extension läuft **im Pi-TUI-Prozess**, stderr schreibt direkt ins Terminal und übermalt die TUI-Darstellung (u. a. der nach dem Tool-Return weiterlaufende Deferred-Job: `[goto] done 2/9 (+7 pending)`) |
 | `src/persist.ts` | Cache-LRU (100 Queries): Snapshots (`.html` + `.json`) pro Query + Zeitstempel; TTL → identische Queries ohne Google-Besuch; `upgradeSnapshot()` schreibt Deferred-Erfolge (Deep-Links) später in ein Snapshot-JSON |
 | `src/types.ts` | `SearchResponse`, `SearchResult` (+ `gotoHref`), Optionen |
 
@@ -138,6 +139,10 @@ Antwort SOFORT:                             → nächster Cache-Hit liefert
 Best-effort: der Job stirbt mit dem Prozess → offene Cache-Upgrades
 verloren. Runner awaiten waitForDeferredResolutions() vor Exit.
 ```
+
+**Telemetrie:** jeder `/goto`-Ask loggt sein Outcome, Phase 1 und der
+Deferred-Job je eine Summary — seit 2026-12-14 nicht mehr per `console.error`
+(TUI-Übermalung im Pi), sondern per `searchLog()` in `.cache/search.log`.
 
 ---
 
@@ -244,6 +249,7 @@ sondern fallen wenigstens sauber zurück (statt auf 0 Treffer).
 | 8 | Neue Bot-Wall: **"Verifying your request"** + Refresher | Google-Interstitial seit ~2025/26 (searchapi-Analyse): "ungewöhnlicher Datenverkehr", Lade-Animation + Reload | *Diagnostiziert + recherchiert* — Code-Handling s. Backlog §11 |
 | 9 | Parser-DOM nur im Browser lauffähig | `page.evaluate` serialisiert nur die Funktion; TS-`__name`-Helper + Modül-Helfer fehlen in der Seite | `parserDom.js` plain, Helfer inline |
 | 10 | **Zu langsam** (2026-12-13): 10–30 s+ pro Suche; 18 parallele Team-News-Suchen praktisch unmöglich | 3 Bottlenecks: ① `throttleSearch()` 8–25 s **pro** Suche + Browser-Launch pro Prozess, ② `resolveGoto` Phase 2 als Hold-Runden bis 400 s Budget, ③ `withBrowserLock` serialisiert **alle** Suchen global (×18) | **S1–S10**: CDP-Broker-Daemon (warm, Port-File `.profile/cdp.json`, Page pro Suche) + broker-first mit Local-Launch-Fallback + Throttle nur Cold-Start + Deferred `/goto` (Phase 1 foreground, Hintergrund-Job, `upgradeSnapshot`) + Parallel-Runner mit 1,5-s-Stagger → **~13–22 s/Search, 18/18 in ~40–50 s** |
+| 11 | **`[goto] done 2/9…`-Zeilen übermalen die Pi-TUI** (2026-12-14) | Die Extension läuft **im Pi-TUI-Prozess**: `console.error()` aus `src/` schreibt direkt ins Terminal — auch der Deferred-Job, der nach Return des Tool-Calls weiterläuft | `src/log.ts`: `searchLog()` appendet Telemetrie (`[goto]`-Outcomes, Summaries, Rate-Limit, Diagnose) nach `.cache/search.log` (Rotation ~1 MB); alle `console.error`-Aufrufe in `src/` ersetzt |
 
 ### Der große Auslöser: der `/goto`-Rollout (Sommer 2026)
 
@@ -543,6 +549,9 @@ Umgebungsvariablen:
 Broker im Detail:
 - **Port-File** `.profile/cdp.json` (`{port, pid, startedAt}`); Daemon-Log:
   `.profile/broker.log`.
+- **Telemetrie-Log** `.cache/search.log` (Rotation ~1 MB): `[goto]`-Outcomes,
+  Deferred-Summaries, Rate-Limit- und Diagnose-Meldungen — läuft im TUI-Prozess,
+  daher nicht per stderr (TUI-Übermalung), sondern per `searchLog()` (`src/log.ts`).
 - **Idle-Close**: der Daemon geht 5 min **ohne offene Client-Pages** →
   Close + Exit (Chrome-Startseiten zählen nicht); Stop auch per SIGTERM.
 - **Spawn-Race-Schutz**: Port-Precheck im Daemon (Port belegt + alive → Exit)
@@ -649,6 +658,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ---
 
-*Stand: Headless-Arbeit H1–H4 + Latency-Arbeit L1–L8 + pi-webaio-Deep-Dive
-(§7.4). Diese Datei ist die Referenz für "Warum ist es so gebaut wie es ist"
-— bei Änderungen an Parser, Browser, Broker oder Walls hier mit nachziehen.*
+*Stand: Telemetrie-Log-Fix (2026-12-14) + Headless-Arbeit H1–H4 + Latency-Arbeit
+L1–L8 + pi-webaio-Deep-Dive (§7.4). Diese Datei ist die Referenz für "Warum ist
+es so gebaut wie es ist" — bei Änderungen an Parser, Browser, Broker oder Walls
+hier mit nachziehen.*

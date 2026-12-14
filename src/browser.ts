@@ -6,6 +6,7 @@ import { stealthInitScript, sharedLaunchOptions } from "./stealth.js";
 import { isCaptchaUrl } from "./captcha.js";
 import { CaptchaError } from "./errors.js";
 import { ensureBroker, connectToBrokerBrowser } from "./broker.js";
+import { searchLog } from "./log.js";
 
 /**
  * Browser-Verwaltung: ein sichtbarer (nicht headless) Chrome mit eigenem
@@ -136,7 +137,7 @@ async function acquireContext(): Promise<BrowserContext> {
 		// Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt,…):
 		// alter Codepfad als Fallback – der lokale Browser gehört dann
 		// diesem Prozess und closeBrowser() schließt ihn wirklich.
-		console.error(
+		searchLog(
 			`[browser] CDP-Broker nicht verfügbar – Fallback auf lokalen Launch ` +
 				`(${err instanceof Error ? err.message : String(err)})`,
 		);
