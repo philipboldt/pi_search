@@ -138,17 +138,21 @@ function spawnBrokerDaemon(): void {
 	const logPath = path.join(PROFILE_DIR, "broker.log");
 	const logFd = fs.openSync(logPath, "a");
 
-	// tsx-Resolution robust wählen: erst cli.mjs direkt (funktioniert ohne
-	// Loader-Registrierung), sonst --import tsx (Node löst bare Specifier
-	// relativ zum CWD auf).
+	// tsx-Resolution: vorzugsweise --import tsx (Node löst bare Specifier
+	// relativ zum CWD = PACKAGE_ROOT auf). cli.mjs als Fallback, ABER: der
+	// CLI respawnt intern einen zweiten node-Prozess, der unter Windows ein
+	// eigenes Konsolenfenster (Conhost) bekommt – egal ob windowsHide.
 	const tsxCli = path.join(PACKAGE_ROOT, "node_modules", "tsx", "dist", "cli.mjs");
-	const args = fs.existsSync(tsxCli)
-		? [tsxCli, "tools/broker.ts"]
-		: ["--import", "tsx", "tools/broker.ts"];
+	const hasTsx = fs.existsSync(tsxCli)
+		|| fs.existsSync(path.join(PACKAGE_ROOT, "node_modules", "tsx"));
+	const args = hasTsx
+		? ["--import", "tsx", "tools/broker.ts"]
+		: [tsxCli, "tools/broker.ts"];
 
 	const child: ChildProcess = spawn(process.execPath, args, {
 		cwd: PACKAGE_ROOT,
 		detached: true, // überlebt den spawnenden Prozess
+		windowsHide: true, // sonst knallt bei detached Spawn ein Konsolenfenster auf
 		stdio: ["ignore", logFd, logFd],
 		env: { ...process.env }, // GOOGLESEARCH_CDP_PORT & Co. durchreichen
 	});
