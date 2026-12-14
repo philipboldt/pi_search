@@ -27,6 +27,59 @@ export interface SearchResult {
 export type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
 
 /**
+ * Ein roher Suchtreffer, wie aus dem DOM extrahiert (parserDom.ts).
+ * Struktur-Spiegel in src/parserDom.ts — die Datei läuft als
+ * page.evaluate-Kernel im Browser-Kontext und darf dort nur erasable TS
+ * nutzen (keine Imports); die Typen sind deshalb dort lokal definiert.
+ */
+export interface RawResult {
+	title: string;
+	url: string;
+	snippet: string;
+	/** Auflösungs-Pfad der URL (Diagnostik). */
+	resolvedVia?: ResolvedVia;
+	/** CAES-Blob-Href (/goto) — von search.ts node-seitig aufzulösen. */
+	gotoHref?: string | undefined;
+}
+
+/**
+ * Diagnose-Zähler der DOM-Extraktion (Grundlage für Graceful Degrade):
+ * wie viele Einträge gesammelt/verworfen wurden und wie die
+ * /goto-Auflösung lief.
+ */
+export interface ParseStats {
+	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
+	entries: number;
+	/** Einträge ohne auflösbare URL (verworfen). */
+	dropped: number;
+	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
+	gotoPending: number;
+	/**
+	 * Selector-Canary: "ok" = strukturelle Anker (div.yuRUbf /
+	 * a[jsname=UWckNb]) vorhanden; "drift" = Google hat das Layout geändert
+	 * und Pass 2 (Anker-Scan) ist allein gelaufen.
+	 */
+	canary: "ok" | "drift";
+}
+
+/** Roh-Ergebnis der DOM-Extraktion: Treffer + Diagnose-Zähler. */
+export interface RawParseResult {
+	results: RawResult[];
+	stats: ParseStats;
+}
+
+/**
+ * Roh-Ergebnis der Kombi-Extraktion (L5): Treffer + KI-Zusammenfassung +
+ * Diagnose-Zähler — aus einem einzigen page.evaluate-Rundlauf.
+ */
+export interface ParsedSerp {
+	results: RawResult[];
+	/** Zusammenfassung aus der Google-KI-Suche (AI Overview), null wenn nicht gefunden. */
+	aiSummary: string | null;
+	stats: ParseStats;
+}
+
+/**
  * Qualitäts-Status einer Suche (Graceful Degrade):
  * Teilausfälle (z. B. unverlösbare /goto-Tokens, Treffer ohne URL)
  * machen die Suche nicht kaputt, sondern werden hier annotiert –

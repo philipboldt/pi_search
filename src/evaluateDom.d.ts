@@ -6,7 +6,10 @@
  * versehentlich komplett mit ins Typ-Bild kommen. Die Evaluate-Callbacks
  * laufen zwar in Chromium, aber tsc prüft ihre Funktionsrümpfe node-seitig
  * — daher hier nur die structural Minimalformen dessen, was tatsächlich
- * genutzt wird. R4 scoped die DOM-Typen für parserDom.ts nach.
+ * genutzt wird. (R4: src/parserDom.ts typisiert seine DOM-Nutzung zusätzlich
+ * mit eigenen schmalen ElementLike/TextLike-Interfaces im-file — keine
+ * Abhängigkeit von dieser Datei; sie bleibt für die übrigen Callbacks
+ * (serp.ts, human.ts, Tests) bestehen.)
  */
 
 /** DOM-Element, wie in den Evaluate-Callbacks genutzt (minimal, strukturell). */

@@ -3,9 +3,9 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 /**
- * Flat-ESLint-Config: JS + TypeScript (tsx-Quellen, incl. des reinen JS
- * in src/parserDom.js, das per page.evaluate() serialisiert wird –
- * dort dürfen keine TS-Helper rein, deshalb eigener, strenger Block).
+ * Flat-ESLint-Config: JS + TypeScript (tsx-Quellen, incl. des erasable
+ * TS in src/parserDom.ts, das per page.evaluate() serialisiert wird –
+ * dort dürfen keine TS-Helper/Node-Globals rein, deshalb eigener Block).
  */
 export default tseslint.config(
 	{
@@ -45,10 +45,10 @@ export default tseslint.config(
 		},
 	},
 
-	// parserDom.js: läuft im Browser (page.evaluate) – DOM-Globals,
+	// parserDom.ts: läuft im Browser (page.evaluate) – DOM-Globals,
 	// kein Node, keine externen Referenzen.
 	{
-		files: ["src/parserDom.js"],
+		files: ["src/parserDom.ts"],
 		languageOptions: {
 			globals: { ...globals.browser },
 		},

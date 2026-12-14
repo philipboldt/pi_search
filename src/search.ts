@@ -4,7 +4,7 @@ import {
 	getBrowserContext, brokerWasCold, profileHasHistory,
 } from "./browser.js";
 import { saveDiagnostics } from "./diagnostics.js";
-import { extractSerpFromDom, type ParsedSerp } from "./parser.js";
+import { extractSerpFromDom } from "./parser.js";
 import { resolveGotoTargets, type PendingGoto } from "./resolveGoto.js";
 import { throttleSearch } from "./rateLimit.js";
 import { CaptchaError, GoogleSearchError } from "./errors.js";
@@ -17,7 +17,7 @@ import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
 import type { Page } from "playwright";
-import type { SearchOptions, SearchResponse, SearchResult } from "./types.js";
+import type { SearchOptions, SearchResponse, SearchResult, ParsedSerp } from "./types.js";
 
 /** Default-Gesamtbudget einer Einzel-Suche (L4, Hard Deadline). */
 const DEFAULT_DEADLINE_MS = 15_000;

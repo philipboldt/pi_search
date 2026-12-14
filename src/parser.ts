@@ -1,72 +1,63 @@
 /**
  * Typsichere Oberfläche für die DOM-Extraktion.
- * Die eigentliche Logik liegt in parserDom.js (reines JS, damit
- * page.evaluate() die Funktionen unverändert serialisieren kann –
- * Ts-Transpiler würden sonst Helper einbauen, die im Browser fehlen).
+ *
+ * Die eigentliche Logik liegt in src/parserDom.ts — bewusst erasable TS
+ * (nur Typannotationen), damit tsx/Node die Typen wegstrippen und
+ * page.evaluate() die Funktionen serialisierbar bleiben. Zweierlei nimmt
+ * die Fassade vor:
+ *  1. Typisierung: parserDom.ts definiert seine Ergebnis-Typen lokal
+ *    (serialisierungsfest ohne Imports); hier werden die Kernel-Signaturen
+ *    gegen die kanonischen Typen aus types.ts typisiert — strukturell
+ *    deckungsgleich, also ohne Casts.
+ *  2. __name-Scrub: tsx ≥ 4.21 minified seine Transform-Ausgabe
+ *    (keepNames: true) und schiebt bei TS-Dateien `__name(...)`-Helper-
+ *    Aufrufe IN die Funktionsrümpfe (Plain JS blieb verschont).
+ *    page.evaluate überträgt fn.toString() 1:1 in den Browser, wo
+ *    `__name` nicht existiert („__name is not defined").
+ *
+ * Die Exporte sind deshalb EAGER gebaute, bereinigte Kernel (nicht Wrapper
+ * mit Lazy-Scrub im Rumpf): search.ts/aiSearch.ts/Tests reichen sie direkt
+ * an page.evaluate(), das fn.toString() serialisiert — der Serialisierungs-
+ * punkt ist damit die exportierte Funktion selbst. Referenzierte ein
+ * Wrapper-Rumpf dabei Helper im Module-Scope (scrubKernel etc.), platzte
+ * der Browser mit „ReferenceError: <helper> is not defined" (R4-Fund Nr. 2).
+ * Gescrubte Kernel-Rümpfe referenzieren dagegen nur Globals (document,
+ * NodeFilter-Literale, Object.entries …) und sind damit browserfest.
  */
 import {
 	extractResultsFromDom as extractResultsImpl,
 	extractAiOverviewFromDom as extractAiImpl,
 	extractSerpFromDom as extractSerpImpl,
 } from "./parserDom.js";
-import type { ResolvedVia } from "./types.js";
+import type { ParsedSerp, RawParseResult } from "./types.js";
 
-/** Ein roher Suchtreffer, wie aus dem DOM extrahiert. */
-export interface RawResult {
-	title: string;
-	url: string;
-	snippet: string;
-	/** Auflösungs-Pfad der URL (Diagnostik). */
-	resolvedVia?: ResolvedVia;
-	/** CAES-Blob-Href (/goto) — von search.ts node-seitig aufzulösen. */
-	gotoHref?: string;
+/**
+ * Scrubbt die tsx-__name-Helper-Aufrufe aus einem Kernel-Quelltext und
+ * baut ihn per new Function wieder auf. Läuft auf der Node-Seite (Modul-
+ * Ladezeit) — der wiedergebaute Kernel ist selbstenthaltend und damit
+ * serialisierungsfest.
+ */
+function scrubKernel<T>(source: string): T {
+	return new Function(
+		`return (${source.replace(/(?<=^|[;{}])[ \t]*__name\s*\([^()]*\);/g, "")});`,
+	)() as T;
 }
 
 /**
- * Diagnose-Zähler der DOM-Extraktion (Grundlage für Graceful Degrade):
- * wie viele Einträge gesammelt/verworfen wurden und wie die
- * /goto-Auflösung lief.
+ * Treffer + Diagnose-Zähler aus dem SERP-DOM (einzelner Extraction-Kernel).
  */
-export interface ParseStats {
-	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
-	entries: number;
-	/** Einträge ohne auflösbare URL (verworfen). */
-	dropped: number;
-	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
-	gotoPending: number;
-	/**
-	 * Selector-Canary: "ok" = strukturelle Anker (div.yuRUbf /
-	 * a[jsname=UWckNb]) vorhanden; "drift" = Google hat das Layout geändert
-	 * und Pass 2 (Anker-Scan) ist allein gelaufen.
-	 */
-	canary: "ok" | "drift";
-}
+export const extractResultsFromDom: () => Promise<RawParseResult> =
+	scrubKernel<() => Promise<RawParseResult>>(extractResultsImpl.toString());
 
-/** Roh-Ergebnis der DOM-Extraktion: Treffer + Diagnose-Zähler. */
-export interface RawParseResult {
-	results: RawResult[];
-	stats: ParseStats;
-}
-
-/**
- * Roh-Ergebnis der Kombi-Extraktion (L5): Treffer + KI-Zusammenfassung +
- * Diagnose-Zähler — aus einem einzigen page.evaluate-Rundlauf.
- */
-export interface ParsedSerp {
-	results: RawResult[];
-	/** Zusammenfassung aus der Google-KI-Suche (AI Overview), null wenn nicht gefunden. */
-	aiSummary: string | null;
-	stats: ParseStats;
-}
-
-// Boundary: parserDom.js ist Plain JS für die page.evaluate-
-// Serialisierung; die Typen liefert parserDom.d.ts (R1-Stub — R4 typed
-// parserDom.js direkt um und räumt die Deklaration wieder ein).
-export const extractResultsFromDom: () => Promise<RawParseResult> = extractResultsImpl;
-export const extractAiOverviewFromDom: () => string | null = extractAiImpl;
+/** KI-Zusammenfassung (AI Overview) aus dem DOM, null wenn nicht gefunden. */
+export const extractAiOverviewFromDom: () => string | null =
+	scrubKernel<() => string | null>(extractAiImpl.toString());
 
 /**
  * Kombi-Kernel (L5): Treffer + AI-Overview in einem page.evaluate.
- * Von src/search.ts als einziger Extraktions-Aufruf genutzt.
+ * Von src/search.ts als einziger Extraktions-Aufruf genutzt. Der Kernel
+ * verkettt intern bereits die gescrubten Einzel-Quelltexte (parserDom.ts);
+ * hier wird nur noch der eigene Rumpf nachgezogen.
  */
-export const extractSerpFromDom: () => Promise<ParsedSerp> = extractSerpImpl;
+export const extractSerpFromDom: () => Promise<ParsedSerp> =
+	scrubKernel<() => Promise<ParsedSerp>>(extractSerpImpl.toString());

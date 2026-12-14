@@ -1,11 +1,30 @@
 /**
  * DOM-Extraktion für die Google-Suchergebnisseite.
  *
- * WICHTIG: Diese Datei ist bewusst reines JavaScript ohne TS-Transformationen,
- * damit die Funktionen von `page.evaluate()` sauber serialisiert werden können
- * (Ts-Transpiler wie tsx/esbuild fügen sonst Helper wie __name ein, die im
- * Browser-Kontext nicht existieren). Die Funktionen sind komplett
- * selbstenthaltend – keine externen Referenzen.
+ * WICHTIG: Diese Datei ist bewusst „erasable TS" — Typen, Interfaces und
+ * Annotationen werden von tsx/esbuild nur weggestrippt (tsconfig:
+ * `erasableSyntaxOnly`), die Laufzeitstruktur bleibt identisch zu Plain JS.
+ * Nur so serialisieren sich die Funktionen für `page.evaluate()` sauber in
+ * den Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt
+ * NUR die übergebene Funktion — Module-Scope-Werte überleben die
+ * Serialisierung nicht. Deshalb:
+ *  - keine Imports (und im Kernel-Quelltext auch keine Module-Scope-
+ *    Referenzen),
+ *  - keine Helper-Konstanten im Module-Scope (NodeFilter-Konstanten als
+ *    Literale 4/2/1 direkt in den Kerneln),
+ *  - DOM-Zugriffe strukturell typisiert (ElementLike/TextLike unten —
+ *    kein lib.dom, keine Node-Imports).
+ *
+ * ⚠ Transpiler-Warnung (R4-Fund): tsx ≥ 4.21 minified seine Transform-Ausgabe
+ * (keepNames: true, für ALLE Loader) und schiebt bei TS-Dateien zusätzlich
+ * `__name(...)`-Helper-Aufrufe IN die Funktionsrümpfe (bei Plain JS blieb
+ * der Rumpf unangetastet). page.evaluate serialisiert den Quelltext 1:1 in
+ * den Browser, wo `__name` nicht existiert („__name is not defined").
+ * Abhilfe: Der Kombi-Kernel unten schabt die Helper-Aufrufe per Source-Regex
+ * wieder ab (stripTranspilerNameHelpers); für die Einzel-Kernels
+ * (extractResultsFromDom/extractAiOverviewFromDom) stellt src/parser.ts
+ * dieselbe Bereinigung beim Export her, bevor search.ts/aiSearch.ts/Tests
+ * sie an page.evaluate weiterreichen.
  *
  * Zwei Layout-Pässe:
  *  Pass 1 (aktuelles SERP, seit ~2024): jede organische Ergebnis-URL steckt in
@@ -34,22 +53,129 @@
  *    (siehe Kopf-Kommentar unten).
  */
 
+// ---------------------------------------------------------------------------
+// Schmale strukturelle DOM-Formen (laufen im Browser, werden aber node-seitig
+// von tsc geprüft — daher eigene Minimaltypen statt lib.dom/@types/node).
+// ---------------------------------------------------------------------------
+
+/** DOM-Element (strukturelle Minimalform; Node/Text-Knoten sind ebenfalls Elemente). */
+interface ElementLike {
+	querySelector(selector: string): ElementLike | null;
+	querySelectorAll(selector: string): ElementLike[];
+	getAttribute(name: string): string | null;
+	textContent: string | null;
+	/** Vollständig nur bei echten <a>-Elementen (fetter Anker). */
+	href?: string;
+	parentElement: ElementLike | null;
+	closest(selector: string): ElementLike | null;
+}
+
+/** Text-Node, wie von den TreeWalker-Kernels genutzt (minimal, strukturell). */
+interface TextLike {
+	textContent: string | null;
+	parentElement: ElementLike | null;
+}
+
+/** Minimalform des page-evaluate-Dokuments (querySelectorAll + TreeWalker). */
+interface DocumentLike {
+	querySelectorAll(selector: string): ElementLike[];
+	body: ElementLike;
+	createTreeWalker(root: ElementLike, whatToShow: number, filter?: TreeObjectFilter): TreeWalkerLike;
+}
+
+/** TreeWalker-Filter (acceptNode-Rückgabewerte NodeFilter.FILTER_*). */
+interface TreeObjectFilter {
+	acceptNode(node: TextLike): number;
+}
+
+/** Minimalform des TreeWalkers (nextNode-Schleifen). */
+interface TreeWalkerLike {
+	nextNode(): TextLike | null;
+}
+
+/** NodeFilter-Konstanten (whatToShow = NodeFilter.SHOW_TEXT, Filter-States):
+ * die Werte (4/2/1) stehen in den Kerneln als Literale — Module-Scope-
+ * Konstanten überleben die page.evaluate-Serialisierung nicht.
+ */
+
+/**
+ * Browser-Globals der Kernels (document/location): strukturelles Deklarieren
+ * (tsconfig hat kein lib.dom; zur Laufzeit stellt sie der Browser).
+ */
+declare const document: DocumentLike;
+declare const location: { href: string };
+
+// ---------------------------------------------------------------------------
+// Ergebnis-Typen (Spiegel der kanonischen Typen in src/types.ts; page.evaluate
+// liefert sie als JSON zurück, daher keine Klassenhierarchie nötig). Da
+// parserDom.ts serialisierungsfest OHNE Imports bleiben muss (siehe Kopf),
+// werden die Typen hier lokal definiert — src/parser.ts typisiert die
+// Kernel-Signaturen gegen die Typen aus types.ts (strukturell deckungsgleich).
+// ---------------------------------------------------------------------------
+
+/** Auflösungs-Pfad einer Ergebnis-URL (Spiegel von types.ts#ResolvedVia). */
+type ViaKind = "direct" | "url-q" | "goto" | "cite";
+
+/** Ein roher Suchtreffer, wie aus dem DOM extrahiert. */
+interface RawResult {
+	title: string;
+	snippet: string;
+	url: string;
+	/** Auflösungs-Pfad der URL (Diagnostik). */
+	resolvedVia: ViaKind;
+	/**
+	 * CAES-Blob-Href (/goto) — nur bei goto-Kandidaten gesetzt, sonst
+	 * explizit undefined (exactOptionalPropertyTypes).
+	 */
+	gotoHref?: string | undefined;
+}
+
+/**
+ * Diagnose-Zähler der DOM-Extraktion (Grundlage für Graceful Degrade):
+ * wie viele Einträge gesammelt/verworfen wurden und ob strukturelle
+ * Anker noch vorhanden sind (Selector-Drift-Screening).
+ */
+interface ParseStats {
+	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
+	entries: number;
+	/** Einträge ohne auflösbare URL (verworfen). */
+	dropped: number;
+	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
+	gotoPending: number;
+	/** "ok" = strukturelle Anker da; "drift" = Google hat das Layout geändert. */
+	canary: "ok" | "drift";
+}
+
+/** Roh-Ergebnis der DOM-Extraktion: Treffer + Diagnose-Zähler. */
+interface RawParseResult {
+	results: RawResult[];
+	stats: ParseStats;
+}
+
+/** Roh-Ergebnis der Kombi-Extraktion (L5): Treffer + KI-Zusammenfassung. */
+interface ParsedSerp {
+	results: RawResult[];
+	stats: ParseStats;
+	/** Zusammenfassung aus der Google-KI-Suche (AI Overview), null wenn nicht gefunden. */
+	aiSummary: string | null;
+}
+
 /**
  * Extrahiert Suchtreffer (Link + Titel + Snippet) aus dem SERP-DOM.
- * @returns {Promise<{results: Array<{title: string, url: string, snippet: string, resolvedVia: string, gotoHref?: string}>, stats: {entries: number, dropped: number, gotoPending: number, canary: string}}>}
+ * @returns Trefferliste + Diagnose-Zähler.
  *   stats: Diagnose-Zähler — entries (gesammelte Einträge), dropped (ohne
  *   auflösbare URL verworfen), gotoPending (/goto-Kandidaten, werden
  *   node-seitig aufgelöst), canary (Selector-Drift-Screening).
  */
-export async function extractResultsFromDom() {
+export async function extractResultsFromDom(): Promise<RawParseResult> {
 	/** Kollider-freie Text-Glättung (muss INNERHALB der Funktion liegen:
 	 * page.evaluate serialisiert nur diese Funktion, keine Module-Scope-Helpers). */
-	function normText(text) {
+	function normText(text: string | null | undefined): string {
 		return (text || "").replace(/\s+/g, " ").trim();
 	}
 
 	/** Titel aus <h3> oder ARIA-Heading (role=heading). */
-	function findTitle(anchor) {
+	function findTitle(anchor: ElementLike): string {
 		const h3 = anchor.querySelector("h3, [role='heading']");
 		return h3 ? normText(h3.textContent) : "";
 	}
@@ -60,10 +186,10 @@ export async function extractResultsFromDom() {
 	 *  - google.com/url?q=<Klartext>  -> q-Parameter auflösen
 	 *  - /goto-Blobs (CAES…) oder intern -> null (wird per fetch aufgelöst)
 	 */
-	function resolveDirectUrl(anchor) {
+	function resolveDirectUrl(anchor: ElementLike): string | null {
 		const raw = anchor.getAttribute("href") || "";
 		if (!raw) return null;
-		let url;
+		let url: URL;
 		try {
 			url = new URL(raw, location.href);
 		} catch {
@@ -88,7 +214,7 @@ export async function extractResultsFromDom() {
 	}
 
 	/** href ist ein verschlüsselter /goto-Redirect (CAES-Blob)? */
-	function isGotoHref(anchor) {
+	function isGotoHref(anchor: ElementLike): boolean {
 		const raw = anchor.getAttribute("href") || "";
 		if (!raw) return false;
 		try {
@@ -106,20 +232,23 @@ export async function extractResultsFromDom() {
 	 * Abgeschnittene End-Segmente ("…", "...") fallen weg; ein "…"/"..."
 	 * MITTE der Krumme (Mittelweg unklar) -> nur die Domain zurück.
 	 */
-	function citeToUrl(anchor) {
+	function citeToUrl(anchor: ElementLike): string | null {
 		const cite = anchor.querySelector("cite");
 		const text = normText(cite ? cite.textContent : "");
 		if (!/^https?:\/\//i.test(text)) return null; // z. B. "vor 10 Monaten"
-		const parts = text.split(/\s*›\s*/).map((s) => s.trim()).filter(Boolean);
+		const parts = text
+			.split(/\s*›\s*/)
+			.map((s) => s.trim())
+			.filter(Boolean);
 		if (!parts.length) return null;
 		// Abgeschnittene End-Segmente ("playw...", "…") verwerfen.
-		while (parts.length > 1 && /(…|\.\.\.?)$/.test(parts[parts.length - 1])) parts.pop();
+		while (parts.length > 1 && /(…|\.\.\.?)$/.test(parts[parts.length - 1]!)) parts.pop();
 		// Mittel-"…" (z. B. "scrapfly.io › … › blocking"): Pfad unvollständig
 		// -> nur die Domain behalten.
 		for (let i = 1; i < parts.length; i++) {
-			if (/^(\.\.\.?)$|^…$/.test(parts[i])) {
+			if (/^(\.\.\.?)$|^…$/.test(parts[i]!)) {
 				try {
-					return new URL(parts[0]).origin;
+					return new URL(parts[0]!).origin;
 				} catch {
 					return null;
 				}
@@ -136,7 +265,7 @@ export async function extractResultsFromDom() {
 	}
 
 	/** Snippet aus der VwiC3b-Schwesterzelle; Fallback: Text-Heuristik. */
-	function findSnippet(anchor, title) {
+	function findSnippet(anchor: ElementLike, title: string): string {
 		// 1) Dediziertes Snippet-Element im Ergebnis-Block. .VwiC3b ist die
 		//    klassische, jahrelang stabile Klasse; div.s/div.ITZIwc/span.aCOpRe
 		//    sind Fallback-Kandidaten (crawl4ai-Fallback-Liste) für A/B-Layouts.
@@ -154,7 +283,7 @@ export async function extractResultsFromDom() {
 		//    Übersetzungs-Link, Site-Name und Meta-Zeile ("· vor 8 Monaten").
 		const cite = anchor.querySelector("cite");
 		const citeText = normText(cite ? cite.textContent : "");
-		let node = anchor.parentElement;
+		let node: ElementLike | null = anchor.parentElement;
 		for (let depth = 0; depth < 6 && node; depth++, node = node.parentElement) {
 			let text = normText(node.textContent);
 			if (citeText.length > 4) text = text.split(citeText).join(" ");
@@ -172,11 +301,19 @@ export async function extractResultsFromDom() {
 	}
 
 	/** Ein Sammel-Eintrag vor der finalen URL-Auflösung. */
-	// entries: { anchor, title, url: string|null, via, needsGoto: boolean }
-	const entries = [];
-	const seenTitles = new Set();
+	interface Entry {
+		anchor: ElementLike;
+		title: string;
+		/** Vorläufige URL (direct/url-q/cite) oder null. */
+		url: string | null;
+		via: ViaKind;
+		needsGoto: boolean;
+	}
 
-	function pushEntry(anchor, title) {
+	const entries: Entry[] = [];
+	const seenTitles = new Set<string>();
+
+	function pushEntry(anchor: ElementLike, title: string): void {
 		if (!title || title.length < 2) return;
 		if (seenTitles.has(title)) return;
 		seenTitles.add(title);
@@ -227,7 +364,7 @@ export async function extractResultsFromDom() {
 	// /goto-Auflösung happens NICHT mehr hier im Page-Kontext (CORS-Tod,
 	// siehe Kopf-Kommentar): gotoHref wandert zurück nach Node,
 	// src/resolveGoto.ts löst mit den Session-Cookies des Profils auf.
-	const stats = {
+	const stats: ParseStats = {
 		entries: entries.length,
 		dropped: 0,
 		gotoPending: entries.filter((e) => e.needsGoto).length,
@@ -240,8 +377,8 @@ export async function extractResultsFromDom() {
 				: "drift",
 	};
 
-	const results = [];
-	const seenUrls = new Set();
+	const results: RawResult[] = [];
+	const seenUrls = new Set<string>();
 	for (const e of entries) {
 		if (!e.url || seenUrls.has(e.url)) {
 			if (!e.url) stats.dropped++; // ohne URL unvermeidbar verworfen
@@ -265,9 +402,9 @@ export async function extractResultsFromDom() {
  * substantiellem Text hoch. Der Container-Text wird über Text-Nodes
  * gesammelt, die in script/style/noscript/template liegen werden
  * übersprungen (sonst landet Inline-JS im Snippet).
- * @returns {string | null}
+ * @returns bereinigter Zusammenfassungstext oder null, wenn kein Label gefunden wurde.
  */
-export function extractAiOverviewFromDom() {
+export function extractAiOverviewFromDom(): string | null {
 	const LABELS = [
 		"Antwort des KI-Modus",
 		"Übersicht mit KI",
@@ -278,27 +415,29 @@ export function extractAiOverviewFromDom() {
 	];
 
 	/** Liegt der Node in script/style/noscript/template? */
-	function inHiddenSubtree(node) {
+	function inHiddenSubtree(node: TextLike): boolean {
 		return !!node.parentElement && !!node.parentElement.closest("script,style,noscript,template");
 	}
 
 	/** Sichtbarer Text eines Elements (ohne Inline-JS/Styles). */
-	function visibleText(el) {
+	function visibleText(el: ElementLike): string {
 		let out = "";
-		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-			acceptNode(n) {
+		// whatToShow/Filter-States als Literale: toString()-Serialisierung trägt
+		// keine Module-Scope-Konstanten mit (tsx __name-Falle, siehe Kopf).
+		const walker = document.createTreeWalker(el, 4 /* SHOW_TEXT */, {
+			acceptNode(n: TextLike): number {
 				return n.parentElement && n.parentElement.closest("script,style,noscript,template")
-					? NodeFilter.FILTER_REJECT
-					: NodeFilter.FILTER_ACCEPT;
+					? 2 /* FILTER_REJECT */
+					: 1 /* FILTER_ACCEPT */;
 			},
 		});
-		let node;
+		let node: TextLike | null;
 		while ((node = walker.nextNode())) out += node.textContent + " ";
 		return out.replace(/\s+/g, " ").trim();
 	}
 
 	/** Labelzeile entfernen, Markierungs-Tags raus, Whitespace glätten. */
-	function cleanAiText(text) {
+	function cleanAiText(text: string): string {
 		let cleaned = text;
 		for (const label of LABELS) {
 			cleaned = cleaned.split(label).join(" ");
@@ -313,13 +452,17 @@ export function extractAiOverviewFromDom() {
 	}
 
 	// Labels über alle Text-Nodes finden (script-Inhalte ausgenommen).
-	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+	const walker = document.createTreeWalker(document.body, 4 /* SHOW_TEXT */);
 	let node = walker.nextNode();
 	while (node) {
 		const text = (node.textContent || "").trim();
-		if (!inHiddenSubtree(node) && text.length < 200 && LABELS.some((label) => text.includes(label))) {
+		if (
+			!inHiddenSubtree(node) &&
+			text.length < 200 &&
+			LABELS.some((label) => text.includes(label))
+		) {
 			// Container hochsuchen, bis substanzieller sichtbarer Text da ist.
-			let el = node.parentElement;
+			let el: ElementLike | null = node.parentElement;
 			while (el && el !== document.body) {
 				const containerText = visibleText(el);
 				if (containerText.length > 250) {
@@ -347,12 +490,33 @@ export function extractAiOverviewFromDom() {
  * ist deren Composition — im Browser-Kontext sind die Quelltexte mit-
  * eingebettet, es gibt keine externen Referenzen.
  */
+/**
+ * Scrubbt die von tsx/esbuild (keepNames) eingeschobenen `__name(...)`-Helper-
+ * Aufrufe aus einem Kernel-Quelltext heraus. Nötig, WEIL tsx ≥ 4.21 seine
+ * Transform-Ausgabe minified (keepNames: true) und die Helper-Aufrufe damit
+ * im Funktionsrümpfe der Kernel landen — page.evaluate überträgt den
+ * Quelltext 1:1 in den Browser, wo `__name` nicht existiert.
+ *
+ * Das Muster deckt die tsx-Statement-Form `__name(fn,"fn");` ab (abgegrenzt
+ * durch Zeilenanfang, `;`, `{` oder `}`). `x = __name(...)`-Zuweisungen
+ * (würden den Wert ersetzen) blieben unangetastet — sie kommen in den
+ * tsx-Ausgaben der Kernel nicht vor.
+ *
+ * Exportiert für src/parser.ts: dort scrubbt dieselbe Logik (eigenständig,
+ * ohne Import hierher — der kombi-Kernel unten bräuchte sonst eine
+ * Referenz auf diesen Helper in seinem serialisierten Quelltext) die
+ * Einzel-Kernel, bevor sie an page.evaluate gehen.
+ */
+function stripTranspilerNameHelpers(source: string): string {
+	return source.replace(/(?<=^|[;{}])[ \t]*__name\s*\([^()]*\);/g, "");
+}
+
 // Bewusst new Function (statt handgeschrieben): verkettet die beiden
 // Kernel-Quelltexte zu einem einzigen, selbstenthaltenden Browser-Kernel.
 const buildSerpExtractor = new Function(
 	`return async function extractSerpFromDom() {
-		const extractResults = ${extractResultsFromDom.toString()};
-		const extractAi = ${extractAiOverviewFromDom.toString()};
+		const extractResults = ${stripTranspilerNameHelpers(extractResultsFromDom.toString())};
+		const extractAi = ${stripTranspilerNameHelpers(extractAiOverviewFromDom.toString())};
 		const extracted = await extractResults();
 		return {
 			results: extracted.results,
@@ -365,6 +529,5 @@ const buildSerpExtractor = new Function(
 /**
  * Kombi-Kernel (L5): liefert { results, stats, aiSummary } — läuft als
  * EINZELNES page.evaluate im Browser-Kontext (search.ts).
- * @returns {Promise<{results: Array, stats: Object, aiSummary: string | null}>}
  */
-export const extractSerpFromDom = buildSerpExtractor();
+export const extractSerpFromDom: () => Promise<ParsedSerp> = buildSerpExtractor();
