@@ -46,7 +46,7 @@ export interface StealthOptions extends Partial<LaunchOptions> {
  */
 
 /** Launch-Args, die den Chrome „ungefärbt" starten (beide Modi). */
-export const stealthLaunchArgs: string[] = [
+const stealthLaunchArgs: string[] = [
 	// Entfernt das Blink-Feature-Flag, das navigator.webdriver auf true setzt.
 	"--disable-blink-features=AutomationControlled",
 	// Kein „Chrome wird getestet"-Dialog / First-Run.
@@ -85,7 +85,7 @@ let chromeMajorCache: string | null | undefined;
  * Ordner-Lesart noch --version funktionieren (dann Playwright-Chromium-
  * Fallback ohne echtes Chrome → „136" wie webaio).
  */
-export function getChromeMajor(): string | null {
+function getChromeMajor(): string | null {
 	if (chromeMajorCache !== undefined) return chromeMajorCache;
 	chromeMajorCache = detectChromeMajor();
 	return chromeMajorCache;
@@ -195,7 +195,7 @@ export function headlessUserAgent(): string {
  * extraHTTPHeaders: Accept-Language muss zur Locale/navigator.languages
  * passen – Header-vs-JS-Mismatches sind ein klassischer Consistency-Check.
  */
-export function stealthLaunchOptions(): StealthOptions {
+function stealthLaunchOptions(): StealthOptions {
 	return {
 		args: stealthLaunchArgs,
 		ignoreDefaultArgs: ["--enable-automation"],
@@ -232,17 +232,26 @@ export function sharedLaunchOptions(opts?: {
 	/** Expliziter Headless-Override (z. B. Daemon-Flag --headed/--headless). */
 	headless?: boolean;
 }): StealthOptions & {
+	/** Entschiedener Launch-Modus (tools/broker.ts loggt ihn). */
+	headless: boolean;
 	viewport: { width: number; height: number };
 	locale: string;
 } {
 	// Headless ist Default (H3-Validierung: produktionsreif); Opt-out via
 	// GOOGLESEARCH_HEADLESS=0/false (config.headless) bzw. `broker -- --headed`.
 	const headless = opts?.headless ?? config.headless;
+	// satisfies: die inferierte Basis-Form muss die volle Launch-/Context-
+	// Schnittstelle erfüllen, bevor sie in beide Rückgabe-Zweige fließt
+	// (R7: Typ-Schärfe für den Spread in den Headless-Zweig).
 	const base = {
 		headless,
 		viewport: pickHumanViewport(),
 		locale: "de-DE",
 		...stealthLaunchOptions(),
+	} satisfies StealthOptions & {
+		headless: boolean;
+		viewport: { width: number; height: number };
+		locale: string;
 	};
 	if (!headless) return base;
 	return {

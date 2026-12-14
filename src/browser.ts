@@ -292,8 +292,8 @@ export async function handleConsentPage(page: Page): Promise<void> {
 	}
 }
 
-/** Captcha-URL-Erkennung (geteilt zwischen search.ts, aiSearch.ts, Warmup). */
-export function assertNoCaptchaUrl(url: string): void {
+/** Captcha-URL-Erkennung (Warmup: Startseite nach dem Anfahren prüfen). */
+function assertNoCaptchaUrl(url: string): void {
 	if (isCaptchaUrl(url)) {
 		throw new CaptchaError();
 	}

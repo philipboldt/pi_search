@@ -8,7 +8,7 @@
  *
  * Re-Export in search.ts (export { waitForDeferredResolutions,
  * getDeferredStats } from "./deferred.js") hält die bestehenden Importe
- * von test/live.ts, tools/* und der Extension kompatibel.
+ * von test/live.ts und tools/* kompatibel (R3).
  */
 import { searchLog } from "./log.js";
 import { upgradeSnapshot } from "./persist.js";

@@ -4,7 +4,8 @@
  * in unregelmäßigen Abständen.
  *
  * Seit S3 nur noch bei COLD-START aufgerufen (Broker-Spawn oder Local-
- * Launch-Fallback, gesteuert via brokerWasCold() in browser.ts). Seit L9
+ * Launch-Fallback, gesteuert via brokerWasCold() in state.ts — Re-Export
+ * über browser.ts). Seit L9
  * zusätzlich am Profil-Gate (profileHasHistory() in browser.ts): der
  * Throttle greift nur bei Cold-Start UND Frischprofil (keine der
  * Historie-Cookies NID/ENID/SOCS/AEC im Profil) – ein Cold-Broker im

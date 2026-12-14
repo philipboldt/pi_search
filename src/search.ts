@@ -7,7 +7,7 @@ import { saveDiagnostics } from "./diagnostics.js";
 import { extractSerpFromDom } from "./parser.js";
 import { resolveGotoTargets, type PendingGoto } from "./resolveGoto.js";
 import { throttleSearch } from "./rateLimit.js";
-import { CaptchaError, GoogleSearchError } from "./errors.js";
+import { GoogleSearchError } from "./errors.js";
 import { saveSnapshot, loadCachedResponse, DEFAULT_CACHE_TTL_MS } from "./persist.js";
 import { abortedGotoPending, startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
@@ -376,19 +376,12 @@ async function snapshotPhase(
 	return response;
 }
 
-/** Captcha-Prüfung an der URL (für aiSearch.ts, das die Seite selbst führt). */
-export function assertNoCaptcha(url: string): void {
-	if (/google\.[a-z.]+\/sorry\//i.test(url) || /[?&]captcha/i.test(url)) {
-		throw new CaptchaError();
-	}
-}
-
 /**
  * processes sauberes Beenden: Browser bei Prozessende schließen.
  * Dünnschicht über state.ts (R6): die Registration (Idempotenz, Listener-
  * Buchhaltung, Test-Reset) lebt dort — search.ts liefert nur den
- * Cleanup-Callback. Export bleibt hier, weil test/live.ts, tools/* und
- * die Extension von hier importieren (Re-Export-PATTERN wie R3).
+ * Cleanup-Callback. Export bleibt hier, weil test/live.ts und tools/*
+ * von hier importieren (Re-Export-PATTERN wie R3).
  */
 export function registerShutdownHooks(): void {
 	registerShutdownHooksInState(() => void closeBrowser());

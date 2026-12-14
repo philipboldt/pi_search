@@ -2,8 +2,8 @@
 
 Websuche für [Pi](https://github.com/earendil-works/pi-coding-agent): Google-Suchergebnisse
 (Top-Treffer als JSON-Struktur) **plus** die Zusammenfassung aus der Google-KI-Suche
-(AI Overview) – gesteuert über einen **sichtbaren, echten Chrome** (nicht headless)
-mit eigenem persistentem Profil.
+(AI Overview) – gesteuert über einen **echten Chrome** (Standard headless=new;
+`GOOGLESEARCH_HEADLESS=0` schaltet auf headed) mit eigenem persistentem Profil.
 
 **Status:** Pipeline läuft end-to-end durch – Broker-Daemon (warmer Chrome) →
 Direkt-URL oder Warmup+Tippen (je nach `stealth`-Modus) → Consent-Modal →
@@ -12,8 +12,8 @@ SERP → Parser → Snapshot, **ohne Captcha**. **Latency-Arbeit abgeschlossen
 Suchen in 32,2 s** (Bundesliga-Validierung: 18/18). SERP-Snapshots
 eröglichen Parser-/DOM-Analyse komplett offline. **Headless-Arbeit H1–H4
 abgeschlossen:** Headless-Modus gehärtet (`GOOGLESEARCH_HEADLESS=1` /`npm run broker -- --headless`) und validiert (36/36 Validator, 0 Captcha,
-Fingerprint ≙ headed) — bleibt bewusst **Option**, headed ist der Default
-(s. [`docs/headless-analysis.md`](docs/headless-analysis.md)).
+Fingerprint ≙ headed) — seit R2 ist Headless der **Default** (Opt-out:
+`GOOGLESEARCH_HEADLESS=0` → headed; s. [`docs/headless-analysis.md`](docs/headless-analysis.md)).
 
 **Workflow-Regeln:** Vor jedem Commit `npm run lint`, `npm run typecheck` und
 `npm test` laufen lassen (alles muss grün sein); DOM-/Parser-Änderungen zuerst
@@ -53,39 +53,57 @@ Architektur, DOM-/Google-Wissen und Problemchronik: [`project.md`](project.md).
 ```
 .pi/extensions/google-search.ts   Pi-Extension: registriert die Tools
 src/
-  paths.ts      Pfad-Anker (Paket-Wurzel statt cwd): Profil, Cache, Artefakte –
-                überlebt die globale Installation in ~/.pi/agent/extensions/
-  log.ts        Telemetrie-Log (.cache/search.log, Rotation ~1 MB) – ersetzt
-                console.error: die Extension läuft IM Pi-TUI-Prozess, stderr
-                würde die TUI-Darstellung übermalen
-  broker.ts     CDP-Broker-Library: ensureBroker() (Spawn + Health-Poll),
-                connectToBroker() (connectOverCDP + Stealth pro Client),
-                Port-File .profile/cdp.json, stopBroker()
-  browser.ts    Chrome-Verwaltung: broker-first (Connect-Singleton),
-                Local-Launch als Fallback, Idle-Disconnect, Consent-Modal,
-                Profil-Warmup (mit Browser-Mutex nur noch für aiSearch)
-  search.ts     Google-Websuche: Query → Treffer + KI-Zusammenfassung;
-                /goto-Phase 1 im Vordergrund, gehaltene Tokens als
-                Deferred-Hintergrund-Job (upgradeSnapshot → Cache-Deep-Links)
-  resolveGoto.ts  /goto-CAES-Auflösung node-seitig: Phase 1
-                (resolveGotoTargets) + Runden-/Mop-Up-Logik (resolveDeferred)
-  aiSearch.ts   nur die KI-Zusammenfassung
-  parser.ts     typsichere Oberfläche der DOM-Extraktion
-  parserDom.js DOM-Extraktion (reines JS, damit page.evaluate() sie sauber
-                serialisiert). Zwei Layout-Pässe: aktuelles SERP (div.yuRUbf +
-                a[jsname=UWckNb] + Snippet-Zelle .VwiC3b, Sitelinks exclusion)
-                mit Fallback auf den alten Anker-Scan; URL-Auflösung direkt →
-                /url?q= → /goto-CAES-Blob (fetch mit Timeout/Retry, parallel
-                begrenzt) → cite-Brotkrume (…-Segmente) → Domain
-  persist.ts    SERP-Snapshots (.cache/google/) + Response-Cache (LRU 100)
-                + upgradeSnapshot() (Deferred-Upgrade des Cache-JSON)
-  rateLimit.ts  8–25 s-Abstand, NUR bei Cold-Start (Broker-Spawn/Fallback)
-  human.ts      menschliche Anmutung (zufällige Viewports, Scroll-Kurven,
-                Pausen, Maus-Approach, Tippen Zeichen für Zeichen)
-  stealth.ts    Init-Script + Launch-Args (navigator.webdriver, chrome-APIs,
-                plugins, languages, vendor, permissions, Accept-Language)
-  captcha.ts    Captcha-Erkennung + menschliche Checkbox-Lösung
-  errors.ts     CaptchaError / GoogleSearchError
+  config.ts        Typisierte, validierte Env-Config (GOOGLESEARCH_HOME /
+                   PROFILE / CDP_PORT / HEADLESS); beim Modul-Load geparst,
+                   gefroren exportiert
+  paths.ts         Pfad-Anker aus config: Paket-Wurzel statt cwd (Profil,
+                   Cache, Artefakte) – überlebt die globale Installation
+                   in ~/.pi/agent/extensions/
+  log.ts           Telemetrie-Log (.cache/search.log, Rotation ~1 MB) – ersetzt
+                   console.error: die Extension läuft IM Pi-TUI-Prozess, stderr
+                   würde die TUI-Darstellung übermalen
+  state.ts         Modul-State (R6): Cold-Start-Flag, Shutdown-Hook-Registration,
+                   Idle-Timer-Handle – mit Test-Reset-Semantik
+  broker.ts        CDP-Broker-Library: ensureBroker() (Spawn + Health-Poll),
+                   connectToBrokerBrowser() (connectOverCDP + Stealth pro
+                   Client), Port-File .profile/cdp.json, stopBroker()
+  browser.ts       Chrome-Verwaltung: broker-first (Connect-Singleton),
+                   Local-Launch als Fallback, Idle-Disconnect, Consent-Modal,
+                   Profil-Warmup (Browser-Mutex nur noch für aiSearch)
+  search.ts        Orchestrator (R3, < 300 Zeilen): Phasen cache → connect →
+                   warmup → navigate → serp-wait → scroll → extract → goto →
+                   snapshot; /goto-Phase 1 im Vordergrund, gehaltene Tokens
+                   als Deferred-Hintergrund-Job (upgradeSnapshot →
+                   Cache-Deep-Links)
+  deadline.ts      Hard-Deadline-Controller: Rest-Budget, Phase-Caps,
+                   cutPhase-Note (Teilergebnis statt Wurf)
+  phases.ts        Latency-Profiling (PhaseTracker → phaseTimings/wallTimeMs)
+  deferred.ts      Deferred-Job-Registry (Hintergrund-Auflösung + Stats)
+  navigate.ts      Navigation zur Ergebnis-Seite (Stealth-Modi: Direkt-URL vs.
+                   Startseite+Tippen) + Captcha-Recovery-Ladder
+  serp.ts          SERP-Readiness-Poll, Scroll-Fastpath (Lazy-Loading),
+                   Renderbarkeits-Check der (Direkt-)Ergebnis-Seite
+  resolveGoto.ts   /goto-CAES-Auflösung node-seitig: Phase 1
+                   (resolveGotoTargets) + Runden-/Mop-Up-Logik (resolveDeferred)
+  aiSearch.ts      nur die KI-Zusammenfassung
+  parser.ts        typsichere Oberfläche der DOM-Extraktion (+ __name-Scrub)
+  parserDom.ts     DOM-Extraktion (erasable TS, R4 – damit page.evaluate() sie
+                   sauber serialisiert). Zwei Layout-Pässe: aktuelles SERP
+                   (div.yuRUbf + a[jsname=UWckNb] + Snippet-Zelle .VwiC3b,
+                   Sitelinks exclusion) mit Fallback auf den alten Anker-Scan;
+                   URL-Auflösung direkt → /url?q= → /goto-CAES-Blob →
+                   cite-Brotkrume (…-Segmente) → Domain
+  persist.ts       SERP-Snapshots (.cache/google/) + Response-Cache (LRU 100)
+                   + upgradeSnapshot() (Deferred-Upgrade des Cache-JSON)
+  rateLimit.ts     8–25 s-Abstand, NUR bei Cold-Start (Broker-Spawn/Fallback)
+  human.ts         menschliche Anmutung (zufällige Viewports, Scroll-Kurven,
+                   Pausen, Maus-Approach, Tippen Zeichen für Zeichen)
+  stealth.ts       Init-Script + Launch-Args/-Optionen (headless/headed,
+                   navigator.webdriver, chrome-APIs, plugins, languages,
+                   vendor, permissions, Accept-Language)
+  captcha.ts       Captcha-Erkennung + menschliche Checkbox-Lösung
+  diagnostics.ts   Screenshot + URL/HTML bei Suchfehlern (test-artifacts/)
+  errors.ts        CaptchaError / GoogleSearchError
 tools/
   broker.ts         CDP-Broker-Daemon (npm run broker): hält den Chrome
   cache.ts          npm run cache:list / cache:clear
@@ -96,6 +114,9 @@ tools/
                 --serial für Legacy; Wall-Time + via-Verteilung first-pass
                 vs. post-deferred (npm run validate:bundesliga)
 test/
+  config.test.ts    Env-Parsing: Defaults, Overrides, Port-Grenzen (headless)
+  deadline.test.ts  Deadline-Controller: Budget, Phase-Caps, cutPhase (headless)
+  state.test.ts     Modul-State: Reset-Semantik (headless)
   parser.test.ts    Unit-Tests gegen HTML-Fixtures (headless)
   broker.test.ts    Broker-Unit-Tests (Port-Env, Port-File, Health) (headless)
   persist-upgrade.test.ts  upgradeSnapshot: URL-Upgrade + Note-Korrektur (headless)
@@ -107,6 +128,12 @@ test/
   offline.ts        Parser gegen gespeicherte Snapshots (ohne Google)
   debug-dom.ts      DOM-Struktur-Diagnose (offline-first, --live erzwingt)
 ```
+
+Schicht-Historie (Pläne, abgeschlossen): [`plan-refactoring.md`](plan-refactoring.md)
+(R1–R7: tsconfig-Modernisierung, config.ts, search.ts-Split,
+parserDom.js→.ts, type-aware ESLint, state.ts, Polish),
+[`plan-latency.md`](plan-latency.md) (L1–L8) und
+[`plan-headless.md`](plan-headless.md) (H1–H4).
 
 ## Setup
 
@@ -138,8 +165,9 @@ npm run test:offline              # Parser gegen gespeicherten Snapshot (headles
 npm run validate:bundesliga       # Live: 18 Team-Suchen parallel (--serial, --stagger <ms>)
 npm run broker                    # CDP-Broker-Daemon manuell starten (:9333)
 npm run broker -- --headless      # Broker headless (setzt GOOGLESEARCH_HEADLESS=1)
-GOOGLESEARCH_HEADLESS=1 npm run test:live   # beliebiger Pfad: Env-Variable
-                                  # schaltet sharedLaunchOptions() auf headless
+GOOGLESEARCH_HEADLESS=0 npm run test:live   # beliebiger Pfad: Env-Variable
+                                  # schaltet sharedLaunchOptions() auf headed
+                                  # (Default ist headless=new)
 npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
                                   # (--samples N, --cold, --parallel, --deadline MS)
@@ -235,8 +263,9 @@ Ergebnis (JSON-Struktur):
 npm run lint        # ESLint (Flat-Config: JS + TypeScript, tsx-Quellen)
 npm run lint:fix    # ESLint mit Auto-Fix
 npm run typecheck   # tsc --noEmit
-npm test            # 22 Unit-Tests: Parser, Broker, Cache-Upgrade, menschliche
-                    # Anmutung, Stealth-Fingerprints (alle headless)
+npm test            # 39 Unit-Tests: Parser, Broker, Config, Deadline,
+                    # State-Reset, Cache-Upgrade, menschliche Anmutung,
+                    # Stealth-Fingerprints (alle headless)
 npm run check       # lint + typecheck + test + test:offline in einem
 ```
 
@@ -278,8 +307,8 @@ playwright-stealth, adaptiert für Playwright + Google:
    ohne „HeadlessChrome"-Token (Playwright-Context-Option, `sec-ch-ua` zieht
    per Client-Hint-Metadata nach), `--window-size`, `DevToolsPrivacyUI`,
    `srgb`; WebGL bleibt echt (Betriebs-Notiz GPU-lose Server: s.
-   `docs/headless-analysis.md` §4). H3-Judgment: **produktivreif** — bleibt
-   aber bewusst **Option**, headed ist der Default.
+   `docs/headless-analysis.md` §4). H3-Judgment: **produktivreif** — seit R2
+   der **Default-Modus** (headed via `GOOGLESEARCH_HEADLESS=0`).
 
 **Grenzen**: IP-Reputation und TLS-Fingerprinting (JA4) liegen unterhalb
 aller JS-Patches – bei blockierter IP hilft nur ein Netzwerkwechsel.

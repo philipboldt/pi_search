@@ -28,7 +28,7 @@ import * as path from "node:path";
 export const DEFAULT_CDP_PORT = 9333;
 
 /** Alle zur Laufzeit konfigurierbaren Werte + ihre Pfad-Ableitungen. */
-export interface GoogleSearchConfig {
+interface GoogleSearchConfig {
 	/**
 	 * Paket-Root (Verzeichnis über src/), Anker für alle defaults.
 	 * Env `GOOGLESEARCH_HOME` (Pfad, wird resolved); Default: das

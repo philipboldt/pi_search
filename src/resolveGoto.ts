@@ -54,7 +54,7 @@ import { searchLog } from "./log.js";
  * Split (S4): resolveGotoTargets() ist nur noch Phase 1 (sofort-Fragen);
  * gehaltene Tokens wandern als pending-Liste in resolveDeferred()
  * (Runden-/Slack-/Mop-Up-Logik unverändert). S6 hängt resolveDeferred
- * non-blocking dahinter (Job-Registry in search.ts). L4: Phase 1 ist
+ * non-blocking dahinter (Job-Registry in deferred.ts, seit R3). L4: Phase 1 ist
  * abortfähig (signal wird per AbortSignal.any in search.ts mit dem
  * Deadline-Signal verkettet); abgebrochene Tokens zählen als pending.
  * L6 (Goto-Phase-1-Tuning): Phase 1 ist REIN ein sofort-Fragen — pro
@@ -384,7 +384,7 @@ export interface PendingGoto {
 }
 
 /** Optionen von resolveDeferred(). */
-export interface DeferredOptions {
+interface DeferredOptions {
 	/** Wird bei jedem Erfolg gefeuert (href -> finale Ziel-URL). */
 	onResolved: (href: string, link: string) => void;
 	signal?: AbortSignal;
@@ -413,7 +413,7 @@ export interface DeferredOptions {
  * verdrängen.
  * @param signal Abbruch-/Deadline-Signal (Esc oder Phase-1-Cap).
  * @returns { map, pending } — map: href -> Ziel (nur Erfolge; der Rest
- *          fällt in search.ts auf den cite-Fallback zurück), pending:
+ *          fällt über den cite-Fallback auf parserDom.ts zurück), pending:
  *          gehaltene + abgebrochene/getimeoute Tokens für resolveDeferred().
  */
 export async function resolveGotoTargets(

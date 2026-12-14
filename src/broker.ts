@@ -18,8 +18,8 @@ import { stealthInitScript } from "./stealth.js";
  *  - Port-File  <PROFILE_DIR>/cdp.json  ({port, pid, startedAt})
  *  - Health     GET http://127.0.0.1:<port>/json/version
  *  - ensureBroker()      alive? → URL : Spawn (detached) + Poll bis alive
- *  - connectToBroker()   connectOverCDP + Stealth-Init-Script PRO CLIENT
- *                        (CDP teilt Init-Scripts nicht zwischen Clients!)
+ *  - connectToBrokerBrowser()  connectOverCDP + Stealth-Init-Script PRO
+ *                        CLIENT (CDP teilt Init-Scripts nicht zwischen Clients!)
  *
  * Port-Override: GOOGLESEARCH_CDP_PORT (Default 9333, validiert in src/config.ts).
  */
@@ -27,7 +27,7 @@ import { stealthInitScript } from "./stealth.js";
 const execFileAsync = promisify(execFile);
 
 /** Port-File-Inhalt: wo lauscht der Daemon, wer hält ihn, seit wann. */
-export interface BrokerPortFile {
+interface BrokerPortFile {
 	port: number;
 	pid: number;
 	startedAt: string;
@@ -184,15 +184,6 @@ export async function connectToBrokerBrowser(
 	// pro Verbindung nicht mit.
 	await ctx.addInitScript(stealthInitScript);
 	return { browser, context: ctx };
-}
-
-/**
- * Herstellen einer Client-Verbindung zum Broker (nur Context; volleren
- * Zugriff inkl. Browser-Handle liefert connectToBrokerBrowser()).
- */
-export async function connectToBroker(url: string = brokerUrl()): Promise<BrowserContext> {
-	const { context } = await connectToBrokerBrowser(url);
-	return context;
 }
 
 /**

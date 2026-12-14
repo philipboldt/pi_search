@@ -24,7 +24,7 @@ export interface SearchResult {
 }
 
 /** Auflösungs-Pfad einer Ergebnis-URL. */
-export type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
+type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
 
 /**
  * Ein roher Suchtreffer, wie aus dem DOM extrahiert (parserDom.ts).
@@ -32,7 +32,7 @@ export type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
  * page.evaluate-Kernel im Browser-Kontext und darf dort nur erasable TS
  * nutzen (keine Imports); die Typen sind deshalb dort lokal definiert.
  */
-export interface RawResult {
+interface RawResult {
 	title: string;
 	url: string;
 	snippet: string;
@@ -47,7 +47,7 @@ export interface RawResult {
  * wie viele Einträge gesammelt/verworfen wurden und wie die
  * /goto-Auflösung lief.
  */
-export interface ParseStats {
+interface ParseStats {
 	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
 	entries: number;
 	/** Einträge ohne auflösbare URL (verworfen). */
@@ -85,7 +85,7 @@ export interface ParsedSerp {
  * machen die Suche nicht kaputt, sondern werden hier annotiert –
  * Vorbild: pi-webaio `googleStatus`.
  */
-export interface SearchStatus {
+interface SearchStatus {
 	level: "ok" | "degraded";
 	/** Menschlich lesbare Diagnose-Hinweise (leer bei "ok"). */
 	notes: string[];
@@ -94,8 +94,9 @@ export interface SearchStatus {
 /**
  * Eine gemessene Phase eines Suchlaufs (L1-Latency-Profiling):
  * googleSearch() steckt pro Phase (connect, warmup, navigate, …) die
- * gemessene Dauer hier ab — Messbasis für tools/bench-latency.ts und
- * den Latency-Plan (plan-latency.md). Optional, damit alte Cache-
+ * gemessene Dauer hier ab — Messbasis für tools/bench-latency.ts und den
+ * Latency-Plan (plan-latency.md, abgeschlossen — Historie; der refactoring-
+ * Stand steht in plan-refactoring.md). Optional, damit alte Cache-
  * Snapshots und Tests nicht brechen.
  */
 export interface PhaseTiming {
