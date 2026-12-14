@@ -151,6 +151,11 @@ function connectOnce(): Promise<BrowserContext> {
 	const pending = acquireContext().then(
 		(ctx) => {
 			context = ctx;
+			// Auch bei Erfolg zurücksetzen: sonst hält die resolving-Promise
+			// den (ggf. später toten) Context gefangen – nach closeBrowser()
+			// (context=null) würde `connecting ?? connectOnce()` ihn einfach
+			// wieder ausliefern, obwohl der Daemon-Browser längst gestorben ist.
+			connecting = null;
 			return ctx;
 		},
 		(err) => {
