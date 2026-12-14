@@ -2,9 +2,14 @@
  * Pi-Extension: Google-Websuche als Tool.
  *
  * Registriert:
- *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung
+ *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
+ *                      Param `engines` (D2/D3) fährt zusätzlich/alternativ
+ *                      DuckDuckGo parallel (Default ["google"],
+ *                      ["google","duckduckgo"] = paralleler Lauf beider)
  *  - google_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
  *  - /gsearch:         Shortcut-Command für die normale Websuche
+ *                      (Engine-Flags: +ddg / +both → google+duckduckgo,
+ *                      +ddg-only → duckduckgo allein)
  *  - /cache:           Such-Cache anzeigen (list) oder zurücksetzen (clear)
  *
  * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
@@ -22,12 +27,16 @@ import {
 	type ExtensionCommandContext,
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+// Nur Typ-Import (wird beim Transpilieren gelöscht): structuredContent ist
+// bei Pi ein JsonValue — SearchResponse/Details sind Interfaces ohne
+// Index-Signatur, deshalb hier typseitig nach JsonValue casten.
+import type { JsonValue } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { googleSearch } from "../../src/search.js";
 import { googleAiSearch } from "../../src/aiSearch.js";
 import { cacheStats, clearCache } from "../../src/persist.js";
 import { closeBrowser } from "../../src/browser.js";
-import type { SearchResponse } from "../../src/types.js";
+import type { EngineId, SearchResponse } from "../../src/types.js";
 
 /** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
 type SearchToolDetails = SearchResponse & { error?: string };
@@ -40,6 +49,29 @@ const RESULT_ITEM_SCHEMA = Type.Object({
 	resolvedVia: Type.Optional(Type.String()),
 });
 
+/** Phasen-Breakdown eines Engine-Laufs (EngineSearchSection.phaseTimings). */
+const PHASE_TIMING_SCHEMA = Type.Object({
+	name: Type.String(),
+	ms: Type.Number(),
+	capped: Type.Optional(Type.Boolean()),
+});
+
+/**
+ * Ergebnis-Sektion einer einzelnen Engine (src/types.ts EngineSearchSection,
+ * D2). Bewusst lose: DDG lässt aiSummary weg, alte Snapshots kennen die
+ * Sektion nicht → alles Optional bzw. erweiterbar.
+ */
+const ENGINE_SECTION_SCHEMA = Type.Object({
+	results: Type.Array(RESULT_ITEM_SCHEMA),
+	aiSummary: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+	status: Type.Object({
+		level: Type.String(),
+		notes: Type.Array(Type.String()),
+	}),
+	phaseTimings: Type.Array(PHASE_TIMING_SCHEMA),
+	wallTimeMs: Type.Number(),
+});
+
 /** outputSchema der Websuche (loosely typed, damit beide Pfade passen). */
 const SEARCH_RESPONSE_SCHEMA = Type.Object({
 	query: Type.String(),
@@ -47,6 +79,16 @@ const SEARCH_RESPONSE_SCHEMA = Type.Object({
 	aiSummary: Type.Union([Type.String(), Type.Null()]),
 	searchedAt: Type.String(),
 	source: Type.String(),
+	/**
+	 * Per-Engine-Sektionen (D2): nur pro TATSÄCHLICH gefahrener Engine
+	 * vorhanden (ddg-only → nur duckduckgo); fehlt in alten Cache-Snapshots.
+	 */
+	engines: Type.Optional(
+		Type.Object({
+			google: Type.Optional(ENGINE_SECTION_SCHEMA),
+			duckduckgo: Type.Optional(ENGINE_SECTION_SCHEMA),
+		}),
+	),
 	status: Type.Optional(
 		Type.Object({
 			level: Type.String(),
@@ -55,6 +97,37 @@ const SEARCH_RESPONSE_SCHEMA = Type.Object({
 	),
 	error: Type.Optional(Type.String()),
 });
+
+/**
+ * /gsearch-Args zerlegen (D3): Engine-Flags als eigene Wörter abziehen,
+ * Rest = Query. Einfaches Muster — Flags werden case-insensitive gesucht:
+ *  - "+ddg" / "+both"      → engines ["google", "duckduckgo"] (parallel)
+ *  - "+ddg-only" / "+ddgonly" → engines ["duckduckgo"] (allein)
+ *  - "+google"             → No-Op (Default), setzt engines nur falls
+ *                            vorher kein anderes Flag lief
+ * ohne Flag → engines weggelassen → googleSearch-Default ["google"].
+ */
+function parseGsearchArgs(args: string): { query: string; engines?: EngineId[] } {
+	let engines: EngineId[] | undefined;
+	const queryWords: string[] = [];
+	for (const word of args.trim().split(/\s+/)) {
+		if (!word) continue;
+		const flag = word.toLowerCase();
+		if (flag === "+ddg" || flag === "+both") {
+			engines = ["google", "duckduckgo"];
+		} else if (flag === "+ddg-only" || flag === "+ddgonly") {
+			engines = ["duckduckgo"];
+		} else if (flag === "+google") {
+			engines ??= ["google"];
+		} else {
+			queryWords.push(word);
+		}
+	}
+	return {
+		query: queryWords.join(" "),
+		...(engines !== undefined ? { engines } : {}),
+	};
+}
 
 export default function googleSearchExtension(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
@@ -71,12 +144,16 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		label: "Google Search",
 		description:
 			"Websuche bei Google. Liefert die besten Treffer (Standard 10) als JSON-Struktur " +
-			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview).",
+			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview). " +
+			"Über den Param `engines` lässt sich DuckDuckGo als zweite Quelle parallel dazu fahren " +
+			"(Test-/Vergleichszwecke): ['google','duckduckgo'] fährt beide Läufe parallel im selben " +
+			"Browser; die Antwort bekommt eine Sektion pro Engine (Feld `engines`).",
 		promptSnippet:
-			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache.",
+			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: ['google','duckduckgo'] für parallelen DDG-Lauf (Test/Vergleich).",
 		promptGuidelines: [
 			"Use google_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
 			"Use google_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
+			"Pass engines: ['google', 'duckduckgo'] to google_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
 		],
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
@@ -107,6 +184,19 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 						"Budget geklemmt; bei Überschreitung kommt ein Teilergebnis mit Status-Note. Standard 15000.",
 				}),
 			),
+			engines: Type.Optional(
+				Type.Array(
+					Type.Union([Type.Literal("google"), Type.Literal("duckduckgo")]),
+					{
+						description:
+							"Engines, die parallel gefahren werden: Default/fehlend = ['google'] " +
+							"(Rückwärtskompatibilität); ['google','duckduckgo'] = beide Läufe parallel " +
+							"(DuckDuckGo als Test-/Vergleichsquelle, je eigener Page im selben Browser). " +
+							"Top-Level results/aiSummary bleiben die Google-Sektion; DDG-Ausfall degradiert " +
+							"nur (Status-Note).",
+					},
+				),
+			),
 		}),
 		outputSchema: SEARCH_RESPONSE_SCHEMA,
 		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
@@ -118,18 +208,21 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
 			try {
 				const response = await googleSearch(params.query, {
-					numResults: params.numResults,
-					language: params.language,
-					cacheTtlMs: params.cacheTtlMs,
-					stealth: params.stealth,
-					deadlineMs: params.deadlineMs,
-					signal,
+					// exactOptionalPropertyTypes: optionale Parameter/Signal nur
+					// durchreichen, wenn gesetzt (undefined ≠ weggelassen).
+					...(params.numResults !== undefined ? { numResults: params.numResults } : {}),
+					...(params.language !== undefined ? { language: params.language } : {}),
+					...(params.cacheTtlMs !== undefined ? { cacheTtlMs: params.cacheTtlMs } : {}),
+					...(params.stealth !== undefined ? { stealth: params.stealth } : {}),
+					...(params.deadlineMs !== undefined ? { deadlineMs: params.deadlineMs } : {}),
+					...(params.engines !== undefined ? { engines: params.engines } : {}),
+					...(signal !== undefined ? { signal } : {}),
 					onProgress: progress,
 				});
 				return {
 					content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
 					details: response,
-					structuredContent: response,
+					structuredContent: response as unknown as JsonValue,
 				};
 			} catch (err) {
 				// Fehler als Resultat zurückgeben (isError), nicht werfen:
@@ -146,7 +239,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				return {
 					content: [{ type: "text", text: `google_search fehlgeschlagen: ${message}` }],
 					details,
-					structuredContent: details,
+					structuredContent: details as unknown as JsonValue,
 					isError: true,
 				};
 			}
@@ -155,6 +248,9 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		renderCall(args, theme) {
 			let text = theme.fg("toolTitle", theme.bold("google_search ")) + theme.fg("muted", `"${args.query}"`);
 			if (args.numResults) text += theme.fg("accent", ` ×${args.numResults}`);
+			if (Array.isArray(args.engines) && args.engines.length > 0) {
+				text += theme.fg("accent", ` ×engines:${args.engines.join("+")}`);
+			}
 			return new Text(text, 0, 0);
 		},
 
@@ -167,13 +263,30 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			if (details.error) {
 				return new Text(theme.fg("error", `✗ ${details.error}`), 0, 0);
 			}
+			// engines-Record (D2): pro Engine kompakt „google: 8 Treffer · …“;
+			// ohne engines-Record die bekannte Gesamt-Trefferzeile.
+			const headerParts: string[] = [];
+			for (const [id, section] of Object.entries(details.engines ?? {})) {
+				if (!section) continue;
+				headerParts.push(
+					theme.fg("accent", `${id}: ${section.results.length} Treffer`) +
+						(section.status.level === "degraded"
+							? theme.fg("warning", ` ⚠ ${(section.status.notes ?? []).join("; ")}`)
+							: ""),
+				);
+			}
+			if (headerParts.length === 0) {
+				headerParts.push(theme.fg("success", `${details.results.length} Treffer`));
+			}
 			let text =
-				theme.fg("success", `${details.results.length} Treffer`) +
+				headerParts.join(theme.fg("muted", " · ")) +
 				theme.fg("muted", ` · „${details.query}"`) +
 				(details.aiSummary ? theme.fg("accent", " · KI-Zusammenfassung ✓") : "") +
-				(details.status?.level === "degraded"
-					? theme.fg("warning", ` · ⚠ ${(details.status.notes ?? []).join("; ")}`)
-					: "");
+				// Top-Level-Degrade-Note nur ohne engines-Sektionen zeigen (die
+				// Sektions-Notes führen dieselbe Info dann schon).
+				(!details.engines && details.status?.level === "degraded")
+					? theme.fg("warning", ` · ⚠ ${(details.status?.notes ?? []).join("; ")}`)
+					: "";
 			if (expanded) {
 				text +=
 					"\n" +
@@ -212,8 +325,9 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
 			try {
 				const summary = await googleAiSearch(params.prompt, {
-					language: params.language,
-					signal,
+					// exactOptionalPropertyTypes: nur gesetzte Werte durchreichen.
+					...(params.language !== undefined ? { language: params.language } : {}),
+					...(signal !== undefined ? { signal } : {}),
 					onProgress: progress,
 				});
 				return {
@@ -244,18 +358,35 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("gsearch", {
-		description: "Google-Websuche: /gsearch <query>",
+		description:
+			"Google-Websuche: /gsearch <query> [+ddg] [+ddg-only]  " +
+			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo)",
 		handler: async (args, ctx: ExtensionCommandContext) => {
-			const query = args.trim();
+			const { query, engines } = parseGsearchArgs(args);
 			if (!query) {
-				ctx.ui.notify("Verwendung: /gsearch <suchbegriff>", "warning");
+				ctx.ui.notify(
+					"Verwendung: /gsearch <suchbegriff> [+ddg] [+ddg-only]  " +
+						"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo)",
+					"warning",
+				);
 				return;
 			}
 			try {
-				const response = await googleSearch(query);
+				const response = await googleSearch(query, {
+					...(engines !== undefined ? { engines } : {}),
+				});
+				// Pro-Engine-Zeilen, falls die engines-Sektionen gefahren wurden.
+				const engineLines: string[] = [];
+				for (const [id, section] of Object.entries(response.engines ?? {})) {
+					if (!section) continue;
+					engineLines.push(
+						`${id}: ${section.results.length} Treffer (${(section.wallTimeMs / 1000).toFixed(1)} s, ${section.status.level})`,
+					);
+				}
 				const lines = [
 					`Google-Suche: ${response.results.length} Treffer` +
 						(response.aiSummary ? " + KI-Zusammenfassung" : " (keine KI-Zusammenfassung)"),
+					...engineLines,
 					"",
 					...response.results.map((r) => `${r.position}. ${r.title}\n   ${r.url}`),
 				];

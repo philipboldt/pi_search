@@ -25,8 +25,11 @@ einen Live-Besuch gegen Google verbrauchen.
 - **`google_search`** – googelt einen Begriff und liefert:
   - die besten Treffer (Standard: **10**, max. 10) als JSON mit `title`, `url`, `snippet`
   - die **KI-Zusammenfassung** (`aiSummary`) von der Suchseite
+  - optional **Parallele-Engines**: `engines: ["google", "duckduckgo"]` fährt
+  DuckDuckGo zusätzlich/parallel (s. Abschnitt *Parallele Engines*)
 - **`google_ai_search`** – fragt nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt ab
-- **`/gsearch <query>`** – Shortcut-Command in Pi
+- **`/gsearch <query> [+ddg] [+ddg-only]`** – Shortcut-Command in Pi
+  (`+ddg`/`+both` = google+duckduckgo parallel, `+ddg-only` = nur DuckDuckGo)
 - **`/cache list | clear`** – Such-Cache ansehen oder zurücksetzen
 
 Beide Tools stehen in Pi als Custom Tools zur Verfügung und können vom Agenten
@@ -74,7 +77,18 @@ src/
                    warmup → navigate → serp-wait → scroll → extract → goto →
                    snapshot; /goto-Phase 1 im Vordergrund, gehaltene Tokens
                    als Deferred-Hintergrund-Job (upgradeSnapshot →
-                   Cache-Deep-Links)
+                   Cache-Deep-Links); engines-Option → parallele Engine-
+                   Orchestrierung via engines.ts
+  engines.ts       Parallele Engine-Orchestrierung (D2): parseEngines()
+                   (Default ["google"], Dedupe/Filter) + orchestrateEngines()
+                   (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-
+                   Regeln — browser-frei, mit Stub-Runnern testbar)
+  duckduckgo.ts    DDG-Engine: duckDuckGoSearch() — eigener Page auf
+                   html.duckduckgo.com/html/, Klartext-Ziel-URLs (uddg-Decode
+                   im Parser), eigener PhaseTracker mit `ddg-`-Präfix
+  ddgDom.ts        DDG-DOM-Extraktion (erasable TS, page.evaluate-Kernel wie
+                   parserDom.ts): .result-Blöcke → Titel/URL/Snippet,
+                   Ad-Warenerkennung (result--ad/Badge), Selector-Canary
   deadline.ts      Hard-Deadline-Controller: Rest-Budget, Phase-Caps,
                    cutPhase-Note (Teilergebnis statt Wurf)
   phases.ts        Latency-Profiling (PhaseTracker → phaseTimings/wallTimeMs)
@@ -109,6 +123,9 @@ tools/
   cache.ts          npm run cache:list / cache:clear
   install-extension.ts  globale Installation (Eintrag in ~/.pi/agent/settings.json)
   test-parallel.ts  Live-Regression: zwei parallele Suchen (npm run test:parallel)
+  test-ddg-parallel.ts  Live-Test der parallelen Engines: google+duckduckgo
+                   gleichzeitig (npm run test:ddg-parallel) — Abschluss-Test
+                   des DDG-Plans („Titanic cast Leonardo DiCaprio")
   validate-bundesliga.ts  Live-Validierung: 1 News-Suche pro Bundesliga-Team –
                 Parallel-Default (18 staggered à 1,5 s, --stagger <ms>),
                 --serial für Legacy; Wall-Time + via-Verteilung first-pass
@@ -118,6 +135,9 @@ test/
   deadline.test.ts  Deadline-Controller: Budget, Phase-Caps, cutPhase (headless)
   state.test.ts     Modul-State: Reset-Semantik (headless)
   parser.test.ts    Unit-Tests gegen HTML-Fixtures (headless)
+  ddg.test.ts       DDG-Parser gegen echtes DDG-SERP-HTML-Fixture (headless)
+  engines.test.ts   Engine-Orchestrierung: parseEngines + orchestrateEngines
+                   mit Stub-Runnern (headless)
   broker.test.ts    Broker-Unit-Tests (Port-Env, Port-File, Health) (headless)
   persist-upgrade.test.ts  upgradeSnapshot: URL-Upgrade + Note-Korrektur (headless)
   lock.test.ts      Browser-Mutex-Serialisierung (mit aiSearch)
@@ -132,8 +152,10 @@ test/
 Schicht-Historie (Pläne, abgeschlossen): [`plan-refactoring.md`](plan-refactoring.md)
 (R1–R7: tsconfig-Modernisierung, config.ts, search.ts-Split,
 parserDom.js→.ts, type-aware ESLint, state.ts, Polish),
-[`plan-latency.md`](plan-latency.md) (L1–L8) und
-[`plan-headless.md`](plan-headless.md) (H1–H4).
+[`plan-latency.md`](plan-latency.md) (L1–L8),
+[`plan-headless.md`](plan-headless.md) (H1–H4) und
+[`plan-ddg-parallel.md`](plan-ddg-parallel.md) (D1–D3: DuckDuckGo als
+parallele Zusatz-Engine).
 
 ## Setup
 
@@ -152,9 +174,11 @@ Datei nach `~/.pi/agent/extensions/` kopieren).
 
 ```
 /gsearch Playwright Tutorial
+/gsearch Titanic cast Leonardo DiCaprio +ddg   # google + duckduckgo parallel
 ```
 
-oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` auf.
+oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` (bzw.
+`{"query": "...", "engines": ["google", "duckduckgo"]}`) auf.
 
 ### Kommandozeile
 
@@ -162,6 +186,7 @@ oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` auf.
 npm run test:live                 # feste Demo-Suche (sichtbarer Chrome)
 npm run test:live "Deine Anfrage"
 npm run test:offline              # Parser gegen gespeicherten Snapshot (headless)
+npm run test:ddg-parallel         # Live: google+duckduckgo parallel (Abschluss-Test)
 npm run validate:bundesliga       # Live: 18 Team-Suchen parallel (--serial, --stagger <ms>)
 npm run broker                    # CDP-Broker-Daemon manuell starten (:9333)
 npm run broker -- --headless      # Broker headless (setzt GOOGLESEARCH_HEADLESS=1)
@@ -171,6 +196,69 @@ GOOGLESEARCH_HEADLESS=0 npm run test:live   # beliebiger Pfad: Env-Variable
 npm run debug:dom -- "query"      # DOM-Diagnose (offline, --live = echt)
 npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
                                   # (--samples N, --cold, --parallel, --deadline MS)
+```
+
+## Parallele Engines (google + duckduckgo)
+
+`google_search` kann neben Google auch **DuckDuckGo** fahren (D1/D2,
+`plan-ddg-parallel.md`): DDG hat keine offizielle Web-Search-API, deshalb
+fährt `src/duckduckgo.ts` einen zweiten Page auf `html.duckduckgo.com/html/`
+im selben warmen Browser und parst das serverseitige DOM (`src/ddgDom.ts`,
+Ad-Warenerkennung, Klartext-URLs aus uddg-Redirects). Die Orchestrierung
+(`src/engines.ts`) fährt alle konfigurierten Engines parallel via
+`Promise.allSettled` — je eigener Page, shared Deadline, Graceful Degrade.
+
+**Parameter** (Tool + `googleSearch()`-Option):
+
+```ts
+engines?: ("google" | "duckduckgo")[]   // Default/fehlend: ["google"]
+// ["google", "duckduckgo"] = beide Läufe parallel (Test-/Vergleichszwecke)
+```
+
+**Antwort-Form** (additiv, alt-kompatibel): Top-Level `results`/`aiSummary`/
+`status` bleiben die Referenz-Sektion (Google, bzw. DDG bei ddg-only),
+dazu optional eine Sektion pro tatsachlich gefahrener Engine:
+
+```ts
+engines?: {
+  google?: { results, aiSummary?, status, phaseTimings, wallTimeMs };
+  duckduckgo?: { results, status, phaseTimings, wallTimeMs };  // ohne aiSummary
+}
+```
+
+DuckDuckGo liefert **keine** KI-Zusammenfassung — nur die google-Sektion
+hat `aiSummary`. Fallt DDG aus (Adwall/Parser-Drift), bleibt Google allein
+mit Status-Note `"duckduckgo: <Grund>"` (level `degraded`) — umgekehrt
+ ebenso. Cache: beide Sektionen liegen im selben Snapshot (24-h-TTL gilt
+für die komplette Response).
+
+**Beispiel-Aufruf** (Tool):
+
+```json
+{
+  "query": "Titanic cast Leonardo DiCaprio",
+  "engines": ["google", "duckduckgo"],
+  "numResults": 10
+}
+```
+
+**`/gsearch`-Syntax** (Engine-Flags als eigene Wörter, case-insensitive):
+
+```
+/gsearch <query>              # wie bisher (nur google)
+/gsearch <query> +ddg         # google + duckduckgo parallel (+both = Alias)
+/gsearch <query> +ddg-only    # nur duckduckgo (DDG wird Referenz-Sektion)
+/gsearch <query> +google      # No-Op (Explizit-Schreibweise von Default)
+```
+
+Der Command reportet bei Engine-Flags zusätzlich pro Engine Trefferanzahl,
+Wall-Time und Status.
+
+**Live-Test** (Abschluss-Test des DDG-Plans):
+
+```bash
+npm run test:ddg-parallel      # Default-Query: „Titanic cast Leonardo DiCaprio"
+npx tsx tools/test-ddg-parallel.ts "Deine Anfrage" [--cache <ms>]
 ```
 
 ## CDP-Broker (warmer Chrome für alle Suchen)
@@ -263,9 +351,9 @@ Ergebnis (JSON-Struktur):
 npm run lint        # ESLint (Flat-Config: JS + TypeScript, tsx-Quellen)
 npm run lint:fix    # ESLint mit Auto-Fix
 npm run typecheck   # tsc --noEmit
-npm test            # 39 Unit-Tests: Parser, Broker, Config, Deadline,
-                    # State-Reset, Cache-Upgrade, menschliche Anmutung,
-                    # Stealth-Fingerprints (alle headless)
+npm test            # 53 Unit-Tests: Parser, DDG-Parser, Engine-Orchestrierung,
+                    # Broker, Config, Deadline, State-Reset, Cache-Upgrade,
+                    # menschliche Anmutung, Stealth-Fingerprints (alle headless)
 npm run check       # lint + typecheck + test + test:offline in einem
 ```
 
