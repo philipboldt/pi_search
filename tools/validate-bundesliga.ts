@@ -69,6 +69,8 @@ let serial = false; // Legacy: ein Team nach dem anderen
 let stealth: StealthMode = "balanced"; // Navigations-Modus (L3)
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
+	// noUncheckedIndexedAccess: Loop-Guard sichert den Bereich nicht.
+	if (arg === undefined) continue;
 	if (arg === "--serial") {
 		serial = true;
 	} else if (arg === "--stealth") {
@@ -125,13 +127,20 @@ function checkResult(team: string, response: SearchResponse, durationMs: number)
 		team,
 		ok: problems.length === 0,
 		problems,
-		statusLevel: response.status?.level,
-		top: top && {
-			title: top.title,
-			url: top.url,
-			snippet: top.snippet.slice(0, 160),
-			resolvedVia: top.resolvedVia,
-		},
+		// exactOptionalPropertyTypes: statusLevel nur setzen, wenn vorhanden.
+		...(response.status?.level !== undefined ? { statusLevel: response.status.level } : {}),
+		// exactOptionalPropertyTypes: `top` nur als Property setzen, wenn vorhanden.
+		...(top
+			? {
+					top: {
+						title: top.title,
+						url: top.url,
+						snippet: top.snippet.slice(0, 160),
+						// resolvedVia nur setzen, wenn vorhanden.
+						...(top.resolvedVia !== undefined ? { resolvedVia: top.resolvedVia } : {}),
+					},
+				}
+			: {}),
 		response,
 		durationMs,
 	};
@@ -202,11 +211,13 @@ if (serial) {
 const wallEnd = Date.now();
 const wallMs = wallEnd - wallStart;
 const durations = runs.map((r) => r.endMs - r.startMs).sort((a, b) => a - b);
-const minMs = durations[0];
-const maxMs = durations[durations.length - 1];
+// noUncheckedIndexedAccess: runs ist pro Team gefüllt (> 0); die
+// `?? 0`-Guards sind rein typseitig.
+const minMs = durations[0] ?? 0;
+const maxMs = durations[durations.length - 1] ?? 0;
 const medianMs = durations.length % 2 === 1
-	? durations[(durations.length - 1) / 2]
-	: Math.round((durations[durations.length / 2 - 1] + durations[durations.length / 2]) / 2);
+	? (durations[(durations.length - 1) / 2] ?? 0)
+	: Math.round(((durations[durations.length / 2 - 1] ?? 0) + (durations[durations.length / 2] ?? 0)) / 2);
 
 const checks: Check[] = runs.map((r) => r.check!);
 const passed = checks.filter((c) => c.ok).length;

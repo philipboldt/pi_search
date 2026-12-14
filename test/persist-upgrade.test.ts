@@ -51,11 +51,14 @@ test("upgradeSnapshot setzt Ziel-URLs + resolvedVia \"goto\"", async () => {
 
 	assert.equal(out?.upgraded, 1);
 	const upgraded = JSON.parse(await fs.readFile(jsonPath, "utf8")) as SearchResponse;
-	assert.equal(upgraded.results[0].url, "https://kicker.de/tabelle");
-	assert.equal(upgraded.results[0].resolvedVia, "goto");
+	// Fixtures mit gesicherter Reihenfolge → Index-Zugriffe belegt.
+	const r0 = upgraded.results[0]!;
+	const r1 = upgraded.results[1]!;
+	assert.equal(r0.url, "https://kicker.de/tabelle");
+	assert.equal(r0.resolvedVia, "goto");
 	// Nicht-Goto-Result bleibt unangetastet.
-	assert.equal(upgraded.results[1].url, "https://example.org/");
-	assert.equal(upgraded.results[1].resolvedVia, "direct");
+	assert.equal(r1.url, "https://example.org/");
+	assert.equal(r1.resolvedVia, "direct");
 	// 2-Space-JSON wie saveSnapshot.
 	const raw = await fs.readFile(jsonPath, "utf8");
 	assert.ok(raw.includes('\n  "query"'), "2-Space-Einrückung");
@@ -101,8 +104,9 @@ test("upgradeSnapshot korrigiert Notes + Level (alles aufgelöst → ok)", async
 
 	assert.equal(out?.upgraded, 2);
 	const upgraded = JSON.parse(await fs.readFile(jsonPath, "utf8")) as SearchResponse;
-	assert.equal(upgraded.results[0].url, "https://ziel.example/1");
-	assert.equal(upgraded.results[1].url, "https://ziel.example/2");
+	// Fixtures mit gesicherter Reihenfolge → Index-Zugriffe belegt.
+	assert.equal(upgraded.results[0]!.url, "https://ziel.example/1");
+	assert.equal(upgraded.results[1]!.url, "https://ziel.example/2");
 	// /goto-Note raus, "Treffer ohne auflösbare URL" bleibt → bleibt degraded.
 	assert.deepEqual(upgraded.status?.notes, ["1 Treffer ohne auflösbare URL verworfen"]);
 	assert.equal(upgraded.status?.level, "degraded");
@@ -172,7 +176,8 @@ test("upgradeSnapshot behält offene /goto-Notes mit korrigierter Anzahl", async
 
 	assert.equal(out?.upgraded, 1);
 	const upgraded = JSON.parse(await fs.readFile(jsonPath, "utf8")) as SearchResponse;
-	assert.equal(upgraded.results[0].url, "https://ziel.example/1");
+	// Fixture mit gesicherter Reihenfolge → Index-Zugriff belegt.
+	assert.equal(upgraded.results[0]!.url, "https://ziel.example/1");
 	// Note mit restlicher Anzahl neu geschrieben, Level bleibt degraded.
 	assert.deepEqual(upgraded.status?.notes, ["1 /goto-URL(s) nicht auflösbar (cite-Fallback)"]);
 	assert.equal(upgraded.status?.level, "degraded");

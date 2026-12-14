@@ -110,6 +110,8 @@ function detectChromeMajor(): string | null {
 		if (versions.length === 0) continue;
 		// Höchstes Version-Verzeichnis (neuestes Update gewinnt).
 		const latest = versions.sort(compareVersionsDesc)[0];
+		// noUncheckedIndexedAccess: der Length-Check narrowed kein Element.
+		if (latest === undefined) continue;
 		const major = latest.split(".")[0];
 		if (major) return major;
 	}
@@ -135,8 +137,8 @@ function detectChromeMajor(): string | null {
 				encoding: "utf8",
 				timeout: 5_000,
 			}).trim();
-			const m = out.match(/(\d{1,10})\.\d{1,10}\.\d{1,10}/);
-			if (m) return m[1];
+			const major = out.match(/(\d{1,10})\.\d{1,10}\.\d{1,10}/)?.[1];
+			if (major !== undefined) return major;
 		} catch {
 			// Binary nicht ausführbar – nächsten Kandidaten versuchen
 		}

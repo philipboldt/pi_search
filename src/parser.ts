@@ -59,16 +59,14 @@ export interface ParsedSerp {
 	stats: ParseStats;
 }
 
-// Boundary-Cast: parserDom.js ist bewusst ungetypt (plain JS für
-// page.evaluate-Serialisierung); die Form wird hier typisiert.
-export const extractResultsFromDom: () => Promise<RawParseResult> =
-	extractResultsImpl as unknown as () => Promise<RawParseResult>;
-export const extractAiOverviewFromDom: () => string | null =
-	extractAiImpl as unknown as () => string | null;
+// Boundary: parserDom.js ist Plain JS für die page.evaluate-
+// Serialisierung; die Typen liefert parserDom.d.ts (R1-Stub — R4 typed
+// parserDom.js direkt um und räumt die Deklaration wieder ein).
+export const extractResultsFromDom: () => Promise<RawParseResult> = extractResultsImpl;
+export const extractAiOverviewFromDom: () => string | null = extractAiImpl;
 
 /**
  * Kombi-Kernel (L5): Treffer + AI-Overview in einem page.evaluate.
  * Von src/search.ts als einziger Extraktions-Aufruf genutzt.
  */
-export const extractSerpFromDom: () => Promise<ParsedSerp> =
-	extractSerpImpl as unknown as () => Promise<ParsedSerp>;
+export const extractSerpFromDom: () => Promise<ParsedSerp> = extractSerpImpl;

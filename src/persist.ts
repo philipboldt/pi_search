@@ -52,8 +52,8 @@ async function listStamps(dir: string): Promise<string[]> {
 		const files = await fs.readdir(dir);
 		const stamps = new Set<string>();
 		for (const f of files) {
-			const m = f.match(/^(.+)\.(html|json)$/);
-			if (m) stamps.add(m[1]);
+			const stamp = f.match(/^(.+)\.(html|json)$/)?.[1];
+			if (stamp !== undefined) stamps.add(stamp);
 		}
 		return [...stamps].sort();
 	} catch {

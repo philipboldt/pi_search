@@ -61,6 +61,8 @@ let fixedQuery: string | null = null;
 let deadlineMs: number | undefined;
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
+	// noUncheckedIndexedAccess: Loop-Guard sichert den Bereich nicht.
+	if (arg === undefined) continue;
 	if (arg === "--samples") {
 		const parsed = Number(process.argv[++i]);
 		if (Number.isFinite(parsed) && parsed > 0) samples = Math.floor(parsed);
@@ -75,7 +77,7 @@ for (let i = 2; i < process.argv.length; i++) {
 	} else if (arg === "--serial") {
 		parallel = false; // Default, aber explizit erlaubt
 	} else if (arg === "--query") {
-		fixedQuery = process.argv[++i];
+		fixedQuery = process.argv[++i] ?? null;
 	} else if (arg === "--deadline") {
 		const parsed = Number(process.argv[++i]);
 		if (Number.isFinite(parsed) && parsed > 0) deadlineMs = Math.floor(parsed);
@@ -139,7 +141,7 @@ if (cold) {
 
 const jobs = Array.from({ length: samples }, (_, i) => ({
 	i,
-	query: fixedQuery ?? DEFAULT_QUERIES[i % DEFAULT_QUERIES.length],
+	query: fixedQuery ?? DEFAULT_QUERIES[i % DEFAULT_QUERIES.length]!, // Liste nicht leer, i im Bereich
 }));
 
 const results: Sample[] = [];
@@ -183,7 +185,7 @@ console.log(
 if (totals.length > 0) {
 	const p50 = percentile(totals, 0.5);
 	const p95 = percentile(totals, 0.95);
-	console.log(`\n${"total".padEnd(12)} min ${fmt(totals[0])}  p50 ${fmt(p50)}  p95 ${fmt(p95)}`);
+	console.log(`\n${"total".padEnd(12)} min ${fmt(totals[0]!)}  p50 ${fmt(p50)}  p95 ${fmt(p95)}`); // length>0 gesichert
 	for (const name of phaseNames) {
 		const values = okSamples
 			.map((r) => r.phases[name])
@@ -191,7 +193,7 @@ if (totals.length > 0) {
 			.sort((a, b) => a - b);
 		if (values.length === 0) continue;
 		console.log(
-			`${name.padEnd(12)} min ${fmt(values[0])}  p50 ${fmt(percentile(values, 0.5))}  p95 ${fmt(percentile(values, 0.95))}`,
+			`${name.padEnd(12)} min ${fmt(values[0]!)}  p50 ${fmt(percentile(values, 0.5))}  p95 ${fmt(percentile(values, 0.95))}`, // length>0 gesichert
 		);
 	}
 	// Maschinenlesbar fürs Log (plan-latency.md: Verifikation der Schritte).
@@ -227,7 +229,8 @@ function phaseLine(phases: Record<string, number>): string {
 function percentile(sorted: number[], q: number): number {
 	if (sorted.length === 0) return 0;
 	const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1));
-	return sorted[idx];
+	// idx ist per length-Guard + Clamp immer im Bereich.
+	return sorted[idx]!;
 }
 
 // Deferred-Jobs bewusst NICHT abwarten: das Bench misst Latenz, nicht

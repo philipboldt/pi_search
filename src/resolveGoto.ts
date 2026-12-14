@@ -289,14 +289,14 @@ async function askGoto(
 		// JS-Challenge NUR bei nicht-lehem challengeString werten — Diagnose 10:
 		// die Halted-Seiten tragen challengeString='' (leer), und ein leerer
 		// Challenge-String ist keine Challenge (serpmaven: group(1) truthy-Check).
-		const challenge = body.match(RE_CHALLENGE);
-		if (challenge && challenge[1].length > 0) {
-			logAnswer(href, `${tag} challenge(${challenge[1].length})`);
+		const challengeGroup = body.match(RE_CHALLENGE)?.[1];
+		if (challengeGroup !== undefined && challengeGroup.length > 0) {
+			logAnswer(href, `${tag} challenge(${challengeGroup.length})`);
 			return {};
 		}
-		const meta = body.match(RE_META_REFRESH);
-		if (meta) {
-			const delay = Number.parseInt(meta[1], 10) * 1000;
+		const metaDelay = body.match(RE_META_REFRESH)?.[1];
+		if (metaDelay !== undefined) {
+			const delay = Number.parseInt(metaDelay, 10) * 1000;
 			if (delay > 0 && delay <= HELD_WAIT_MAX_MS) {
 				logAnswer(href, `${tag} held ${delay}ms`);
 				return { heldDelayMs: delay };
@@ -304,11 +304,12 @@ async function askGoto(
 			logAnswer(href, `${tag} held ${delay}ms>cap`);
 			return {};
 		}
-		const delay = body.match(RE_DELAY_MILLIS);
-		if (delay) {
-			const cont = body.match(RE_CONTINUE_MILLIS);
+		const delayGroup = body.match(RE_DELAY_MILLIS)?.[1];
+		if (delayGroup !== undefined) {
+			const contGroup = body.match(RE_CONTINUE_MILLIS)?.[1];
 			const ms =
-				Number.parseInt(delay[1], 10) + (cont ? Number.parseInt(cont[1], 10) : 0);
+				Number.parseInt(delayGroup, 10) +
+				(contGroup !== undefined ? Number.parseInt(contGroup, 10) : 0);
 			if (ms > 0 && ms <= HELD_WAIT_MAX_MS) {
 				logAnswer(href, `${tag} held ${ms}ms`);
 				return { heldDelayMs: ms };
@@ -316,9 +317,9 @@ async function askGoto(
 			logAnswer(href, `${tag} held ${ms}ms>cap`);
 			return {};
 		}
-		const redir = body.match(RE_REDIRECT_URL);
-		if (redir) {
-			const abs = new URL(redir[1], href).toString();
+		const redirUrl = body.match(RE_REDIRECT_URL)?.[1];
+		if (redirUrl !== undefined) {
+			const abs = new URL(redirUrl, href).toString();
 			if (isDestination(abs)) {
 				logAnswer(href, `${tag} bodyredir -> ${abs.slice(0, 64)}`);
 				return { link: abs };
@@ -350,7 +351,10 @@ async function mapLimit<T, R>(
 	async function worker(): Promise<void> {
 		while (next < items.length) {
 			const i = next++;
-			out[i] = await fn(items[i]);
+			const item = items[i];
+			// noUncheckedIndexedAccess: Loop-Invariante sichert den Bereich,
+			// narrowed aber kein Array-Element.
+			if (item !== undefined) out[i] = await fn(item);
 		}
 	}
 	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
@@ -502,9 +506,10 @@ export async function resolveDeferred(
 		resolveHeldChain(item.href, item.dueAt),
 	);
 	chains.forEach((link, i) => {
-		if (link) {
-			resolved.add(held[i].href);
-			onResolved(held[i].href, link);
+		const item = held[i];
+		if (link && item !== undefined) {
+			resolved.add(item.href);
+			onResolved(item.href, link);
 		}
 	});
 
@@ -519,9 +524,10 @@ export async function resolveDeferred(
 				askGoto(h.href, cookie, state, "mop"),
 			);
 			mop.forEach((ans, i) => {
-				if (ans.link) {
-					resolved.add(unresolved[i].href);
-					onResolved(unresolved[i].href, ans.link);
+				const item = unresolved[i];
+				if (ans.link && item !== undefined) {
+					resolved.add(item.href);
+					onResolved(item.href, ans.link);
 				}
 			});
 		}

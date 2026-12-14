@@ -298,12 +298,15 @@ export async function googleSearch(
 
 		const results: SearchResult[] = parsed.results.slice(0, numResults).map((r, i) => {
 			const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
+			const resolvedVia = target ? ("goto" as const) : r.resolvedVia;
 			return {
 				position: i + 1,
 				title: r.title,
 				url: target ?? r.url,
 				snippet: r.snippet,
-				resolvedVia: target ? "goto" : r.resolvedVia,
+				// exactOptionalPropertyTypes: resolvedVia nur mitschreiben,
+				// wenn überhaupt gesetzt (kein explizites undefined).
+				...(resolvedVia !== undefined ? { resolvedVia } : {}),
 				// gotoHref spiegeln (S5-Typ): der Deferred-Job (upgradeSnapshot)
 				// findet die Zuordnung erst über gotoHref im Cache-JSON.
 				...(r.gotoHref ? { gotoHref: r.gotoHref } : {}),
@@ -471,7 +474,8 @@ function startDeferredResolution(
 					resolutions.set(href, link);
 					deferredStats.resolved += 1;
 				},
-				signal,
+				// exactOptionalPropertyTypes: kein explizites undefined.
+				...(signal !== undefined ? { signal } : {}),
 			});
 			if (resolutions.size > 0 && snapshot) {
 				const upgraded = await upgradeSnapshot(snapshot.jsonPath, resolutions);

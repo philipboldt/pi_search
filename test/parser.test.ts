@@ -23,9 +23,11 @@ test("Parser (L5-Kombi): Treffer + AI-Overview aus SERP-Fixture in einem evaluat
 	const parsed = await page.evaluate(extractSerpFromDom);
 
 	assert.ok(parsed.results.length >= 6, `Erwartet >= 6 Treffer, bekommen: ${parsed.results.length}`);
-	assert.equal(parsed.results[0].title, "Example One Title");
-	assert.equal(parsed.results[0].url, "https://example.com/one");
-	assert.match(parsed.results[0].snippet, /first result/);
+	// Fixture mit gesicherter Reihenfolge → Index-Zugriffe belegt.
+	const first = parsed.results[0]!;
+	assert.equal(first.title, "Example One Title");
+	assert.equal(first.url, "https://example.com/one");
+	assert.match(first.snippet, /first result/);
 
 	// Google-interne Links müssen gefiltert sein.
 	assert.ok(
@@ -56,6 +58,9 @@ test("Parser (L5-Kombi): aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs) + KI
 	// node-seitig via resolveGoto.ts): Block 1 (direktes href) und Block 2
 	// (cite-Fallback) bleiben, Block 3 (nur goto, kein cite) fällt raus.
 	assert.equal(results.length, 2, `Erwartet 2 Treffer, bekommen: ${results.length}`);
+	// Fixture mit gesicherter Reihenfolge (2 Treffer) → Index-Zugriffe belegt.
+	const r0 = results[0]!;
+	const r1 = results[1]!;
 
 	// Diagnose-Zähler (Graceful-Degrade-Grundlage): 1 Treffer ohne URL
 	// verworfen, 2 goto-Kandidaten (gotoHref für node-seitige Auflösung).
@@ -65,22 +70,22 @@ test("Parser (L5-Kombi): aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs) + KI
 	assert.equal(stats.canary, "ok", "Canary muss ok sein (yuRUbf/UWckNb vorhanden)");
 
 	// Block 1: direktes href -> volle URL (nicht auf die cite-Zerhackung reduziert).
-	assert.equal(results[0].title, "Alpha Direct Title");
-	assert.equal(results[0].url, "https://example.com/alpha/page");
-	assert.equal(results[0].resolvedVia, "direct", "resolvedVia muss direct sein");
-	assert.equal(results[0].gotoHref, undefined, "direct braucht keinen gotoHref");
+	assert.equal(r0.title, "Alpha Direct Title");
+	assert.equal(r0.url, "https://example.com/alpha/page");
+	assert.equal(r0.resolvedVia, "direct", "resolvedVia muss direct sein");
+	assert.equal(r0.gotoHref, undefined, "direct braucht keinen gotoHref");
 	// Snippet kommt aus der VwiC3b-Zelle (sauber, ohne Übersetzungs-Link/Site-Name).
-	assert.match(results[0].snippet, /erste Treffer mit direktem href/);
-	assert.ok(!results[0].snippet.includes("übersetzen"), "Übersetzungs-Link muss raus sein");
+	assert.match(r0.snippet, /erste Treffer mit direktem href/);
+	assert.ok(!r0.snippet.includes("übersetzen"), "Übersetzungs-Link muss raus sein");
 
 	// Block 2: goto-Href travels als gotoHref zurück + cite-Brotkrume als
 	// Fallback-URL (search.ts löst gotoHref dann node-seitig auf).
-	assert.equal(results[1].title, "Beta Goto Title");
-	assert.equal(results[1].url, "https://beta.example/a/b");
-	assert.equal(results[1].resolvedVia, "cite", "resolvedVia muss cite sein (goto-Fallback)");
+	assert.equal(r1.title, "Beta Goto Title");
+	assert.equal(r1.url, "https://beta.example/a/b");
+	assert.equal(r1.resolvedVia, "cite", "resolvedVia muss cite sein (goto-Fallback)");
 	assert.ok(
-		/\/goto\?url=CAES/.test(results[1].gotoHref ?? ""),
-		`gotoHref muss der CAES-Blob sein, ist: ${results[1].gotoHref}`,
+		/\/goto\?url=CAES/.test(r1.gotoHref ?? ""),
+		`gotoHref muss der CAES-Blob sein, ist: ${r1.gotoHref}`,
 	);
 
 	// Sitelinks + altes Layout (ohne yuRUbf) dürfen nicht mitgerissen werden.
