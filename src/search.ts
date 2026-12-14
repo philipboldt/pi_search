@@ -17,8 +17,14 @@ import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
 import { registerShutdownHooks as registerShutdownHooksInState } from "./state.js";
+import { duckDuckGoSearch } from "./duckduckgo.js";
+import {
+	parseEngines, orchestrateEngines, type EngineRunOutcome, type EngineRunner,
+} from "./engines.js";
 import type { Page } from "playwright";
-import type { SearchOptions, SearchResponse, SearchResult, ParsedSerp } from "./types.js";
+import type {
+	EngineId, SearchOptions, SearchResponse, SearchResult, ParsedSerp,
+} from "./types.js";
 
 /** Default-Gesamtbudget einer Einzel-Suche (L4, Hard Deadline). */
 const DEFAULT_DEADLINE_MS = 15_000;
@@ -65,8 +71,18 @@ interface GotoResolution {
  * Zusammenfassung aus der Google-KI-Suche (AI Overview).
  *
  * Orchestrierungs-Flow (Phasen siehe unten, Details in den Fachmodulen):
- *   cache → connect → warmup → navigate → serp-wait → scroll → extract
- *   → goto-phase1 → snapshot (+ Deferred-Job, fire-and-forget).
+ *   cache → connect → warmup → [Engine-Läufe parallel, D2] → snapshot
+ *   (+ Deferred-Job, fire-and-forget).
+ * Engine-Orchestrierung (D2, src/engines.ts): options.engines (Default
+ * ["google"]) wird geparst; google + ddg laufen parallel via
+ * Promise.allSettled (je eigener Page im selben Broker-Context). Google
+ * bleibt Referenz-Engine (top-level results/aiSummary/status + Wurf bei
+ * Ausfall); DDG-Ausfall degradiert nur (Status-Note an der Google-
+ * Sektion). DDG-Phasen (ddg-navigate/ddg-wait/ddg-extract) landen im
+ * eigenen Sektions-Array; das Top-Level-Timing-Array bleibt Google-
+ * dominiert (Rückwärtskompatibilität der Reports). Deadline-Strategie:
+ * EINE geteilte DeadlineController-Instanz (gemeinsames Absolut-Budget —
+ * DDG bekommt das Rest-Budget, caps + notePhase), DDG-Tracker ist eigene.
  * Navigations-Strategie (Stealth-Modi, L3) in navigate.ts; Hard
  * Deadline (L4, options.deadlineMs, Default 15 s) in deadline.ts —
  * überschnittene Phase → TEILERGEBNIS mit Status-Note statt Wurf;
@@ -99,7 +115,9 @@ export async function googleSearch(
 	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern
 	// (Standard: 24 h TTL, per cacheTtlMs überschätzbar; 0 = immer frisch).
 	// Deep-Links beim Cache-Hit: loadCachedResponse liefert das JSON, das ein
-	// Deferred-Job via upgradeSnapshot() nachgerüstet hat — hier nichts zu tun.
+	// Deferred-Job via upgradeSnapshot() nachgerüstet hat — hier nichts zu
+	// tun. Die engines-Sektion (D2) reist per Spread-Objekt mit (alte
+	// Snapshots ohne engines: Feld fehlt → Consumer behandelt es wie bisher).
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		step("Aus dem Cache…");
@@ -121,38 +139,183 @@ export async function googleSearch(
 		startedAt,
 	};
 
+	// Engines-Option parsen (D2): Default ["google"]; Duplikate/Unbekanntes
+	// gefiltert; leer nach Filter → Fallback google + Status-Note.
+	const enginesParsed = parseEngines(options.engines);
+
+	// Browser-Infrastruktur (connect/warmup) läuft EINMAL vor den Engine-
+	// Läufen — sie gehören zum Top-Level- (Google-)Timing-Array, nicht in
+	// eine Engine-Sektion.
 	await connectPhase(run);
 	await warmupPhase(run);
 
-	step("Browser öffnen…");
+	// Engine-Läufe (D2): Runner hier registrieren, Merge-Regeln liegen in
+	// engines.ts (testbar mit Stub-Runnern). Runner-Ergebnisse werden lokal
+	// festgehalten: der Snapshot braucht das Google-HTML + goto-Pending
+	// (bzw. das DDG-HTML, wenn google nicht lief).
+	// Slots (Objekt-Halter statt `let`): TS-Narrowing über Closure-
+	// Zuweisungen hinweg ist bekanntermaßen dünn — ein Holder liest sich
+	// an der Verbrauchsstelle typsauber als GoogleEngineRun | null.
+	const googleSlot: { current: GoogleEngineRun | null } = { current: null };
+	const ddgSlot: { html: string | null } = { html: null };
+	const runners: Partial<Record<EngineId, EngineRunner>> = {};
+	if (enginesParsed.engines.includes("google")) {
+		runners.google = async (): Promise<EngineRunOutcome> => {
+			googleSlot.current = await googleEngineRun(run);
+			return googleSlot.current;
+		};
+	}
+	if (enginesParsed.engines.includes("duckduckgo")) {
+		runners.duckduckgo = async (): Promise<EngineRunOutcome> => {
+			const outcome = await ddgEngineRun(run);
+			ddgSlot.html = outcome.html;
+			return outcome;
+		};
+	}
+	const { sections, reference } = await orchestrateEngines(enginesParsed.engines, runners);
+
+	// engines-Option-Fallback-Note (D2): nur als Teilausfall-Note sichtbar,
+	// wenn google die Referenz füllt (bei ddg-only greift der Filter
+	// praktisch nie — "duckduckgo" ist gültig).
+	if (enginesParsed.fallbackNote !== undefined && reference === "google") {
+		const section = sections.google;
+		if (section) {
+			section.status.notes.push(enginesParsed.fallbackNote);
+			section.status.level = "degraded";
+		}
+	}
+
+	// Top-Level-Zuordnung (D2): die Referenz-Sektion füllt
+	// results/aiSummary/status; Google füllt top-level (aiSummary da),
+	// ddg-only → DDG füllt top-level (aiSummary null). Quelle bleibt
+	// "google" (Tool-Identität, nicht Engine-Identität).
+	// (reference wirft nie: ein Referenz-Ausfall wurde in
+	// orchestrateEngines bereits weitergereicht → Sektion steht.)
+	const refSection = sections[reference]!;
+	const response: SearchResponse = {
+		query: run.query,
+		results: refSection.results,
+		aiSummary: reference === "google" ? (refSection.aiSummary ?? null) : null,
+		searchedAt: new Date().toISOString(),
+		source: "google",
+		status: refSection.status,
+		engines: sections,
+	};
+
+	// Phase "snapshot" (D2): Snapshot + Cache-JSON speichern (darf nie
+	// kippen; der jsonPath wandert in den Deferred-Job — upgradeSnapshot()
+	// schreibt die Deep-Links später in genau dieses JSON; DDG-URLs sind
+	// schon Klartext, brauchen KEIN goto-Upgrade). HTML: Google-Page, wenn
+	// google lief, sonst das DDG-HTML. Deferred-Job (S6): gehaltene
+	// /goto-Tokens non-blocking reifen lassen (fire-and-forget) — nur
+	// möglich, wenn der Google-Lauf die Referenz war und durchlief.
+	// Wall-Time + Phasen-Breakdown (L1) werden erst HIER angehängt,
+	// damit saveSnapshot() sie nicht schon ins Cache-JSON schreibt. Die
+	// Google-Sektion teilt sich run.tracker.timings (Live-Array) → die
+	// "snapshot"-Phase erscheint dort automatisch mit.
+	run.tracker.start();
+	const saved = await saveSnapshot(run.query, googleSlot.current?.html ?? ddgSlot.html ?? "", response);
+	run.tracker.end("snapshot");
+
+	const googleRun = googleSlot.current;
+	if (googleRun !== null && googleRun.goto.resolved.pending.length > 0) {
+		startDeferredResolution(
+			googleRun.goto.resolved.pending, saved, googleRun.goto.map,
+			run.options.signal,
+		);
+	}
+
+	response.wallTimeMs = Date.now() - run.startedAt;
+	response.phaseTimings = run.tracker.timings;
+	return response;
+}
+
+/** Google-Runner-Ergebnis (D2): Outcome + Snapshot-/Deferred-Zutaten. */
+interface GoogleEngineRun extends EngineRunOutcome {
+	/** Roh-HTML der SERP-Seite (für saveSnapshot). */
+	html: string;
+	/** Goto-Auflösung (Deferred-Job braucht pending-Liste + href→Ziel-Map). */
+	goto: GotoResolution;
+}
+
+/**
+ * Google-Engine-Lauf (D2): der bisherige googleSearch()-Flow ab
+ * "Browser öffnen" — eigene Page, navigate → serp → extract → goto →
+ * assemble. Diagnostik bei Wurf bleibt wie bisher (saveDiagnostics);
+ * Phase-Timings landen im TOP-LEVEL-Tracker (run.tracker), die
+ * Sektion phaseTimings ist dasselbe Live-Array.
+ */
+async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
+	run.step("Browser öffnen…");
 	const page = await newPage();
 	try {
 		await navigatePhase(run, page);
 		await serpPhase(run, page);
 		const parsed = await extractPhase(run, page);
 		const goto = await gotoPhase(run, parsed);
-		const assembled = await assembleResults(run, page, parsed, goto);
 		// Kombi-Extraktion (L5): die KI-Zusammenfassung kam schon im
 		// selben page.evaluate wie die Treffer (Phase "ai" entfällt).
-		const response: SearchResponse = {
-			query: run.query,
+		const assembled = await assembleResults(run, page, parsed, goto);
+		return {
 			results: assembled.results,
 			aiSummary: parsed.aiSummary,
-			searchedAt: new Date().toISOString(),
-			source: "google",
-			status: {
-				level: assembled.notes.length > 0 ? "degraded" : "ok",
-				notes: assembled.notes,
-			},
+			notes: assembled.notes,
+			phaseTimings: run.tracker.timings,
+			wallTimeMs: Date.now() - run.startedAt,
+			html: await page.content(),
+			goto,
 		};
-		return await snapshotPhase(run, page, response, goto);
 	} catch (err) {
-		await saveDiagnostics(page, err, trimmed);
+		await saveDiagnostics(page, err, run.query);
 		throw err;
 	} finally {
 		await page.close().catch(() => {});
 		scheduleIdleClose();
 	}
+}
+
+/**
+ * DDG-Engine-Lauf (D2): duckDuckGoSearch() mit GETEILTER Deadline
+ * (Rest-Budget, caps + notePhase) und EIGENEM PhaseTracker (ddg-*-Phasen
+ * in der Sektion, nicht im Top-Level-Array). onProgress geht ungefiltert
+ * durch — die D1-Meldungen tragen bereits das Präfix "DuckDuckGo:".
+ * Graceful-Degrade-Notes der Sektion: canary drift (Selector-Drift /
+ * Anomaly-Challenge), 0 Treffer, unauflösbare URLs.
+ */
+async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
+	const tracker = new PhaseTracker();
+	const res = await duckDuckGoSearch({
+		query: run.query,
+		numResults: run.numResults,
+		deadline: run.deadline,
+		tracker,
+		// exactOptionalPropertyTypes: signal/onProgress nur mitschreiben,
+		// wenn gesetzt (DuckDuckGoSearchOptions deklariert sie ohne |undefined).
+		...(run.options.signal !== undefined ? { signal: run.options.signal } : {}),
+		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
+	});
+
+	const notes: string[] = [];
+	if (res.canary === "drift") {
+		notes.push(
+			"duckduckgo: Selector-Drift oder Anomaly-Challenge (keine .result-Blöcke)",
+		);
+	} else if (res.results.length === 0) {
+		notes.push("duckduckgo: 0 Treffer extrahiert");
+	}
+	if (res.stats.dropped > 0) {
+		notes.push(`duckduckgo: ${res.stats.dropped} Treffer ohne auflösbare URL verworfen`);
+	}
+
+	return {
+		// DdgResult → SearchResult: strukturell deckungsgleich (position
+		// ist in duckDuckGoSearch() bereits fortlaufend ab 1 gemappt).
+		results: res.results,
+		notes,
+		phaseTimings: tracker.timings,
+		wallTimeMs: res.wallMs,
+		html: res.html,
+	};
 }
 
 /**
@@ -347,33 +510,6 @@ async function assembleResults(
 		}
 	}
 	return { results, notes };
-}
-
-/**
- * Phase "snapshot": Snapshot + Cache-JSON speichern (darf nie kippen;
- * der jsonPath wandert in den Deferred-Job — upgradeSnapshot() schreibt
- * die Deep-Links später in genau dieses JSON). Deferred-Job (S6):
- * gehaltene /goto-Tokens non-blocking reifen lassen (fire-and-forget).
- * Wall-Time + Phasen-Breakdown (L1) werden erst HIER angehängt, damit
- * saveSnapshot() sie nicht schon ins Cache-JSON schreibt.
- */
-async function snapshotPhase(
-	run: SearchRun,
-	page: Page,
-	response: SearchResponse,
-	goto: GotoResolution,
-): Promise<SearchResponse> {
-	run.tracker.start();
-	const saved = await saveSnapshot(run.query, await page.content(), response);
-	run.tracker.end("snapshot");
-
-	if (goto.resolved.pending.length > 0) {
-		startDeferredResolution(goto.resolved.pending, saved, goto.map, run.options.signal);
-	}
-
-	response.wallTimeMs = Date.now() - run.startedAt;
-	response.phaseTimings = run.tracker.timings;
-	return response;
 }
 
 /**

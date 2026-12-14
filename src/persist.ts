@@ -10,6 +10,13 @@ import { CACHE_DIR } from "./paths.js";
  *  - Cache-LRU: die letzten MAX_CACHED_QUERIES (= 100) Queries bleiben
  *    erhalten; identische Queries laufen innerhalb der TTL ohne Google-Besuch.
  *
+ * Snapshot-Schema (additiv, D2): Das Response-JSON ist 1:1 die
+ * SearchResponse — seit Schritt D2 (plan-ddg-parallel.md) kann es die
+ * optionale `engines`-Sektion (EngineSearchSection je Engine) enthalten.
+ * Alte Snapshots ohne engines laden weiter (Feld fehlt → Consumer wie
+ * bisher); upgradeSnapshot() rüstet nur die TOP-LEVEL-Results auf (DDG-
+ * URLs sind schon Klartext → KEIN goto-Upgrade für die engines-Sektion).
+ *
  * Zweck:
  *  - Parser/DOM-Analyse OFFLINE gegen echte Google-Seiten (kein zweiter
  *    Google-Besuch nötig)
@@ -104,6 +111,8 @@ async function trimCacheToLimit(): Promise<void> {
 /**
  * Snapshot einer erfolgreichen Suche speichern: rohes HTML + Response-JSON.
  * Ein Fehler beim Schreiben darf die Suche nie kippen – wir schlucken ihn.
+ * Das JSON ist die SearchResponse 1:1 (inkl. optionaler `engines`-Sektion,
+ * D2 — altes Schema ohne engines bleibt lesbar).
  */
 export async function saveSnapshot(
 	query: string,

@@ -111,6 +111,39 @@ export interface PhaseTiming {
 	capped?: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Parallele Engines (Schritt D2, plan-ddg-parallel.md): Engine-Identifikation
+// + Sektions-Aufbau. Top-Level results/aiSummary/status bleiben die
+// Referenz-Sektion (Google, bzw. DDG wenn DDG allein konfiguriert) — alte
+// Consumer, Cache-Snapshots und Tools brechen nicht.
+// ---------------------------------------------------------------------------
+
+/** Identifikation einer Such-Engine (googleSearch-Option `engines`). */
+export type EngineId = "google" | "duckduckgo";
+
+/**
+ * Ergebnis-Sektion einer einzelnen Engine (D2): Treffer, Status, eigene
+ * Phasen-Timings + Wall-Time. additiv am SearchResponse (Feld `engines`),
+ * damit alte Snapshots/Consumer gültig bleiben.
+ */
+export interface EngineSearchSection {
+	/** Treffer dieser Engine (positioniert, ab 1). */
+	results: SearchResult[];
+	/**
+	 * KI-Zusammenfassung (AI Overview) — nur die Google-Engine liefert sie.
+	 * Die DDG-Sektion LASST das Feld weg (sauberere Form unter
+	 * exactOptionalPropertyTypes statt `aiSummary: null`-Platzhalter);
+	 * Google setzt string | null.
+	 */
+	aiSummary?: string | null;
+	/** Qualitäts-Status dieser Engine (degraded bei Teilausfall/Notes). */
+	status: SearchStatus;
+	/** Phasen-Breakdown dieser Engine (Google: Top-Level-Namen; DDG: `ddg-`-Präfix). */
+	phaseTimings: PhaseTiming[];
+	/** Wall-Time dieses Engine-Laufs in Millisekunden. */
+	wallTimeMs: number;
+}
+
 /** Vollständige Antwort einer Websuche. */
 export interface SearchResponse {
 	query: string;
@@ -121,6 +154,15 @@ export interface SearchResponse {
 	/** ISO-8601-Zeitstempel der Suche. */
 	searchedAt: string;
 	source: "google";
+	/**
+	 * Per-Engine-Sektionen (D2; fehlt in alten Cache-Snapshots → nicht
+	 * verpflichtend). Partial<Record<…>> statt Voll-Record: es existiert nur
+	 * eine Sektion pro TATSÄCHLICH gefahrener Engine (ddg-only → nur
+	 * duckduckgo). Bei engines=["google"] wird die google-Sektion trotzdem
+	 * gesetzt (Konsistenz). DDG-URLs sind schon Klartext → kein
+	 * goto-Upgrade-Pfad für die DDG-Sektion nötig.
+	 */
+	engines?: Partial<Record<EngineId, EngineSearchSection>>;
 	/** Qualitäts-Status (feHLT in alten Cache-Snapshots → als "ok" behandeln). */
 	status?: SearchStatus;
 	/**
@@ -219,4 +261,15 @@ export interface SearchOptions {
 	deadlineMs?: number;
 	/** Fortschritts-Callback für die Tool-UI (Browser startet, tippt, scrollt…). */
 	onProgress?: (message: string) => void;
+	/**
+	 * Engines, die parallel gefahren werden (D2, plan-ddg-parallel.md):
+	 *  - Default / fehlt: ["google"] (Rückwärtskompatibilität),
+	 *  - ["google", "duckduckgo"]: beide Läufe parallel via
+	 *    Promise.allSettled (src/engines.ts), je eigener Page;
+	 *    Google bleibt Referenz-Engine (top-level + Wurf bei Ausfall),
+	 *    DDG-Ausfall degradiert nur (Status-Note).
+	 * Duplikate und Unbekanntes werden gefiltert; leer nach Filter →
+	 * Fallback ["google"] mit Status-Note (src/engines.ts parseEngines).
+	 */
+	engines?: EngineId[];
 }
