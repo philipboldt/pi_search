@@ -108,7 +108,11 @@ test("Env-Reload: Dynamic-Import mit Cache-Buster sieht geänderte process.env",
 	process.env.GOOGLESEARCH_CDP_PORT = "1234";
 	try {
 		// Query-String ⇒ fruge Modul-Instanz ⇒ Modul-Load parst die Env neu.
-		const mod = await import(`../src/config.js?reload=${Date.now()}`);
+		// Template-Specifier ⇒ TS typisiert den Import als any → schmaler Cast
+		// auf die tatsächlich genutzte Modul-Form (parity zum Original-Import).
+		const mod = (await import(`../src/config.js?reload=${Date.now()}`)) as {
+			config: typeof config;
+		};
 		assert.equal(mod.config.cdpPort, 1234);
 		// Das schon geladene `config` bleibt unangetastet (Modul-Load-Semantik)
 		// – der Wert hängt an der Prozess-Env zum Original-Importzeitpunkt.

@@ -23,7 +23,18 @@ interface Fingerprint {
 
 async function readFingerprint(page: import("playwright").Page): Promise<Fingerprint> {
 	return page.evaluate(() => {
-		const w = window as unknown as Record<string, any>;
+		// Schmaler Struktur-Cast statt Record<string, any>: die Evaluate-Callbacks
+		// werden typgestrippt und serialisiert, brauchen also nur korrekte Typen
+		// node-seitig (no-unsafe-* sonst über jedes any-Member-access).
+		const w = window as unknown as {
+			navigator: {
+				webdriver?: unknown;
+				plugins: { length: number };
+				languages: string[];
+				vendor: string;
+			};
+			chrome?: { runtime?: unknown; csi?: unknown; loadTimes?: unknown };
+		};
 		return {
 			webdriver: w.navigator.webdriver,
 			pluginsLength: w.navigator.plugins.length,
@@ -69,7 +80,15 @@ test("Stealth: chrome.csi/loadTimes liefern plausible Werte", async (t) => {
 	await page.goto("about:blank");
 
 	const values = await page.evaluate(() => {
-		const w = window as unknown as Record<string, any>;
+		const w = window as unknown as {
+			chrome: {
+				csi(): { e: string };
+				loadTimes(): {
+					npnNegotiatedProtocol(): string;
+					connectionInfo(): string;
+				};
+			};
+		};
 		// Functions müssen INNERHALB von evaluate aufgerufen werden
 		// (page.evaluate serialisiert das Ergebnis als JSON).
 		return {
@@ -96,7 +115,7 @@ test("Stealth H2: Default folgt config.headless — Headless: UA-Override + wind
 	if (config.headless) {
 		assert.ok(opts.userAgent, "userAgent-Context-Option muss gesetzt sein");
 		assert.ok(
-			!opts.userAgent!.includes("HeadlessChrome"),
+			!opts.userAgent.includes("HeadlessChrome"),
 			"UA darf keinen 'HeadlessChrome'-Token enthalten",
 		);
 		assert.ok(
@@ -111,7 +130,7 @@ test("Stealth H2: headless → UA-Override + window-size; headed (Opt-out) → b
 	assert.equal(headless.headless, true);
 	assert.ok(headless.userAgent, "userAgent-Context-Option muss gesetzt sein");
 	assert.ok(
-		!headless.userAgent!.includes("HeadlessChrome"),
+		!headless.userAgent.includes("HeadlessChrome"),
 		"UA darf keinen 'HeadlessChrome'-Token enthalten",
 	);
 	assert.ok(

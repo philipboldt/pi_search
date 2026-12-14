@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
-import type { SearchResponse, SearchResult } from "./types.js";
+import type { SearchResponse } from "./types.js";
 import { CACHE_DIR } from "./paths.js";
 
 /**
@@ -254,7 +254,7 @@ export async function upgradeSnapshot(
 
 		// 1) Results aufrüsten: gotoHref → Ziel-URL + resolvedVia "goto".
 		let upgraded = 0;
-		for (const r of response.results as SearchResult[]) {
+		for (const r of response.results) {
 			const target = r.gotoHref ? map.get(r.gotoHref) : undefined;
 			if (target) {
 				r.url = target;
@@ -270,7 +270,7 @@ export async function upgradeSnapshot(
 			if (hadGotoNotes) {
 				// Restlich unverlösbare /goto-Hrefs: gotoHref gesetzt, aber
 				// nicht in der Auflösungs-Map.
-				const unresolved = (response.results as SearchResult[]).filter(
+				const unresolved = response.results.filter(
 					(r) => r.gotoHref && !map.has(r.gotoHref),
 				).length;
 				status.notes = status.notes.filter((n) => !GOTO_NOTE_RE.test(n));

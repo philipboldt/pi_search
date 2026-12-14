@@ -167,7 +167,10 @@ interface ParsedSerp {
  *   auflösbare URL verworfen), gotoPending (/goto-Kandidaten, werden
  *   node-seitig aufgelöst), canary (Selector-Drift-Screening).
  */
-export async function extractResultsFromDom(): Promise<RawParseResult> {
+// Bewusst SYNCHRON (kein async): Reiner DOM-Lesepfad ohne eigene Asynchronität.
+// Der page.evaluate-Contract bleibt trotzdem Promise-förmig (Evaluate/Caller
+// awaiten beide Seiten) — require-await würde das async-Rümpfe sonst melden.
+export function extractResultsFromDom(): RawParseResult {
 	/** Kollider-freie Text-Glättung (muss INNERHALB der Funktion liegen:
 	 * page.evaluate serialisiert nur diese Funktion, keine Module-Scope-Helpers). */
 	function normText(text: string | null | undefined): string {
@@ -513,18 +516,19 @@ function stripTranspilerNameHelpers(source: string): string {
 
 // Bewusst new Function (statt handgeschrieben): verkettet die beiden
 // Kernel-Quelltexte zu einem einzigen, selbstenthaltenden Browser-Kernel.
+// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Bewusste Textverkettung der Kernel-Quelltexte, Begründung: Kommentar oben.
 const buildSerpExtractor = new Function(
 	`return async function extractSerpFromDom() {
 		const extractResults = ${stripTranspilerNameHelpers(extractResultsFromDom.toString())};
 		const extractAi = ${stripTranspilerNameHelpers(extractAiOverviewFromDom.toString())};
-		const extracted = await extractResults();
+		const extracted = extractResults();
 		return {
 			results: extracted.results,
 			stats: extracted.stats,
 			aiSummary: extractAi(),
 		};
 	};`,
-);
+) as () => () => Promise<ParsedSerp>;
 
 /**
  * Kombi-Kernel (L5): liefert { results, stats, aiSummary } — läuft als

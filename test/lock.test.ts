@@ -32,10 +32,10 @@ test("withBrowserLock serialisiert überlappende Aufrufe", async () => {
 });
 
 test("withBrowserLock gibt Fehler durch und blockiert die Chain nicht", async () => {
-	const failing = withBrowserLock(async () => {
-		throw new Error("kaputt");
-	});
-	const after = withBrowserLock(async () => "danach");
+	// Nicht async-Pfeile (require-await): ohne await im Rümpfe wäre das async-
+	// Keyword reines Rauschen — Promise.reject/resolve drücken es explizit aus.
+	const failing = withBrowserLock(() => Promise.reject(new Error("kaputt")));
+	const after = withBrowserLock(() => Promise.resolve("danach"));
 
 	await assert.rejects(failing, /kaputt/);
 	assert.equal(await after, "danach");

@@ -41,9 +41,9 @@ test("Parser (L5-Kombi): Treffer + AI-Overview aus SERP-Fixture in einem evaluat
 
 	// AI-Overview kommt im selben Rundlauf mit.
 	assert.ok(parsed.aiSummary, "AI-Overview sollte gefunden werden");
-	assert.match(parsed.aiSummary!, /AI generated overview text/);
+	assert.match(parsed.aiSummary, /AI generated overview text/);
 	// Label selbst darf nicht mehr im Text vorkommen.
-	assert.ok(!parsed.aiSummary!.includes("AI Overview"), "Label sollte entfernt sein");
+	assert.ok(!parsed.aiSummary.includes("AI Overview"), "Label sollte entfernt sein");
 });
 
 test("Parser (L5-Kombi): aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs) + KI-Label", async (t) => {
@@ -95,9 +95,9 @@ test("Parser (L5-Kombi): aktuelles SERP-Layout (yuRUbf/VwiC3b, /goto-Blobs) + KI
 
 	// KI-Overview (Label 'Antwort des KI-Modus:') im selben Rundlauf.
 	assert.ok(aiSummary, "KI-Overview sollte gefunden werden");
-	assert.match(aiSummary!, /KI-generierte Übersichtstext/);
+	assert.match(aiSummary, /KI-generierte Übersichtstext/);
 	// Nach Label-Entfernung darf kein ":" am Anfang stehen.
-	assert.ok(!aiSummary!.startsWith(":"), "Führende Interpunktion muss entfernt sein");
+	assert.ok(!aiSummary.startsWith(":"), "Führende Interpunktion muss entfernt sein");
 });
 
 test("Parser: Einzel-Kernels bleiben eigenständig nutzbar (aiSearch-Pfad + Tests)", async (t) => {
@@ -115,5 +115,5 @@ test("Parser: Einzel-Kernels bleiben eigenständig nutzbar (aiSearch-Pfad + Test
 	await page.goto("file:///" + FIXTURE_V2.replace(/\\/g, "/"));
 	const summary = await page.evaluate(extractAiOverviewFromDom);
 	assert.ok(summary, "Einzel-Kernel AI-Overview sollte gefunden werden");
-	assert.match(summary!, /KI-generierte Übersichtstext/);
+	assert.match(summary, /KI-generierte Übersichtstext/);
 });

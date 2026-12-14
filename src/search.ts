@@ -224,7 +224,9 @@ async function serpPhase(run: SearchRun, page: Page): Promise<void> {
 	// EINE stabile Runde. Pro Runde prüft die Schleife das Rest-Budget (L4).
 	run.step("SERP scrollen (Fastpath)…");
 	run.tracker.start();
-	await scrollUntilResultsStabilize(page, run.deadline.remainingMs);
+	// Arrow-Wrapper statt unbundled `run.deadline.remainingMs` (this-Bindung
+	// via DeadlineController-Objekt; unbound-method wäre hier ein Latent-Bug).
+	await scrollUntilResultsStabilize(page, () => run.deadline.remainingMs());
 	run.tracker.end("scroll", run.deadline.remainingMs() <= 0);
 	run.deadline.notePhase("scroll");
 }

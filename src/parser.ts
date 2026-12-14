@@ -38,16 +38,21 @@ import type { ParsedSerp, RawParseResult } from "./types.js";
  * serialisierungsfest.
  */
 function scrubKernel<T>(source: string): T {
-	return new Function(
+	// Beabsichtigt (Modul-Doc oben): der gescrubte Kernel-Quelltext wird hier
+	// bewusst per new Function wieder aufgebaut, damit er selbstenthaltend und
+	// page.evaluate-serialisierungsfest ist.
+	// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Bewusster Kernel-Rebuild per new Function, Begründung: Kommentar + Modul-Doc oben.
+	const factory = new Function(
 		`return (${source.replace(/(?<=^|[;{}])[ \t]*__name\s*\([^()]*\);/g, "")});`,
-	)() as T;
+	) as () => T;
+	return factory();
 }
 
 /**
  * Treffer + Diagnose-Zähler aus dem SERP-DOM (einzelner Extraction-Kernel).
  */
-export const extractResultsFromDom: () => Promise<RawParseResult> =
-	scrubKernel<() => Promise<RawParseResult>>(extractResultsImpl.toString());
+export const extractResultsFromDom: () => RawParseResult =
+	scrubKernel<() => RawParseResult>(extractResultsImpl.toString());
 
 /** KI-Zusammenfassung (AI Overview) aus dem DOM, null wenn nicht gefunden. */
 export const extractAiOverviewFromDom: () => string | null =
