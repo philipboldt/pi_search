@@ -16,6 +16,7 @@ import { assertNoCaptchaPage, goToResultsPage } from "./navigate.js";
 import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
+import { registerShutdownHooks as registerShutdownHooksInState } from "./state.js";
 import type { Page } from "playwright";
 import type { SearchOptions, SearchResponse, SearchResult, ParsedSerp } from "./types.js";
 
@@ -382,14 +383,15 @@ export function assertNoCaptcha(url: string): void {
 	}
 }
 
-/** processes sauberes Beenden: Browser bei Prozessende schließen. */
+/**
+ * processes sauberes Beenden: Browser bei Prozessende schließen.
+ * Dünnschicht über state.ts (R6): die Registration (Idempotenz, Listener-
+ * Buchhaltung, Test-Reset) lebt dort — search.ts liefert nur den
+ * Cleanup-Callback. Export bleibt hier, weil test/live.ts, tools/* und
+ * die Extension von hier importieren (Re-Export-PATTERN wie R3).
+ */
 export function registerShutdownHooks(): void {
-	const cleanup = () => void closeBrowser();
-	process.once("beforeExit", cleanup);
-	process.once("SIGINT", () => {
-		cleanup();
-		process.exit(130);
-	});
+	registerShutdownHooksInState(() => void closeBrowser());
 }
 
 // Deferred-Re-Export (R3): Registry lebt in deferred.ts — search.ts bleibt

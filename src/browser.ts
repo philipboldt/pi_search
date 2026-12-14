@@ -7,6 +7,12 @@ import { isCaptchaUrl } from "./captcha.js";
 import { CaptchaError } from "./errors.js";
 import { ensureBroker, connectToBrokerBrowser } from "./broker.js";
 import { searchLog } from "./log.js";
+import { setBrokerWasCold, armIdleClose, clearIdleClose } from "./state.js";
+
+// Cold-Start-Flag-Re-Export (R6, wie der Deferred-Re-Export in R3): der
+// State lebt in state.ts — search.ts/aiSearch.ts (und künftige Tools)
+// dürfen ihn weiterhin von hier importieren.
+export { brokerWasCold } from "./state.js";
 
 /**
  * Browser-Verwaltung: ein sichtbarer (nicht headless) Chrome mit eigenem
@@ -51,25 +57,10 @@ let connectedBrowser: Browser | null = null;
  * withBrowserLock unten: eine Promise-Chain als Zustandswalze).
  */
 let connecting: Promise<BrowserContext> | null = null;
-let idleTimer: NodeJS.Timeout | null = null;
-/**
- * Cold-Start-Flag (S3): true, wenn der aktuelle Browser frisch aufgesetzt
- * wurde – der Daemon wurde von ensureBroker() gerade erst gespawned
- * (cold:true) oder es griff der Local-Launch-Fallback. Warm = der Broker
- * lief schon, als die Verbindung aufgebaut wurde. Steuert in search.ts /
- * aiSearch.ts, ob throttleSearch() (8–25 s) überhaupt noch läuft: das
- * Rate-Limit schützt nur noch den Cold-Start, nicht jede einzelne Suche.
- */
-let coldStart = false;
-
-/**
- * War der aktuelle Browser ein Cold-Start (Broker-Spawn oder Local-
- * Launch-Fallback)? Nach closeBrowser() gilt der Wert als unbekannt
- * (false), bis wieder verbunden/gespawned wurde.
- */
-export function brokerWasCold(): boolean {
-	return coldStart;
-}
+// Idle-Close-Timer-Handle + Cold-Start-Flag (S3) leben seit R6 in
+// state.ts (Modul-State mit Test-Reset) — browser.ts bleibt der Owner der
+// Schedule-Logik (IDLE_CLOSE_MS, closeBrowser-Closure) und des Flags
+// (acquireContext setzt es, closeBrowser verwirft es).
 
 /**
  * Fallback-Pfad (alter Codepfad): lokaler launchPersistentContext, wenn der
@@ -131,7 +122,7 @@ async function acquireContext(): Promise<BrowserContext> {
 		connectedBrowser = browser;
 		// Cold-Information aus ensureBroker() hier verankern: die Suchaufrufe
 		// fragen sie per brokerWasCold() ab, um throttleSearch() zu steuern.
-		coldStart = cold;
+		setBrokerWasCold(cold);
 		return ctx;
 	} catch (err) {
 		// Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt,…):
@@ -142,7 +133,7 @@ async function acquireContext(): Promise<BrowserContext> {
 				`(${err instanceof Error ? err.message : String(err)})`,
 		);
 		// Local-Launch = eigener, frischer Browser = ebenfalls Cold-Start.
-		coldStart = true;
+		setBrokerWasCold(true);
 		return await launchContext();
 	}
 }
@@ -309,9 +300,9 @@ export function assertNoCaptchaUrl(url: string): void {
 }
 
 function touchIdleClose(): void {
-	if (idleTimer) clearTimeout(idleTimer);
-	idleTimer = setTimeout(() => void closeBrowser(), IDLE_CLOSE_MS);
-	idleTimer.unref?.();
+	// Handle-Lifecycle (Clear/unref) owned state.ts (R6); geschedult wird
+	// hier: Delay + closeBrowser-Closure sind Browser-Wissen.
+	armIdleClose(() => setTimeout(() => void closeBrowser(), IDLE_CLOSE_MS));
 }
 
 /**
@@ -326,15 +317,12 @@ function touchIdleClose(): void {
  *    beendet ihn wirklich.
  */
 export async function closeBrowser(): Promise<void> {
-	if (idleTimer) {
-		clearTimeout(idleTimer);
-		idleTimer = null;
-	}
+	clearIdleClose();
 	const browser = connectedBrowser;
 	const ctx = context;
 	context = null;
 	connectedBrowser = null;
-	coldStart = false; // Beim nächsten Aufbau wird neu bewertet.
+	setBrokerWasCold(false); // Beim nächsten Aufbau wird neu bewertet.
 	if (browser) {
 		try {
 			await browser.close(); // Disconnect – Daemon bleibt laufen
