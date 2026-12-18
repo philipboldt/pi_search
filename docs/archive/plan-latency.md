@@ -1,3 +1,5 @@
+> **Status: erledigt, archiviert (Schritt V7, 2026-12).** L1–L8 (p50 ≤ 10 s warm, p95 ≤ 15 s — erreicht: p50 4,2 s / p95 9,3 s)
+>
 # plan-latency.md — Ziel: webaio-Latenz (Sub-10s-Suchen, Hard Deadline)
 
 > Branch: `feat/latency-webaio-speed` (Base `87aebc3`, Doku-Stand S1–S10 +

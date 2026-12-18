@@ -1,3 +1,5 @@
+> **Status: erledigt, archiviert (Schritt V7, 2026-12).** Q1–Q3 (mehr/bessere/frischere Treffer, Deferred-Honesty)
+>
 # Plan: Suchqualität — mehr, bessere, frischere Google-Treffer
 
 **Branch:** `feat/search-quality` (ab `main` @ 60e65c3)

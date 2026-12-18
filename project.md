@@ -1,9 +1,10 @@
 # project.md — Googlesearch
 
 Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: nach Telemetrie-Log-Fix (2026-12-14);
-davor Headless-Arbeit H1–H4 (2026-12-13), Latency-Arbeit L1–L8, Broker-
-Architektur S1–S10 (`82f6377`).
+Wettbewerbsrecherche und Learnings. Stand: Doku-Triage V7 (2026-12-18,
+Modul-Tabelle auf V-Stand); davor Telemetrie-Log-Fix (2026-12-14), Headless-
+Arbeit H1–H4 (2026-12-13), Latency-Arbeit L1–L8, Broker-Architektur S1–S10
+(`82f6377`).
 
 ---
 
@@ -47,7 +48,7 @@ Dazu Slash-Commands `/gsearch` (Suche auslösen) und `/cache` (Cache-Status).
 ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────────────────────┐
 │ parser.ts   │ │ persist.ts  │ │ browser.ts                  │
 │ + parserDom │ │ Cache +     │ │ Broker-first:               │
-│ .js (DOM)   │ │ Snapshots + │ │  ensureBroker() → Daemon    │
+│ .ts (DOM)   │ │ Snapshots + │ │  ensureBroker() → Daemon    │
 └─────────────┘ │ upgradeSnp  │ │  → connectOverCDP()         │
                 └─────────────┘ │ + Fallback: lokaler Launch  │
                                 └──────┬──────────────────────┘
@@ -74,10 +75,24 @@ Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
 
 | Datei | Aufgabe |
 |---|---|
-| `src/search.ts` | Ein kompletter Suchlauf: Broker-Verbindung (Page pro Suche, kein globaler Lock mehr), Navigation (`stealth: "balanced"` = Direkt-URL `/search?q=` als Primärpfad, `"human"` = Home + Tippen; `deadlineMs` = Gesamt-Budget mit Phasen-Caps + Teilergebnis bei Timeout), CAPTCHA-Wall, Parse, Persist, Cold-Start-Throttle, **Deferred-Job-Registry** (`waitForDeferredResolutions()` / `getDeferredStats()`), Diagnose-Artefakte bei Fehlern |
+| `src/search.ts` | Orchestrator: ein kompletter Suchlauf — Broker-Verbindung (Page pro Suche, kein globaler Lock mehr), Navigation (`stealth: "balanced"` = Direkt-URL `/search?q=` als Primärpfad, `"human"` = Home + Tippen; `deadlineMs` = Gesamt-Budget mit Phasen-Caps + Teilergebnis bei Timeout), CAPTCHA-Wall, Parse, Persist, Cold-Start-Throttle, Deferred-Absprung, Diagnose-Artefakte bei Fehlern. Hält die Phasen-Verdrahtung (Timings via `phases.ts`, step/Abbruch via `runtime.ts`); Fachwissen liegt in den Modulen darunter (Status-Semantik → `status.ts`, Goto-Mapping → `goto.ts`, Deferred-Registry → `deferred.ts`, Lifecycle-Einstieg für Runner → `lifecycle.ts`) |
+| `src/status.ts` | SSOT der Status-Semantik (V1): `GOTO_DEFERRED_NOTE_RE` (eine Quelle), `classifyStatus()`, Cache-Hit-Glättung (`smoothStatus`/`smoothEngines`), Note-Builder (deferred/unresolved/dropped/canary/deadline) — browser-frei, von `engines.ts`/`persist.ts`/`search.ts` genutzt |
+| `src/goto.ts` | Goto-/Treffer-Mapping (V3): `mapParsedResults()` (Q1), `phase1CandidateHrefs()` (Q2-Scope), Goto-Phase-1-Orchestrierung (`resolveGotoPhase()`), `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` — browser-frei (Fetches bleiben in `resolveGoto.ts`) |
+| `src/dedupe.ts` | Domain-Dedupe (Q1): max. 2 Treffer pro Domain, node-seitig im Mapping (nach Goto-Phase 1, vor dem numResults-Slice) |
+| `src/lifecycle.ts` | Lifecycle-Einstiegsschicht für CLI-/Tool-Runner (V4): `registerShutdownHooks()`, Re-Export von `waitForDeferredResolutions()`/`getDeferredStats()` (Inhaber: `deferred.ts`) — `search.ts` ist reiner Such-Orchestrator |
+| `src/runtime.ts` | Browser-/playwright-freie Laufzeit-Helfer (V5): `sleep(ms, signal)`, `raceAbort()`, `makeStep()`-Factory — die dreifach existierenden Rand-Duplikate (broker/resolveGoto/duckduckgo) laufen hier zusammen |
+| `src/domKernel.ts` | DOM-Evaluate-Kernel (V6): gemeinsame Konventionen der page.evaluate-Kernel (erasable-only) + `__name`-Scrub als SSOT für `parser.ts`/`parserDom.ts`/`ddgDom.ts` — selbst nie evaluate-serialisiert |
 | `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen |
-| `src/parser.ts` | Parse-Orchestrierung: Aufruf von `parserDom.js` via `page.evaluate()` + Nachbearbeitung |
-| `src/parserDom.js` | **Der SERP-Parser** (plain JS, läuft *im Browser* via `page.evaluate`) |
+| `src/engines.ts` | Parallele Engine-Orchestrierung (D2): `parseEngines()` + `orchestrateEngines()` (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-Regeln) — browser-frei, mit Stub-Runnern testbar |
+| `src/duckduckgo.ts` | DDG-Engine (D1): eigener Page auf `html.duckduckgo.com/html/`, eigener PhaseTracker mit `ddg-`-Präfix |
+| `src/ddgDom.ts` | DDG-DOM-Extraktion (D1, erasable TS): `.result`-Blöcke, Ad-Warenerkennung, uddg-Decode |
+| `src/deadline.ts` | Hard-Deadline-Controller (L4): Rest-Budget, Phase-Caps, cutPhase-Note (Teilergebnis statt Wurf) |
+| `src/phases.ts` | Latency-Profiling (L1): PhaseTracker → `phaseTimings`/`wallTimeMs` |
+| `src/deferred.ts` | Deferred-Job-Registry: Hintergrund-Auflösung gehaltener /goto-Tokens + Stats |
+| `src/navigate.ts` | Navigation zur Ergebnis-Seite (Stealth-Modi: Direkt-URL vs. Startseite+Tippen) + Captcha-Recovery-Ladder |
+| `src/serp.ts` | SERP-Readiness-Poll, Scroll-Fastpath (L2), Renderbarkeits-Check |
+| `src/parser.ts` | Parse-Orchestrierung: Aufruf des DOM-Kernels via `page.evaluate()` + Nachbearbeitung (`__name`-Scrub via `domKernel.ts`) |
+| `src/parserDom.ts` | **Der SERP-Parser** (erasable TS seit R4, läuft *im Browser* via `page.evaluate`; Kernel-Konvention via `domKernel.ts`) |
 | `src/resolveGoto.ts` | Node-seitige `/goto`-Auflösung (`redirect: "manual"` + Location-Header, Chrome-Profil-Cookies): Phase 1 `resolveGotoTargets()` (sofort-Fragen, 4 parallel, < 10 s) + `resolveDeferred()` (Runden-/Slack-/Mop-Up-Logik für gehaltene Tokens) |
 | `src/browser.ts` | Browser-Lifecycle: **Broker-first** (`getBrowserContext()`: `ensureBroker()` → `connectOverCDP`, Connect-Singleton, `brokerWasCold()`-Flag), Fallback `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min (Client = Disconnect); Headless-Härtung (H2) läuft über `sharedLaunchOptions()` |
 | `src/broker.ts` | CDP-Broker-Anbindung: Port-File `.profile/cdp.json`, Health-Check (`/json/version`), `ensureBroker()` (detached Spawn + `cold`-Flag), `connectToBrokerBrowser()` (Stealth-InitScript **pro Client**), `stopBroker()` |
@@ -94,11 +109,14 @@ Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
 
 ### Zentrale Invarianten (bewusst so gebaut)
 
-1. **`parserDom.js` ist plain JavaScript ohne externe Referenzen.**
+1. **`parserDom.ts` ist erasable TypeScript ohne externe Referenzen.**
    `page.evaluate()` serialisiert nur *diese eine Funktion*. Module-Scope-Helfer,
-   TS-Helper (`__name`-Wrapping!) und Importe existieren in der Seite nicht.
-   → `normText()`Definition sitzt **innerhalb** von `extractResultsFromDom()`.
-   → Datei endet ohne `export default` in einer Form, die die Evaluierung nicht bricht.
+   TS-Transpilations-Reste (`__name`-Wrapping!) und Importe existieren in der
+   Seite nicht. Die gemeinsame Kernel-Konvention (erasable-only, ein
+   Kernel-Export pro Engine, `__name`-Scrub) ist in `src/domKernel.ts` SSOT.
+   → `normText()`-Definition sitzt **innerhalb** des Kernel.
+   → Der Kernel-Quelltext wird per `fn.toString()` gescrubt, bevor er in die
+   Seite geht (`scrubKernel()`/`stripNameHelpers()` in `domKernel.ts`).
 2. **Ein Browser-Profil = ein Nutzer.** Profil wird nie geteilt; den Aufbau
    schützt der Connect-Singleton + der Port-Precheck des Daemons (Spawn-Race).
    Zwei **Local-Launches** gegen dasselbe Profil scheitern weiter am
@@ -424,7 +442,7 @@ serialisiert pro Lease-Key) und die dokumentierte **CAES-Token-Reife-
 Diagnose** — wer dort die Leasing-Semantik lockert, holt unseren
 Throughput-Vorteil ein.
 
-**Nachzug (L1–L8, 2026-12-13):** Plan `plan-latency.md` hat vier webaio-
+**Nachzug (L1–L8, 2026-12-13):** Plan `docs/archive/plan-latency.md` hat vier webaio-
 Hebel in den Einzel-Such-Pfad geholt: Readiness-Poll (h3-Zählung) statt
 Fix-Waits + Early-Exit beim Scroll (L2), **Direkt-URL** `/search?q=` als
 Primärpfad mit `stealth: "balanced"|"human"` als Schalter (L3), globales
@@ -523,7 +541,7 @@ npm run validate:bundesliga -- --serial  # Legacy-Modus (eine Suche nach der and
 npm run debug:dom                        # Live-DOM-Inspektion
 npm run test:parallel                    # Lock/Parallel-Regression
 
-# Latenz-Bench (L1/L7 — plan-latency.md)
+# Latenz-Bench (L1/L7 — docs/archive/plan-latency.md)
 npm run bench:latency                     # 5 Samples warm, Phasen-Breakdown
 npm run bench:latency -- --samples 10     # 10 Samples (L7-Abschlussmessung)
 npm run bench:latency -- --cold           # Broker killen → Cold-Start messen
@@ -560,7 +578,7 @@ Broker im Detail:
   belegt) → lokaler `launchPersistentContext` in diesem Prozess (alter
   Codepfad) — dann wieder mit 8–25-s-Throttle (Cold-Start).
 
-Headless-Modus (H1–H4, `plan-headless.md`) im Detail:
+Headless-Modus (H1–H4, `docs/archive/plan-headless.md`) im Detail:
 - **Schalter**: `GOOGLESEARCH_HEADLESS=1` (liest `sharedLaunchOptions()`,
   gilt für Daemon UND Local-Launch-Fallback) bzw. `npm run broker -- --headless`
   (Flag setzt die Env im Daemon; Log-Zeile nennt `Modus headless=new`/`headed`).
@@ -658,7 +676,9 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ---
 
-*Stand: Telemetrie-Log-Fix (2026-12-14) + Headless-Arbeit H1–H4 + Latency-Arbeit
+*Stand: Doku-Triage V7 (2026-12-18, Branch `refactor/v2-status`: Modul-Tabelle
++ Architektur auf den V-Stand gezogen, erledigte Pläne → `docs/archive/`);
+davor Telemetrie-Log-Fix (2026-12-14) + Headless-Arbeit H1–H4 + Latency-Arbeit
 L1–L8 + pi-webaio-Deep-Dive (§7.4). Diese Datei ist die Referenz für "Warum ist
 es so gebaut wie es ist" — bei Änderungen an Parser, Browser, Broker oder Walls
 hier mit nachziehen.*

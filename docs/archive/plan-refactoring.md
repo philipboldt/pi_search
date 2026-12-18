@@ -1,3 +1,5 @@
+> **Status: erledigt, archiviert (Schritt V7, 2026-12).** R1–R7 (tsconfig-Modernisierung, config.ts, search.ts-Split, parserDom.js→.ts, type-aware ESLint, state.ts)
+>
 # Plan: Refactoring nach modernen TypeScript-Regeln (2025/2026)
 
 **Branch:** `refactor/ts-modernization` (ab `main` = `feat/headless-option` Stand 62e83ef)

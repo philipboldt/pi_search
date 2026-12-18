@@ -1,0 +1,33 @@
+# docs/ — Verzeichnis
+
+## Lebende Doku (Repo-Root)
+
+| Datei | Inhalt |
+|---|---|
+| [`../README.md`](../README.md) | Nutzer-Erstansicht: Project-Story, Tool-/Command-Referenz, Architektur-Baum, Betrieb, Anti-Erkennung, Troubleshooting |
+| [`../project.md`](../project.md) | Tiefendoku: Architektur im Detail, DOM-/Google-Wissen, Problemchronik, Wettbewerbsrecherche, Learnings, Backlog (§11) |
+| [`../next.md`](../next.md) | Offene Punkte (R6, R8, CI, KI-Summary-Flakiness, A1-Cold-Start, V8-Smoke) |
+| [`../plan-refactor-v2.md`](../plan-refactor-v2.md) | Laufender Plan (V1–V8): Struktur-Nachzug nach R/D/Q; V1–V7 erledigt, V8 = Abschluss-Smoke |
+| [`headless-analysis.md`](headless-analysis.md) | Headless-Analyse + Detection-Matrix + H2-/H3-Nachzug (H1–H4) |
+
+## docs/
+
+| Datei | Inhalt |
+|---|---|
+| [`PLAN-pi-integration.md`](PLAN-pi-integration.md) | Recherche-Doku: Pi-Extension-Integration (SERP + extensions.md-Auswertung) |
+| [`index.md`](index.md) | Dieses Verzeichnis |
+
+## Archiv (`docs/archive/`,historie — nicht mehr pflegen)
+
+| Datei | Inhalt |
+|---|---|
+| [`archive/plan-refactoring.md`](archive/plan-refactoring.md) | R1–R7: tsconfig-Modernisierung, config.ts, search.ts-Split, parserDom.js→.ts, type-aware ESLint, state.ts |
+| [`archive/plan-latency.md`](archive/plan-latency.md) | L1–L8: Latenz (p50 4,2 s / p95 9,3 s warm erreicht) |
+| [`archive/plan-headless.md`](archive/plan-headless.md) | H1–H4: Headless-Härtung + Validierung (produktivreif) |
+| [`archive/plan-ddg-parallel.md`](archive/plan-ddg-parallel.md) | D1–D3: DuckDuckGo als parallele Zusatz-Engine |
+| [`archive/plan-search-quality.md`](archive/plan-search-quality.md) | Q1–Q3: mehr/bessere/frischere Treffer, Deferred-Honesty |
+| [`archive/next-2026-12.md`](archive/next-2026-12.md) | Vorgänger-Stand der lebenden `next.md` (Status-Updates S1–S10, L1–L8, H1–H4, CAES-Token-Diagnose) |
+
+Erledigte Agent-Briefe: [`../tools/agent-prompts/archive/`](../tools/agent-prompts/archive/)
+(S1–S10, D1–D3, H1–H4, L1–L9, Q1–Q3, R1–R7 + V4-REPORT);
+laufende Briefe V1–V7 liegen in [`../tools/agent-prompts/`](../tools/agent-prompts/).

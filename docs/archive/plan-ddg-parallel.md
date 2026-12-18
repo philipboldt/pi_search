@@ -1,3 +1,5 @@
+> **Status: erledigt, archiviert (Schritt V7, 2026-12).** D1–D3 (DuckDuckGo als parallele Zusatz-Engine)
+>
 # Plan: Parallele DuckDuckGo-Suche (Zusatz-Engine)
 
 **Branch:** `feat/ddg-parallel` (ab `refactor/ts-modernization` @ 7622c09)

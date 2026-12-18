@@ -1,3 +1,5 @@
+> **Status: erledigt, archiviert (Schritt V7, 2026-12).** H1–H4 (Headless-Härtung + Validierung — Judgment: produktivreif)
+>
 # plan-headless.md — Headless-Option: webaio-Latenz-Ära, webaio-Headless-Weg
 
 > Branch: `feat/headless-option` (Base `f8c7b84`, L9-Stand). Motivation:

@@ -54,7 +54,11 @@ Architektur, DOM-/Google-Wissen und Problemchronik: [`project.md`](project.md).
 ## Architektur
 
 ```
-.pi/extensions/google-search.ts   Pi-Extension: registriert die Tools
+.pi/extensions/
+  google-search.ts   Pi-Extension: registriert die Tools (Verdrahtungs-
+                     Schicht: Tools/Commands/Renderer)
+  lib/schemas.ts     TypeBox-Schemas + /gsearch-Flagparser (aus
+                     google-search.ts herausgezogen, Parität zu src/types.ts)
 src/
   config.ts        Typisierte, validierte Env-Config (GOOGLESEARCH_HOME /
                    PROFILE / CDP_PORT / HEADLESS); beim Modul-Load geparst,
@@ -73,12 +77,25 @@ src/
   browser.ts       Chrome-Verwaltung: broker-first (Connect-Singleton),
                    Local-Launch als Fallback, Idle-Disconnect, Consent-Modal,
                    Profil-Warmup (Browser-Mutex nur noch für aiSearch)
-  search.ts        Orchestrator (R3, < 300 Zeilen): Phasen cache → connect →
-                   warmup → navigate → serp-wait → scroll → extract → goto →
-                   snapshot; /goto-Phase 1 im Vordergrund, gehaltene Tokens
-                   als Deferred-Hintergrund-Job (upgradeSnapshot →
-                   Cache-Deep-Links); engines-Option → parallele Engine-
-                   Orchestrierung via engines.ts
+  search.ts        Orchestrator: Phasen cache → connect → warmup → navigate →
+                   serp-wait → scroll → extract → goto → snapshot; hält die
+                   Phasen-Verdrahtung (Timings, step/Abbruch), das Fachwissen
+                   liegt in den Modulen darunter
+  status.ts        SSOT der Status-Semantik: GOTO_DEFERRED_NOTE_RE,
+                   classifyStatus(), Cache-Hit-Glättung, Note-Builder
+                   (deferred/unresolved/dropped/canary/deadline) —
+                   browser-frei, von engines/persist/search genutzt
+  goto.ts          Goto-/Treffer-Mapping: mapParsedResults (Q1),
+                   phase1CandidateHrefs (Q2-Scope), Goto-Phase-1-
+                   Orchestrierung (resolveGotoPhase) — browser-frei
+  dedupe.ts        Domain-Dedupe (Q1): max. 2 Treffer pro Domain, vor dem
+                   numResults-Slice
+  lifecycle.ts     Lifecycle-Einstiegsschicht für CLI-/Tool-Runner:
+                   registerShutdownHooks(), Re-Export von
+                   waitForDeferredResolutions()/getDeferredStats()
+  runtime.ts       Browser-/playwright-freie Laufzeit-Helfer: sleep(ms,
+                   signal), raceAbort(), makeStep()-Factory (einheitliches
+                   onProgress+signal-Muster)
   engines.ts       Parallele Engine-Orchestrierung (D2): parseEngines()
                    (Default ["google"], Dedupe/Filter) + orchestrateEngines()
                    (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-
@@ -97,12 +114,18 @@ src/
                    Startseite+Tippen) + Captcha-Recovery-Ladder
   serp.ts          SERP-Readiness-Poll, Scroll-Fastpath (Lazy-Loading),
                    Renderbarkeits-Check der (Direkt-)Ergebnis-Seite
+  domKernel.ts     DOM-Evaluate-Kernel: gemeinsame Konventionen der
+                   page.evaluate-Kernel (erasable TS) + __name-Scrub (SSOT
+                   für parser.ts/parserDom.ts/ddgDom.ts) — selbst nie
+                   evaluate-serialisiert
   resolveGoto.ts   /goto-CAES-Auflösung node-seitig: Phase 1
                    (resolveGotoTargets) + Runden-/Mop-Up-Logik (resolveDeferred)
   aiSearch.ts      nur die KI-Zusammenfassung
-  parser.ts        typsichere Oberfläche der DOM-Extraktion (+ __name-Scrub)
+  parser.ts        typsichere Oberfläche der DOM-Extraktion (__name-Scrub
+                   via domKernel.ts)
   parserDom.ts     DOM-Extraktion (erasable TS, R4 – damit page.evaluate() sie
-                   sauber serialisiert). Zwei Layout-Pässe: aktuelles SERP
+                   sauber serialisiert, Konvention via domKernel.ts).
+                   Zwei Layout-Pässe: aktuelles SERP
                    (div.yuRUbf + a[jsname=UWckNb] + Snippet-Zelle .VwiC3b,
                    Sitelinks exclusion) mit Fallback auf den alten Anker-Scan;
                    URL-Auflösung direkt → /url?q= → /goto-CAES-Blob →
@@ -121,6 +144,8 @@ src/
 tools/
   broker.ts         CDP-Broker-Daemon (npm run broker): hält den Chrome
   cache.ts          npm run cache:list / cache:clear
+  bench-latency.ts  Latenz-Bench: Phasen-Breakdown p50/p95 (npm run
+                    bench:latency, --samples/--cold/--parallel/--deadline)
   install-extension.ts  globale Installation (Eintrag in ~/.pi/agent/settings.json)
   test-parallel.ts  Live-Regression: zwei parallele Suchen (npm run test:parallel)
   test-ddg-parallel.ts  Live-Test der parallelen Engines: google+duckduckgo
@@ -130,6 +155,8 @@ tools/
                 Parallel-Default (18 staggered à 1,5 s, --stagger <ms>),
                 --serial für Legacy; Wall-Time + via-Verteilung first-pass
                 vs. post-deferred (npm run validate:bundesliga)
+  smoke-q3-freshness.ts  Q3-Freshness-Smoke (tools/run-agent.sh + watch-agent.mjs:
+                Agent-Runner-Harness)
 test/
   config.test.ts    Env-Parsing: Defaults, Overrides, Port-Grenzen (headless)
   deadline.test.ts  Deadline-Controller: Budget, Phase-Caps, cutPhase (headless)
@@ -138,6 +165,15 @@ test/
   ddg.test.ts       DDG-Parser gegen echtes DDG-SERP-HTML-Fixture (headless)
   engines.test.ts   Engine-Orchestrierung: parseEngines + orchestrateEngines
                    mit Stub-Runnern (headless)
+  status.test.ts    Status-Semantik: Regex-Matching, deferred-only → ok,
+                   Glättung (headless)
+  runtime.test.ts   sleep/raceAbort/step-Abbruch (headless)
+  goto-phase.test.ts  Goto-Phase-1-Scope + resolveGotoPhase (headless)
+  cache-hit.test.ts Cache-Hit-Slice/Glättung (headless)
+  search-quality.test.ts  Q1: Mapping, Dedupe, numResults-Cap (headless)
+  q2-deferred-honesty.test.ts  Q2: Deferred-Honesty, Status-Klassifizierung
+                   (headless)
+  query-filters.test.ts  Query-Filter (timeRange etc.) (headless)
   broker.test.ts    Broker-Unit-Tests (Port-Env, Port-File, Health) (headless)
   persist-upgrade.test.ts  upgradeSnapshot: URL-Upgrade + Note-Korrektur (headless)
   lock.test.ts      Browser-Mutex-Serialisierung (mit aiSearch)
@@ -149,13 +185,17 @@ test/
   debug-dom.ts      DOM-Struktur-Diagnose (offline-first, --live erzwingt)
 ```
 
-Schicht-Historie (Pläne, abgeschlossen): [`plan-refactoring.md`](plan-refactoring.md)
+Schicht-Historie (Pläne, abgeschlossen → [`docs/archive/`](docs/archive/)):
+[`plan-refactoring.md`](docs/archive/plan-refactoring.md)
 (R1–R7: tsconfig-Modernisierung, config.ts, search.ts-Split,
 parserDom.js→.ts, type-aware ESLint, state.ts, Polish),
-[`plan-latency.md`](plan-latency.md) (L1–L8),
-[`plan-headless.md`](plan-headless.md) (H1–H4) und
-[`plan-ddg-parallel.md`](plan-ddg-parallel.md) (D1–D3: DuckDuckGo als
-parallele Zusatz-Engine).
+[`plan-latency.md`](docs/archive/plan-latency.md) (L1–L8),
+[`plan-headless.md`](docs/archive/plan-headless.md) (H1–H4),
+[`plan-ddg-parallel.md`](docs/archive/plan-ddg-parallel.md) (D1–D3: DuckDuckGo
+als parallele Zusatz-Engine),
+[`plan-search-quality.md`](docs/archive/plan-search-quality.md) (Q1–Q3) und der
+laufende Folge-Plan [`plan-refactor-v2.md`](plan-refactor-v2.md) (V1–V8,
+Struktur-Nachzug). Verzeichnis: [`docs/index.md`](docs/index.md).
 
 ## Setup
 
@@ -201,7 +241,8 @@ npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
 ## Parallele Engines (google + duckduckgo)
 
 `google_search` kann neben Google auch **DuckDuckGo** fahren (D1/D2,
-`plan-ddg-parallel.md`): DDG hat keine offizielle Web-Search-API, deshalb
+[`docs/archive/plan-ddg-parallel.md`](docs/archive/plan-ddg-parallel.md)):
+DDG hat keine offizielle Web-Search-API, deshalb
 fährt `src/duckduckgo.ts` einen zweiten Page auf `html.duckduckgo.com/html/`
 im selben warmen Browser und parst das serverseitige DOM (`src/ddgDom.ts`,
 Ad-Warenerkennung, Klartext-URLs aus uddg-Redirects). Die Orchestrierung
@@ -351,10 +392,12 @@ Ergebnis (JSON-Struktur):
 npm run lint        # ESLint (Flat-Config: JS + TypeScript, tsx-Quellen)
 npm run lint:fix    # ESLint mit Auto-Fix
 npm run typecheck   # tsc --noEmit
-npm test            # 53 Unit-Tests: Parser, DDG-Parser, Engine-Orchestrierung,
-                    # Broker, Config, Deadline, State-Reset, Cache-Upgrade,
-                    # menschliche Anmutung, Stealth-Fingerprints (alle headless)
-npm run check       # lint + typecheck + test + test:offline in einem
+npm test            # 130 Unit-Tests: Parser, DDG-Parser, Engine-Orchestrierung,
+                    # Broker, Config, Deadline, State-Reset, Status-Semantik,
+                    # Runtime-Helfer, Goto-Phase, Cache-Hit/-Upgrade,
+                    # Suchqualität (Q1/Q2), menschliche Anmutung,
+                    # Stealth-Fingerprints (alle headless)
+npm run check       # lint + typecheck (beide tsconfigs) + test + test:offline
 ```
 
 Domänen-Reihenfolge vor einem Commit:

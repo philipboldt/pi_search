@@ -1,5 +1,9 @@
 # Plan: Refactoring v2 (Struktur nach R1–R7 / D1–D3 / Q1–Q3)
 
+> **Status (V7-Triage, 2026-12-18):** V1–V7 erledigt (Branch
+> `refactor/v2-status`); **V8 = Abschluss-Smoke** (s. Abschnitt S8) — danach
+> diesen Plan archivieren (`docs/archive/`) oder mit Erledigt-Marker setzen.
+
 **Stand:** 2026-12-18, `main` = `36c2609` (Q3). Alle Gates grün:
 lint ✅, typecheck ✅, 87/87 Tests ✅, `test:offline` ✅.
 Vorheriger Plan: `plan-refactoring.md` (R1–R7, erledigt). Dieser Plan ist die
