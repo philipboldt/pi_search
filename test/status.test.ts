@@ -11,6 +11,10 @@
  *    bleiben, Notes-Array wird kopiert (keine Mutation des Inputs).
  *  - Note-Builder: liefern exakt die Strings, die die
  *    GOTO_DEFERRED_NOTE_RE-Familie + orchestrateEngines erzeugen.
+ *  - buildRunNotes() (S2/V2): die Note-Rechnung aus assembleResults —
+ *    Tabellenfall je Note einzeln + Kombis, exakte Strings + Reihenfolge
+ *    (parity mit der alten assembleResults-Rechnung; Referenz: die
+ *    q2-deferred-honesty-Notes).
  * Muster wie test/q2-deferred-honesty.test.ts (tsx --test, kein Browser).
  */
 import { test } from "node:test";
@@ -20,11 +24,13 @@ import {
 	classifyStatus,
 	smoothStatus,
 	smoothEngines,
+	buildRunNotes,
 	deferredNote,
 	unresolvedGotoNote,
 	droppedNote,
 	deadlineCutNote,
 	engineFailureNote,
+	type RunNotesInput,
 } from "../src/status.js";
 import type { EngineSearchSection } from "../src/types.js";
 
@@ -177,4 +183,122 @@ test("status: Note-Builder liefern die bestehenden Note-Templates", () => {
 	assert.equal(engineFailureNote("duckduckgo", "Anomaly-Challenge (HTTP 202)"), ENGINE_FAILURE_NOTE);
 	// Builder ↔ Regex-Konsistenz: deferred-Notes matchen das SSOT-Muster.
 	assert.ok(GOTO_DEFERRED_NOTE_RE.test(deferredNote(5)));
+});
+
+// ---------------------------------------------------------------------------
+// buildRunNotes (S2/V2) — die Note-Rechnung des Google-Laufs, browserfrei.
+// Parität mit der alten assembleResults-Rechnung: exakte Strings +
+// Reihenfolge (deadline → deferred → unresolved → dropped → canary).
+// ---------------------------------------------------------------------------
+
+/** Null-Input: kein Teilausfall, keine Notes. */
+function notesInput(overrides: Partial<RunNotesInput> = {}): RunNotesInput {
+	return {
+		gotoHrefs: [],
+		gotoResolved: 0,
+		gotoPending: 0,
+		dropped: 0,
+		canaryDrift: false,
+		...overrides,
+	};
+}
+
+test("buildRunNotes: nullInputs → keine Notes", () => {
+	assert.deepEqual(buildRunNotes(notesInput()), []);
+	// Explizit alle Optional-Felder leeren — gleiches Ergebnis.
+	assert.deepEqual(buildRunNotes({ cutPhase: null, ...notesInput() }), []);
+});
+
+test("buildRunNotes: cutPhase → Deadline-Note", () => {
+	assert.deepEqual(
+		buildRunNotes(notesInput({ cutPhase: "goto-phase1" })),
+		[DEADLINE_NOTE],
+	);
+});
+
+test("buildRunNotes: deferred-only → reine Info-Note", () => {
+	assert.deepEqual(
+		buildRunNotes(notesInput({ gotoPending: 2 })),
+		[deferredNote(2)],
+		"2 Tokens (Template nutzt immer das Singular-Wort 'Token')",
+	);
+	assert.deepEqual(
+		buildRunNotes(notesInput({ gotoPending: 1 })),
+		[DEFERRED_SINGULAR],
+		"Singular (1 Token)",
+	);
+	// Q2: deferred-only → classifyStatus bleibt "ok".
+	assert.equal(classifyStatus(buildRunNotes(notesInput({ gotoPending: 2 }))), "ok");
+});
+
+test("buildRunNotes: unresolved-Rechnung (dedupliziert, pending zählt nicht mit)", () => {
+	// 2 unique Hrefs, nichts aufgelöst, nichts pending → 2 fehlgeschlagen.
+	assert.deepEqual(
+		buildRunNotes(notesInput({ gotoHrefs: ["/goto/a", "/goto/b"] })),
+		[UNRESOLVED_NOTE],
+	);
+	// Dedupe: [a, a, b] → 2 unique; 1 aufgelöst → 1 fehlgeschlagen.
+	assert.deepEqual(
+		buildRunNotes(notesInput({ gotoHrefs: ["/goto/a", "/goto/a", "/goto/b"], gotoResolved: 1 })),
+		["1 /goto-URL(s) nicht auflösbar (cite-Fallback)"],
+	);
+	// Q2: alles außer sofort-302 UND deferred = fehlgeschlagen.
+	// 3 unique, 0 aufgelöst, 2 pending → 1 fehlgeschlagen.
+	assert.deepEqual(
+		buildRunNotes(notesInput({ gotoHrefs: ["/goto/a", "/goto/b", "/goto/c"], gotoPending: 2 })),
+		[deferredNote(2), "1 /goto-URL(s) nicht auflösbar (cite-Fallback)"],
+	);
+	// 3 unique, 0 aufgelöst, 3 pending → 0 fehlgeschlagen → nur deferred.
+	assert.deepEqual(
+		buildRunNotes(notesInput({
+			gotoHrefs: ["/goto/a", "/goto/b", "/goto/c"],
+			gotoPending: 3,
+		})),
+		[deferredNote(3)],
+	);
+});
+
+test("buildRunNotes: dropped → Verwerfungs-Note", () => {
+	assert.deepEqual(
+		buildRunNotes(notesInput({ dropped: 3 })),
+		[DROPPED_NOTE],
+	);
+});
+
+test("buildRunNotes: canary drift → Drift-Note", () => {
+	assert.deepEqual(
+		buildRunNotes(notesInput({ canaryDrift: true })),
+		[DRIFT_NOTE],
+	);
+	// canaryDrift false (Default) → keine Note (abgedeckt in nullInputs).
+});
+
+test("buildRunNotes: Kombi deferred + dropped", () => {
+	assert.deepEqual(
+		buildRunNotes(notesInput({ gotoPending: 2, dropped: 3 })),
+		[deferredNote(2), DROPPED_NOTE],
+		"deferred zuerst (bestehende Reihenfolge)",
+	);
+});
+
+test("buildRunNotes: cutPhase + alles → exakte Reihenfolge", () => {
+	// Parität mit der alten assembleResults-Rechnung:
+	// deadline → deferred → unresolved → dropped → canary-drift.
+	assert.deepEqual(
+		buildRunNotes(notesInput({
+			cutPhase: "extract",
+			gotoHrefs: ["/goto/a", "/goto/b", "/goto/c"],
+			gotoResolved: 0,
+			gotoPending: 1,
+			dropped: 3,
+			canaryDrift: true,
+		})),
+		[
+			"Deadline erreicht: extract abgeschnitten",
+			DEFERRED_SINGULAR,
+			UNRESOLVED_NOTE,
+			DROPPED_NOTE,
+			DRIFT_NOTE,
+		],
+	);
 });

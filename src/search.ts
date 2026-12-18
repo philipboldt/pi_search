@@ -10,7 +10,9 @@ import {
 } from "./resolveGoto.js";
 import { throttleSearch } from "./rateLimit.js";
 import { GoogleSearchError } from "./errors.js";
-import { saveSnapshot, loadCachedResponse, DEFAULT_CACHE_TTL_MS } from "./persist.js";
+import {
+	saveSnapshot, loadCachedResponse, cacheHitResponse, DEFAULT_CACHE_TTL_MS,
+} from "./persist.js";
 import { abortedGotoPending, startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
 import { PhaseTracker } from "./phases.js";
@@ -27,9 +29,8 @@ import {
 } from "./engines.js";
 import {
 	classifyStatus as classifyStatusLevel,
-	deferredNote, droppedNote, deadlineCutNote,
+	buildRunNotes,
 	smoothStatus as smoothCacheHitStatus, smoothEngines as smoothCacheHitEngines,
-	unresolvedGotoNote,
 } from "./status.js";
 import type { Page } from "playwright";
 import type {
@@ -43,34 +44,26 @@ const SERP_SELECTOR_CAP_MS = 20_000;
 /** Wartezeit zwischen Extraktions-Versuchen bei leerem Parse (L2/L4). */
 const EXTRACT_RETRY_MS = 2_500;
 /**
- * Cap der Goto-Phase 1 (L4, greift gegen das Rest-Deadline-Budget):
- * min. GOTO_PHASE1_CAP_MS oder Rest-Budget. Der innere Gesamt-Cap der
- * Phase (L6: PHASE1_DEADLINE_MS in resolveGoto.ts) sitzt IM
- * resolveGotoTargets selbst.
- * Exportiert (Q2: 3_000→5_000 — straffere Phase 1, Rest-Deadline-
- * Klemmung greift weiterhin) für die Konstanten-Tests.
+ * Cap der Goto-Phase 1 (L4): min. GOTO_PHASE1_CAP_MS oder Rest-Budget
+ * (der innere Gesamt-Cap sitzt in resolveGotoTargets selbst).
+ * Exportiert für die Konstanten-Tests (Q2: 3_000→5_000).
  */
 export const GOTO_PHASE1_CAP_MS = 5_000;
 
 /**
  * Re-Exports (Kompat): die Q2-Status-Semantik lebt seit S1 in
- * src/status.ts (SSOT). Das Deferred-Info-Note-Muster und die
- * Cache-Hit-Glättung bleiben als Import-Quelle von hier exportiert
- * (test/q2-deferred-honesty.test.ts, tools/*) — API nach außen
- * unverändert; die Re-Exports dürfen in einem späteren Schritt (V2)
- * entfallen.
+ * src/status.ts (SSOT) — hier bleibt sie als Import-Quelle für
+ * test/q2-deferred-honesty.test.ts + tools/* (Auflösung: S4,
+ * plan-refactor-v2.md).
  */
 export { GOTO_DEFERRED_NOTE_RE } from "./status.js";
 export { smoothCacheHitStatus, smoothCacheHitEngines };
 
 /**
- * Q2-Status-Klassifikation in Response-Form (level+notes): reine
- * Deferred-Notes (GOTO_DEFERRED_NOTE_RE) sind Info-Notes — sie machen
- * den Status NICHT degraded, bleiben aber im Notes-Array (level "ok").
- * `degraded` nur, wenn zugleich eine echte Teilausfall-Note vorliegt
- * (canary drift, 0 Treffer, Parse-/Deadline-Fehler, Engine-Ausfall …).
- * Die Level-Regel selbst lebt in status.ts (SSOT); hier nur die
- * Response-Form (level+notes, Notes-Array kopiert).
+ * Q2-Status-Klassifikation in Response-Form (level+notes, Notes-Array
+ * kopiert). Die Level-Regel (deferred-only → "ok"; degraded nur bei
+ * echter Teilausfall-Note) lebt in status.ts (SSOT) — hier nur die
+ * Response-Form.
  */
 export function classifyStatus(
 	notes: string[],
@@ -83,10 +76,8 @@ export function classifyStatus(
 
 /**
  * Phase-1-Scope (Q2): die ersten numResults unique /goto-Hrefs in
- * SERP-Reihenfolge — Tokens jenseits der Auslieferung werden NICHT mehr
- * blocking gefragt, sondern wandern direkt in den Deferred-Job
- * (abortedGotoPending-Semantik). Dedupe, Slice; numResults ≥
- * unique-Anzahl → alles. Exportiert für Tests.
+ * SERP-Reihenfolge (Dedupe, Slice) — der Rest wandert direkt in den
+ * Deferred-Job (abortedGotoPending-Semantik). Exportiert für Tests.
  */
 export function phase1CandidateHrefs(
 	gotoHrefs: string[],
@@ -95,11 +86,8 @@ export function phase1CandidateHrefs(
 	return [...new Set(gotoHrefs)].slice(0, numResults);
 }
 
-/**
- * Obere Schranke von options.numResults (Q1, plan-search-quality:
- * Cap 10→20 — Cast-/Listen-Queries wollen 15–20 Slots). Exportiert
- * für die Konstanten-Tests (test/search-quality.test.ts).
- */
+/** Obere Schranke von options.numResults (Q1: Cap 10→20) — exportiert
+ * für die Konstanten-Tests (test/search-quality.test.ts). */
 export const NUM_RESULTS_MAX = 20;
 
 /** Alles, was die einzelnen Such-Phasen gemeinsam brauchen (Durchreich-Objekt). */
@@ -174,40 +162,14 @@ export async function googleSearch(
 	const startedAt = Date.now();
 	const tracker = new PhaseTracker();
 
-	// Cache: frische gespeicherte Response für dieselbe Query direkt ausliefern
-	// (Standard: 24 h TTL, per cacheTtlMs überschätzbar; 0 = immer frisch).
-	// Deep-Links beim Cache-Hit: loadCachedResponse liefert das JSON, das ein
-	// Deferred-Job via upgradeSnapshot() nachgerüstet hat — hier nichts zu
-	// tun. Die engines-Sektion (D2) reist per Spread-Objekt mit (alte
-	// Snapshots ohne engines: Feld fehlt → Consumer behandelt es wie bisher).
+	// Cache: frische gespeicherte Response direkt ausliefern (24 h TTL
+	// Default, 0 = immer frisch; Deep-Links trägt upgradeSnapshot() schon
+	// im JSON mit). Antwort-Pfad (Slice + Glättung + "cache"-Phase):
+	// persist.cacheHitResponse() (S2/V2).
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		step("Aus dem Cache…");
-		// Cache-Treffer (L1): eigene Wall-Time + Einzel-Phase "cache".
-		const wallMs = Date.now() - startedAt;
-		tracker.end("cache");
-		// Cache-Hit-Honesty (Q2): der Snapshot trägt den Status vom
-		// Suchzeitpunkt — ein späteres Deferred-Upgrade kann ihn nur
-		// GEGEN „degraded“ geglättet haben (persist.upgradeSnapshot).
-		// Reine deferred-Notes sind Info-Notes (Q2-Status-Semantik):
-		// level "ok" bleibt "ok"; ein "degraded" ohne echte Teilausfall-
-		// Note wird geglättet. KEIN Nachladen im Hotpath.
-		// exactOptionalPropertyTypes: status nur mitschreiben, wenn der
-		// Snapshot überhaupt einen trägt (alte Snapshots: Feld fehlt →
-		// Consumer behandelt es wie bisher, kein Glätten nötig).
-		const smoothedStatus = smoothCacheHitStatus(cached.status);
-		// Dasselbe gilt für die engines-Sektionen (upgradeSnapshot glättet
-		// nur den Top-Level-Status) — Sektions-Status mitglätten, sonst
-		// steht in engines.google womöglich "degraded" bei deferred-only.
-		const smoothedEngines = smoothCacheHitEngines(cached.engines);
-		return {
-			...cached,
-			results: cached.results.slice(0, numResults),
-			...(smoothedStatus !== undefined ? { status: smoothedStatus } : {}),
-			...(smoothedEngines !== undefined ? { engines: smoothedEngines } : {}),
-			wallTimeMs: wallMs,
-			phaseTimings: tracker.timings,
-		};
+		return cacheHitResponse(cached, numResults, Date.now() - startedAt, tracker);
 	}
 
 	const run: SearchRun = {
@@ -228,12 +190,9 @@ export async function googleSearch(
 	await warmupPhase(run);
 
 	// Engine-Läufe (D2): Runner hier registrieren, Merge-Regeln liegen in
-	// engines.ts (testbar mit Stub-Runnern). Runner-Ergebnisse werden lokal
-	// festgehalten: der Snapshot braucht das Google-HTML + goto-Pending
-	// (bzw. das DDG-HTML, wenn google nicht lief).
-	// Slots (Objekt-Halter statt `let`): TS-Narrowing über Closure-
-	// Zuweisungen hinweg ist bekanntermaßen dünn — ein Holder liest sich
-	// an der Verbrauchsstelle typsauber als GoogleEngineRun | null.
+	// engines.ts (testbar mit Stub-Runnern). Slots (Objekt-Halter statt
+	// `let`, TS-Narrowing über Closures): der Snapshot braucht das
+	// Google-HTML + goto-Pending (bzw. das DDG-HTML, wenn google nicht lief).
 	const googleSlot: { current: GoogleEngineRun | null } = { current: null };
 	const ddgSlot: { html: string | null } = { html: null };
 	const runners: Partial<Record<EngineId, EngineRunner>> = {};
@@ -286,14 +245,10 @@ export async function googleSearch(
 	// Phase "snapshot" (D2): Snapshot + Cache-JSON speichern (darf nie
 	// kippen; der jsonPath wandert in den Deferred-Job — upgradeSnapshot()
 	// schreibt die Deep-Links später in genau dieses JSON; DDG-URLs sind
-	// schon Klartext, brauchen KEIN goto-Upgrade). HTML: Google-Page, wenn
-	// google lief, sonst das DDG-HTML. Deferred-Job (S6): gehaltene
-	// /goto-Tokens non-blocking reifen lassen (fire-and-forget) — nur
-	// möglich, wenn der Google-Lauf die Referenz war und durchlief.
-	// Wall-Time + Phasen-Breakdown (L1) werden erst HIER angehängt,
-	// damit saveSnapshot() sie nicht schon ins Cache-JSON schreibt. Die
-	// Google-Sektion teilt sich run.tracker.timings (Live-Array) → die
-	// "snapshot"-Phase erscheint dort automatisch mit.
+	// schon Klartext, brauchen KEIN goto-Upgrade). Deferred-Job (S6):
+	// gehaltene /goto-Tokens non-blocking reifen lassen (fire-and-forget).
+	// Wall-Time + Phasen-Breakdown (L1) werden erst HIER angehängt, damit
+	// saveSnapshot() sie nicht schon ins Cache-JSON schreibt.
 	run.tracker.start();
 	const saved = await saveSnapshot(run.query, googleSlot.current?.html ?? ddgSlot.html ?? "", response);
 	run.tracker.end("snapshot");
@@ -359,11 +314,9 @@ async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
 
 /**
  * DDG-Engine-Lauf (D2): duckDuckGoSearch() mit GETEILTER Deadline
- * (Rest-Budget, caps + notePhase) und EIGENEM PhaseTracker (ddg-*-Phasen
- * in der Sektion, nicht im Top-Level-Array). onProgress geht ungefiltert
- * durch — die D1-Meldungen tragen bereits das Präfix "DuckDuckGo:".
- * Graceful-Degrade-Notes der Sektion: canary drift (Selector-Drift /
- * Anomaly-Challenge), 0 Treffer, unauflösbare URLs.
+ * (Rest-Budget) und EIGENEM PhaseTracker (ddg-*-Phasen in der Sektion).
+ * onProgress ungefiltert durch (Präfix "DuckDuckGo:" schon im Text).
+ * Graceful-Degrade-Notes: canary drift, 0 Treffer, unauflösbare URLs.
  */
 async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
 	const tracker = new PhaseTracker();
@@ -436,11 +389,8 @@ async function warmupPhase(run: SearchRun): Promise<void> {
 	run.tracker.end("warmup");
 }
 
-/**
- * Q3-Filter aus den SearchOptions destillieren (timeRange → tbs,
- * gl → Regions-Parameter; Default gl leitet navigate.ts aus hl ab).
- * exactOptionalPropertyTypes: nur gesetzte Optionen mitschreiben.
- */
+/** Q3-Filter aus den SearchOptions destillieren (timeRange → tbs, gl →
+ * Regions-Parameter); exactOptionalPropertyTypes: nur gesetzte Optionen. */
 function searchFiltersOf(options: SearchOptions): SearchFilters {
 	return {
 		...(options.timeRange !== undefined ? { timeRange: options.timeRange } : {}),
@@ -480,13 +430,11 @@ async function serpPhase(run: SearchRun, page: Page): Promise<void> {
 	run.tracker.end("serp-wait", serpSelectorCap < SERP_SELECTOR_CAP_MS);
 	run.deadline.notePhase("serp-wait");
 
-	// Lazy-Loading (L2): max. SCROLL_MAX_ROUNDS Scroll-Runden; ab
+	// Lazy-Loading (L2): max. SCROLL_MAX_ROUNDS Runden; ab
 	// SCROLL_FAST_PATH_MIN_HITS Treffern genügt EINE stabile Runde.
-	// Pro Runde prüft die Schleife das Rest-Budget (L4).
 	run.step("SERP scrollen (Fastpath)…");
 	run.tracker.start();
-	// Arrow-Wrapper statt unbundled `run.deadline.remainingMs` (this-Bindung
-	// via DeadlineController-Objekt; unbound-method wäre hier ein Latent-Bug).
+	// Arrow-Wrapper statt unbundled `run.deadline.remainingMs` (this-Bindung).
 	await scrollUntilResultsStabilize(page, () => run.deadline.remainingMs());
 	run.tracker.end("scroll", run.deadline.remainingMs() <= 0);
 	run.deadline.notePhase("scroll");
@@ -521,14 +469,9 @@ async function extractPhase(run: SearchRun, page: Page): Promise<ParsedSerp> {
  * GOTO_PHASE1_CAP_MS oder Rest-Budget, per AbortSignal.any() mit dem
  * Such-Signal (Esc) verkettet; bei überschrittener Deadline vor Phase 1
  * wird gar nicht erst gefragt (alle Tokens direkt in den Deferred-Job).
- *
- * Phase-1-Scope (Q2): blocking gefragt werden nur die ersten numResults
- * unique Hrefs (SERP-Reihenfolge) — Tokens jenseits der Auslieferung
- * wandern SOFORT in den Deferred-Job (phase1CandidateHrefs →
- * abortedGotoPending-Semantik, kein Phase-1-Ask). Rest-Deadline-
- * Klemmung + Cap wie bisher; die Note-Zählung in assembleResults
- * rechnet über goto.hrefs (alle Tokens) — pending deckt beide Gruppen
- * (Phase-1-held/aborted + Q2-Scope-Skips) ab.
+ * Phase-1-Scope (Q2): blocking nur die ersten numResults unique Hrefs;
+ * die Note-Zählung rechnet über goto.hrefs (alle Tokens) — pending
+ * deckt beide Gruppen (Phase-1-held/aborted + Q2-Scope-Skips) ab.
  */
 async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolution> {
 	const gotoHrefs = parsed.results
@@ -543,10 +486,7 @@ async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolu
 	} else if (gotoBudgetMs <= 0) {
 		gotoResolved = { map: new Map(), pending: abortedGotoPending(gotoHrefs) };
 	} else {
-		// Q2: Phase-1-Scope = Top-N (numResults) unique Hrefs; alles
-		// andere bleibt deferred (direkt in den Hintergrund-Job, kein
-		// Phase-1-Ask). unique-Liste einmal bauen: phase1Answered =
-		// Slice, deferredHrefs = Rest.
+		// Q2: Phase-1-Scope = Top-N unique Hrefs; Rest direkt deferred.
 		const uniqueHrefs = [...new Set(gotoHrefs)];
 		const phase1Answered = phase1CandidateHrefs(uniqueHrefs, run.numResults);
 		const deferredHrefs = uniqueHrefs.slice(phase1Answered.length);
@@ -555,8 +495,7 @@ async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolu
 			? AbortSignal.any([run.options.signal, capSignal])
 			: capSignal;
 		// Phase-1-Scope: resolveGotoTargets() fragt nur die Top-N-Hrefs;
-		// die Rest-Tokens (unique, SERP-Reihenfolge) gehen direkt in den
-		// Deferred-Job (abortedGotoPending-Semantik, Fallback-Reifezeit).
+		// Rest-Tokens direkt in den Deferred-Job (Fallback-Reifezeit).
 		const asked = phase1Answered.length > 0
 			? await resolveGotoTargets(phase1Answered, gotoSignal)
 			: { map: new Map<string, string>(), pending: [] as PendingGoto[] };
@@ -605,11 +544,8 @@ export function mapParsedResults(
 		.map((r, i) => ({ ...r, position: i + 1 }));
 }
 
-/**
- * Treffer-Mapping + Graceful-Degrade-Notes: Teilausfälle werden
- * annotiert statt geworfen. Nur ein komplett ungerendertes SERP ist
- * ein echter Fehler.
- */
+/** Treffer-Mapping + Graceful-Degrade-Notes (siehe buildRunNotes, status.ts);
+ * nur ein komplett ungerendertes SERP ist ein echter Fehler (Wurf). */
 async function assembleResults(
 	run: SearchRun,
 	page: Page,
@@ -618,33 +554,19 @@ async function assembleResults(
 ): Promise<{ results: SearchResult[]; notes: string[] }> {
 	const results = mapParsedResults(parsed.results, run.numResults, goto.map);
 
-	const notes: string[] = [];
-	// Deadline-Note (L4): erste überschnittene Phase — Teilergebnis
-	// mit Status-Note statt Wurf (status.level wird aus notes klassifiziert;
-	// Q2: deferred-only-Notes degradieren nicht mehr).
-	const cutPhase = run.deadline.cutPhase;
-	if (cutPhase) notes.push(deadlineCutNote(cutPhase));
-	// Dedupliziert rechnen: "nicht auflösbar" = alles außer sofort-302
-	// und Deferred (L6: held/Timeout/Abbruch zählen als pending).
-	// Q2: Die Scope-Skips (phase1CandidateHrefs-Slice jenseits Top-N)
-	// sind per Definition pending (abortedGotoPending) und zählen hier
-	// nicht als fehlgeschlagen — gotoFailed bleibt die echte Rest-Rechnung.
-	const uniqueGoto = new Set(goto.hrefs);
-	const gotoFailed = uniqueGoto.size - goto.map.size - goto.resolved.pending.length;
-	if (goto.resolved.pending.length > 0) {
-		notes.push(deferredNote(goto.resolved.pending.length));
-	}
-	if (gotoFailed > 0) {
-		notes.push(unresolvedGotoNote(gotoFailed));
-	}
-	if (parsed.stats.dropped > 0) {
-		notes.push(droppedNote(parsed.stats.dropped));
-	}
-	if (parsed.stats.canary === "drift") {
-		notes.push(
-			"Selector-Drift: keine yuRUbf/UWckNb-Anker mehr (Pass-2-Fallback aktiv) – Parser-Selectoren prüfen!",
-		);
-	}
+	// Note-Rechnung (S2/V2): die reine Liste lives in status.ts
+	// buildRunNotes() (Fachlogik, browserfrei — reine Verschiebung).
+	// Die 0-Treffer-Diagnose BLEIBT hier: der SERP-Präsenz-Check ist
+	// browserhaltig (page.locator) — SERP da → Zero-Hit-Note als letzte
+	// Note anhängen; kein SERP → Wurf.
+	const notes = buildRunNotes({
+		cutPhase: run.deadline.cutPhase,
+		gotoHrefs: goto.hrefs,
+		gotoResolved: goto.map.size,
+		gotoPending: goto.resolved.pending.length,
+		dropped: parsed.stats.dropped,
+		canaryDrift: parsed.stats.canary === "drift",
+	});
 	if (results.length === 0) {
 		const serpPresent =
 			(await page.locator("#search, #rso").count()) > 0 ||
@@ -660,10 +582,8 @@ async function assembleResults(
 
 /**
  * processes sauberes Beenden: Browser bei Prozessende schließen.
- * Dünnschicht über state.ts (R6): die Registration (Idempotenz, Listener-
- * Buchhaltung, Test-Reset) lebt dort — search.ts liefert nur den
- * Cleanup-Callback. Export bleibt hier, weil test/live.ts und tools/*
- * von hier importieren (Re-Export-PATTERN wie R3).
+ * Dünnschicht über state.ts (R6) — Export bleibt hier, weil test/live.ts
+ * und tools/* von hier importieren (Re-Export-PATTERN wie R3).
  */
 export function registerShutdownHooks(): void {
 	registerShutdownHooksInState(() => void closeBrowser());

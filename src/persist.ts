@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
-import { classifyStatus, unresolvedGotoNote } from "./status.js";
+import { classifyStatus, smoothStatus, smoothEngines, unresolvedGotoNote } from "./status.js";
+import type { PhaseTracker } from "./phases.js";
 import type { SearchResponse } from "./types.js";
 import { CACHE_DIR } from "./paths.js";
 
@@ -195,6 +196,47 @@ export async function loadCachedResponse(
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * Cache-Hit-Antwortpfad (S2/V2, aus googleSearch() herausgezogen —
+ * reine Code-Verschiebung): der gesamte Antwort-Block bei Cache-Treffer
+ * — Slice auf numResults, Glättung + Tracker-SingleShot "cache".
+ * Ort-Begründung: die Cache-Seite besitzt den Cache-Antwort-Pfad;
+ * persist → status ist die bestehende Import-Richtung (kein Zyklus;
+ * status.ts importiert nur types, PhaseTracker nur als Typ).
+ *
+ * Cache-Treffer (L1): eigene Wall-Time + Einzel-Phase "cache".
+ * Cache-Hit-Honesty (Q2): der Snapshot trägt den Status vom
+ * Suchzeitpunkt — ein späteres Deferred-Upgrade (upgradeSnapshot) kann
+ * ihn nur GEGEN „degraded" geglättet haben. Reine deferred-Notes sind
+ * Info-Notes (Q2-Status-Semantik): level "ok" bleibt "ok"; ein
+ * "degraded" ohne echte Teilausfall-Note wird geglättet. KEIN
+ * Nachladen im Hotpath. Dasselbe gilt für die engines-Sektionen
+ * (upgradeSnapshot glättet nur den Top-Level-Status) — Sektions-
+ * Status mitglätten, sonst steht in engines.google womöglich
+ * "degraded" bei deferred-only.
+ * exactOptionalPropertyTypes: status/engines nur mitschreiben, wenn
+ * der Snapshot überhaupt welches trägt (alte Snapshots: Feld fehlt →
+ * Consumer behandelt es wie bisher, kein Glätten nötig).
+ */
+export function cacheHitResponse(
+	cached: SearchResponse,
+	numResults: number,
+	wallMs: number,
+	tracker: PhaseTracker,
+): SearchResponse {
+	tracker.end("cache");
+	const smoothedStatus = smoothStatus(cached.status);
+	const smoothedEngines = smoothEngines(cached.engines);
+	return {
+		...cached,
+		results: cached.results.slice(0, numResults),
+		...(smoothedStatus !== undefined ? { status: smoothedStatus } : {}),
+		...(smoothedEngines !== undefined ? { engines: smoothedEngines } : {}),
+		wallTimeMs: wallMs,
+		phaseTimings: tracker.timings,
+	};
 }
 
 /**
