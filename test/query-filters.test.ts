@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import {
 	buildSearchUrl, glFromHl, timeRangeToTbs,
 } from "../src/navigate.js";
-import { parseGsearchArgs } from "../.pi/extensions/schemas.js";
+import { parseGsearchArgs } from "../.pi/extensions/lib/schemas.js";
 import type { TimeRange } from "../src/types.js";
 
 // ---------------------------------------------------------------------------

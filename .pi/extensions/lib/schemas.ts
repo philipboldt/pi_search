@@ -14,7 +14,7 @@
  * Registrierung, Tool-Handler, Renderer, Commands).
  */
 import { Type } from "typebox";
-import type { EngineId, TimeRange } from "../../src/types.js";
+import type { EngineId, TimeRange } from "../../../src/types.js";
 
 export const RESULT_ITEM_SCHEMA = Type.Object({
 	position: Type.Number(),

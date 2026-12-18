@@ -1,6 +1,6 @@
 /**
  * Pi-Extension: Google-Websuche als Tool (Verdrahtungs-Schicht, S4/V4 —
- * Schemas + /gsearch-Flagparser liegen in ./schemas.ts).
+ * Schemas + /gsearch-Flagparser liegen in ./lib/schemas.ts).
  *
  * Registriert:
  *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
@@ -43,7 +43,7 @@ import { closeBrowser } from "../../src/browser.js";
 import type { SearchResponse } from "../../src/types.js";
 import {
 	parseGsearchArgs, SEARCH_RESPONSE_SCHEMA,
-} from "./schemas.js";
+} from "./lib/schemas.js";
 
 /** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
 type SearchToolDetails = SearchResponse & { error?: string };
