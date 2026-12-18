@@ -5,11 +5,14 @@
  *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
  *                      Param `engines` (D2/D3) fährt zusätzlich/alternativ
  *                      DuckDuckGo parallel (Default ["google"],
- *                      ["google","duckduckgo"] = paralleler Lauf beider)
+ *                      ["google","duckduckgo"] = paralleler Lauf beider);
+ *                      Param `timeRange` (Q3) filtert frische Treffer
+ *                      (Google tbs=qdr:d|w|m|y)
  *  - google_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
  *  - /gsearch:         Shortcut-Command für die normale Websuche
  *                      (Engine-Flags: +ddg / +both → google+duckduckgo,
- *                      +ddg-only → duckduckgo allein)
+ *                      +ddg-only → duckduckgo allein; Zeit-Flags (Q3):
+ *                      +day / +week / +month / +year → timeRange)
  *  - /cache:           Such-Cache anzeigen (list) oder zurücksetzen (clear)
  *
  * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
@@ -36,7 +39,7 @@ import { googleSearch } from "../../src/search.js";
 import { googleAiSearch } from "../../src/aiSearch.js";
 import { cacheStats, clearCache } from "../../src/persist.js";
 import { closeBrowser } from "../../src/browser.js";
-import type { EngineId, SearchResponse } from "../../src/types.js";
+import type { EngineId, SearchResponse, TimeRange } from "../../src/types.js";
 
 /** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
 type SearchToolDetails = SearchResponse & { error?: string };
@@ -101,16 +104,26 @@ const SEARCH_RESPONSE_SCHEMA = Type.Object({
 });
 
 /**
- * /gsearch-Args zerlegen (D3): Engine-Flags als eigene Wörter abziehen,
- * Rest = Query. Einfaches Muster — Flags werden case-insensitive gesucht:
+ * /gsearch-Args zerlegen (D3 + Q3): Engine- UND Zeit-Flags als eigene
+ * Wörter abziehen, Rest = Query. Einfaches Muster — Flags werden
+ * case-insensitive gesucht:
  *  - "+ddg" / "+both"      → engines ["google", "duckduckgo"] (parallel)
  *  - "+ddg-only" / "+ddgonly" → engines ["duckduckgo"] (allein)
  *  - "+google"             → No-Op (Default), setzt engines nur falls
  *                            vorher kein anderes Flag lief
- * ohne Flag → engines weggelassen → googleSearch-Default ["google"].
+ *  - "+day" / "+week" / "+month" / "+year" (Q3) → timeRange
+ *    (Google tbs=qdr:d|w|m|y — frische News ohne Legacy-Dominanz)
+ * ohne Flag → engines weggelassen → googleSearch-Default ["google"];
+ * ohne Zeit-Flag → timeRange weggelassen (kein tbs-Parameter).
+ * Exportiert für den Extension-Parameter-Test (test/query-filters.test.ts).
  */
-function parseGsearchArgs(args: string): { query: string; engines?: EngineId[] } {
+export function parseGsearchArgs(args: string): {
+	query: string;
+	engines?: EngineId[];
+	timeRange?: TimeRange;
+} {
 	let engines: EngineId[] | undefined;
+	let timeRange: TimeRange | undefined;
 	const queryWords: string[] = [];
 	for (const word of args.trim().split(/\s+/)) {
 		if (!word) continue;
@@ -121,6 +134,10 @@ function parseGsearchArgs(args: string): { query: string; engines?: EngineId[] }
 			engines = ["duckduckgo"];
 		} else if (flag === "+google") {
 			engines ??= ["google"];
+		} else if (
+			flag === "+day" || flag === "+week" || flag === "+month" || flag === "+year"
+		) {
+			timeRange = flag.slice(1) as TimeRange;
 		} else {
 			queryWords.push(word);
 		}
@@ -128,6 +145,7 @@ function parseGsearchArgs(args: string): { query: string; engines?: EngineId[] }
 	return {
 		query: queryWords.join(" "),
 		...(engines !== undefined ? { engines } : {}),
+		...(timeRange !== undefined ? { timeRange } : {}),
 	};
 }
 
@@ -149,12 +167,14 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview). " +
 			"Über den Param `engines` lässt sich DuckDuckGo als zweite Quelle parallel dazu fahren " +
 			"(Test-/Vergleichszwecke): ['google','duckduckgo'] fährt beide Läufe parallel im selben " +
-			"Browser; die Antwort bekommt eine Sektion pro Engine (Feld `engines`).",
+			"Browser; die Antwort bekommt eine Sektion pro Engine (Feld `engines`). " +
+			"Param `timeRange` filtert auf frische Treffer (Google tbs): day/week/month/year.",
 		promptSnippet:
-			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: ['google','duckduckgo'] für parallelen DDG-Lauf (Test/Vergleich).",
+			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: ['google','duckduckgo'] für parallelen DDG-Lauf (Test/Vergleich); timeRange: 'day'|'week'|'month'|'year' für frische News.",
 		promptGuidelines: [
 			"Use google_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
 			"Use google_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
+			"Pass timeRange: 'day' for fresh news (last 24 h, Google tbs=qdr:d), also 'week'/'month'/'year' for a wider time window; without it, legacy articles can dominate news queries.",
 			"Pass engines: ['google', 'duckduckgo'] to google_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
 		],
 		parameters: Type.Object({
@@ -199,6 +219,17 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 					},
 				),
 			),
+			timeRange: Type.Optional(
+				Type.Union(
+					[Type.Literal("day"), Type.Literal("week"), Type.Literal("month"), Type.Literal("year")],
+					{
+						description:
+							"Zeitfilter (Google tbs=qdr:d|w|m|y): day = letzte 24 h, week = 7 Tage, " +
+							"month = 30 Tage, year = 12 Monate. Für frische News ohne " +
+							"Legacy-Artikel-Dominanz.",
+					},
+				),
+			),
 		}),
 		outputSchema: SEARCH_RESPONSE_SCHEMA,
 		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
@@ -218,6 +249,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 					...(params.stealth !== undefined ? { stealth: params.stealth } : {}),
 					...(params.deadlineMs !== undefined ? { deadlineMs: params.deadlineMs } : {}),
 					...(params.engines !== undefined ? { engines: params.engines } : {}),
+					...(params.timeRange !== undefined ? { timeRange: params.timeRange } : {}),
 					...(signal !== undefined ? { signal } : {}),
 					onProgress: progress,
 				});
@@ -252,6 +284,9 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			if (args.numResults) text += theme.fg("accent", ` ×${args.numResults}`);
 			if (Array.isArray(args.engines) && args.engines.length > 0) {
 				text += theme.fg("accent", ` ×engines:${args.engines.join("+")}`);
+			}
+			if (typeof args.timeRange === "string" && args.timeRange) {
+				text += theme.fg("accent", ` ×${args.timeRange}`);
 			}
 			return new Text(text, 0, 0);
 		},
@@ -361,14 +396,16 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 
 	pi.registerCommand("gsearch", {
 		description:
-			"Google-Websuche: /gsearch <query> [+ddg] [+ddg-only]  " +
-			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo)",
+			"Google-Websuche: /gsearch <query> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
+			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo, " +
+			"+day/+week/+month/+year = Zeitfilter tbs)",
 		handler: async (args, ctx: ExtensionCommandContext) => {
-			const { query, engines } = parseGsearchArgs(args);
+			const { query, engines, timeRange } = parseGsearchArgs(args);
 			if (!query) {
 				ctx.ui.notify(
-					"Verwendung: /gsearch <suchbegriff> [+ddg] [+ddg-only]  " +
-						"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo)",
+					"Verwendung: /gsearch <suchbegriff> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
+						"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo, " +
+						"+day/+week/+month/+year = Zeitfilter tbs)",
 					"warning",
 				);
 				return;
@@ -376,6 +413,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			try {
 				const response = await googleSearch(query, {
 					...(engines !== undefined ? { engines } : {}),
+					...(timeRange !== undefined ? { timeRange } : {}),
 				});
 				// Pro-Engine-Zeilen, falls die engines-Sektionen gefahren wurden.
 				const engineLines: string[] = [];

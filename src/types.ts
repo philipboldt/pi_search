@@ -215,6 +215,15 @@ export interface SearchResponse {
  */
 export type StealthMode = "balanced" | "human";
 
+/**
+ * Zeitfilter einer Suche (Q3, plan-search-quality.md): wird vom
+ * Navigations-Layer auf den Google-`tbs`-Parameter gemappt
+ * (src/navigate.ts timeRangeToTbs): day→qdr:d, week→qdr:w,
+ * month→qdr:m, year→qdr:y. Frische News ohne Legacy-Artikel-Dominanz.
+ * Unbekannte/weggelassene Werte → kein tbs-Parameter (Google-Default).
+ */
+export type TimeRange = "day" | "week" | "month" | "year";
+
 // ---------------------------------------------------------------------------
 // DuckDuckGo-Engine (Schritt D1, plan-ddg-parallel.md): Typen der DDG-
 // Suchfunktion. Struktur-Spiegel in src/ddgDom.ts — die Datei läuft als
@@ -295,6 +304,22 @@ export interface SearchOptions {
 	deadlineMs?: number;
 	/** Fortschritts-Callback für die Tool-UI (Browser startet, tippt, scrollt…). */
 	onProgress?: (message: string) => void;
+	/**
+	 * Zeitfilter (Q3): Google-`tbs`-Parameter (qdr:d|w|m|y) für frische
+	 * Treffer — frische News ohne Legacy-Artikel-Dominanz. Unbekannte
+	 * Werte fallen bewusst auf „kein tbs" zurück (navigate.ts).
+	 * DDG-Sektion: vorläufig Google-only (DDG-Filter nicht mitgeführt).
+	 */
+	timeRange?: TimeRange;
+	/**
+	 * Regions-Parameter `gl` (Q3): Ländercode der Suche (z. B. "DE").
+	 * Default wird aus `language` abgeleitet (hl-Mapping, de→DE —
+	 * src/navigate.ts glFromHl). Bewusst NUR Parameter, kein Domain-
+	 * Umbau auf google.de: die Domain würde Consent-/Redirect-Ketten
+	 * (google.de → www.google.de/NCSU…) und ein anderes Layout ziehen;
+	 * `gl` steuert die Region ohne navigationsseitiges Risiko.
+	 */
+	gl?: string;
 	/**
 	 * Engines, die parallel gefahren werden (D2, plan-ddg-parallel.md):
 	 *  - Default / fehlt: ["google"] (Rückwärtskompatibilität),

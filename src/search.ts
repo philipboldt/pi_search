@@ -14,7 +14,7 @@ import { saveSnapshot, loadCachedResponse, DEFAULT_CACHE_TTL_MS } from "./persis
 import { abortedGotoPending, startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
 import { PhaseTracker } from "./phases.js";
-import { assertNoCaptchaPage, goToResultsPage } from "./navigate.js";
+import { assertNoCaptchaPage, goToResultsPage, type SearchFilters } from "./navigate.js";
 import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
@@ -464,12 +464,25 @@ async function warmupPhase(run: SearchRun): Promise<void> {
 	run.tracker.end("warmup");
 }
 
+/**
+ * Q3-Filter aus den SearchOptions destillieren (timeRange → tbs,
+ * gl → Regions-Parameter; Default gl leitet navigate.ts aus hl ab).
+ * exactOptionalPropertyTypes: nur gesetzte Optionen mitschreiben.
+ */
+function searchFiltersOf(options: SearchOptions): SearchFilters {
+	return {
+		...(options.timeRange !== undefined ? { timeRange: options.timeRange } : {}),
+		...(options.gl !== undefined ? { gl: options.gl } : {}),
+	};
+}
+
 /** Phase "navigate": Ankunft auf der Ergebnis-Seite + Captcha-Frühprüfung. */
 async function navigatePhase(run: SearchRun, page: Page): Promise<void> {
 	run.step("Startseite laden & Query eintippen…");
 	run.tracker.start();
-	await goToResultsPage(page, run.query, run.hl, run.options.stealth);
-	await assertNoCaptchaPage(page);
+	const filters = searchFiltersOf(run.options);
+	await goToResultsPage(page, run.query, run.hl, run.options.stealth, filters);
+	await assertNoCaptchaPage(page, filters);
 	run.tracker.end("navigate");
 }
 
