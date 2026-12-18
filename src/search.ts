@@ -5,15 +5,12 @@ import {
 } from "./browser.js";
 import { saveDiagnostics } from "./diagnostics.js";
 import { extractSerpFromDom } from "./parser.js";
-import {
-	resolveGotoTargets, type PendingGoto,
-} from "./resolveGoto.js";
 import { throttleSearch } from "./rateLimit.js";
 import { GoogleSearchError } from "./errors.js";
 import {
 	saveSnapshot, loadCachedResponse, cacheHitResponse, DEFAULT_CACHE_TTL_MS,
 } from "./persist.js";
-import { abortedGotoPending, startDeferredResolution } from "./deferred.js";
+import { startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
 import { PhaseTracker } from "./phases.js";
 import { assertNoCaptchaPage, goToResultsPage, type SearchFilters } from "./navigate.js";
@@ -22,7 +19,10 @@ import {
 } from "./serp.js";
 import { registerShutdownHooks as registerShutdownHooksInState } from "./state.js";
 import { duckDuckGoSearch } from "./duckduckgo.js";
-import { applyDomainDedupe } from "./dedupe.js";
+import {
+	resolveGotoPhase, mapParsedResults,
+	NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS, type GotoResolution,
+} from "./goto.js";
 import {
 	parseEngines, orchestrateEngines,
 	type EngineRunOutcome, type EngineRunner,
@@ -43,21 +43,23 @@ const DEFAULT_DEADLINE_MS = 15_000;
 const SERP_SELECTOR_CAP_MS = 20_000;
 /** Wartezeit zwischen Extraktions-Versuchen bei leerem Parse (L2/L4). */
 const EXTRACT_RETRY_MS = 2_500;
-/**
- * Cap der Goto-Phase 1 (L4): min. GOTO_PHASE1_CAP_MS oder Rest-Budget
- * (der innere Gesamt-Cap sitzt in resolveGotoTargets selbst).
- * Exportiert für die Konstanten-Tests (Q2: 3_000→5_000).
- */
-export const GOTO_PHASE1_CAP_MS = 5_000;
 
 /**
  * Re-Exports (Kompat): die Q2-Status-Semantik lebt seit S1 in
  * src/status.ts (SSOT) — hier bleibt sie als Import-Quelle für
  * test/q2-deferred-honesty.test.ts + tools/* (Auflösung: S4,
- * plan-refactor-v2.md).
+ * plan-refactor-v2.md). Das Goto-/Treffer-Mapping-Fachwissen lebt
+ * seit V3 in src/goto.ts (mapParsedResults, phase1CandidateHrefs,
+ * NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS, GotoResolution) — die
+ * Re-Exports tragen test/search-quality.test.ts +
+ * test/q2-deferred-honesty.test.ts (Auflösung: S4).
  */
 export { GOTO_DEFERRED_NOTE_RE } from "./status.js";
 export { smoothCacheHitStatus, smoothCacheHitEngines };
+export {
+	mapParsedResults, phase1CandidateHrefs, NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS,
+} from "./goto.js";
+export type { GotoResolution } from "./goto.js";
 
 /**
  * Q2-Status-Klassifikation in Response-Form (level+notes, Notes-Array
@@ -74,22 +76,6 @@ export function classifyStatus(
 	};
 }
 
-/**
- * Phase-1-Scope (Q2): die ersten numResults unique /goto-Hrefs in
- * SERP-Reihenfolge (Dedupe, Slice) — der Rest wandert direkt in den
- * Deferred-Job (abortedGotoPending-Semantik). Exportiert für Tests.
- */
-export function phase1CandidateHrefs(
-	gotoHrefs: string[],
-	numResults: number,
-): string[] {
-	return [...new Set(gotoHrefs)].slice(0, numResults);
-}
-
-/** Obere Schranke von options.numResults (Q1: Cap 10→20) — exportiert
- * für die Konstanten-Tests (test/search-quality.test.ts). */
-export const NUM_RESULTS_MAX = 20;
-
 /** Alles, was die einzelnen Such-Phasen gemeinsam brauchen (Durchreich-Objekt). */
 interface SearchRun {
 	query: string;
@@ -104,16 +90,6 @@ interface SearchRun {
 	tracker: PhaseTracker;
 	/** Such-Startzeitpunkt (Wall-Time-Basis, L1). */
 	startedAt: number;
-}
-
-/** Ergebnis der Goto-Phase 1 (node-seitige /goto-Auflösung). */
-interface GotoResolution {
-	/** Alle in den Treffern gefundenen /goto-Hrefs (Duplikate möglich). */
-	hrefs: string[];
-	/** Phase-1-Auflösungen: gotoHref -> Ziel-URL. */
-	map: Map<string, string>;
-	/** Roh-Ergebnis inkl. deferred-pending-Liste. */
-	resolved: { map: Map<string, string>; pending: PendingGoto[] };
 }
 
 /**
@@ -472,6 +448,9 @@ async function extractPhase(run: SearchRun, page: Page): Promise<ParsedSerp> {
  * Phase-1-Scope (Q2): blocking nur die ersten numResults unique Hrefs;
  * die Note-Zählung rechnet über goto.hrefs (alle Tokens) — pending
  * deckt beide Gruppen (Phase-1-held/aborted + Q2-Scope-Skips) ab.
+ * Die Fachlogik (Scope-Split, Cap-Verkettung, pending-Zusammenführung)
+ * lebt seit V3 in goto.ts resolveGotoPhase() — hier bleiben nur die
+ * Orchestrierungs-Anteile (Phase-Timings + Deadline-Notaufnahme).
  */
 async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolution> {
 	const gotoHrefs = parsed.results
@@ -480,68 +459,17 @@ async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolu
 	run.tracker.start();
 	const gotoBudgetMs = run.deadline.remainingMs();
 	const gotoCapped = gotoHrefs.length > 0 && gotoBudgetMs <= GOTO_PHASE1_CAP_MS;
-	let gotoResolved: { map: Map<string, string>; pending: PendingGoto[] };
-	if (gotoHrefs.length === 0) {
-		gotoResolved = { map: new Map(), pending: [] };
-	} else if (gotoBudgetMs <= 0) {
-		gotoResolved = { map: new Map(), pending: abortedGotoPending(gotoHrefs) };
-	} else {
-		// Q2: Phase-1-Scope = Top-N unique Hrefs; Rest direkt deferred.
-		const uniqueHrefs = [...new Set(gotoHrefs)];
-		const phase1Answered = phase1CandidateHrefs(uniqueHrefs, run.numResults);
-		const deferredHrefs = uniqueHrefs.slice(phase1Answered.length);
-		const capSignal = AbortSignal.timeout(Math.max(1, Math.min(GOTO_PHASE1_CAP_MS, gotoBudgetMs)));
-		const gotoSignal = run.options.signal
-			? AbortSignal.any([run.options.signal, capSignal])
-			: capSignal;
-		// Phase-1-Scope: resolveGotoTargets() fragt nur die Top-N-Hrefs;
-		// Rest-Tokens direkt in den Deferred-Job (Fallback-Reifezeit).
-		const asked = phase1Answered.length > 0
-			? await resolveGotoTargets(phase1Answered, gotoSignal)
-			: { map: new Map<string, string>(), pending: [] as PendingGoto[] };
-		gotoResolved = {
-			map: asked.map,
-			pending: [...asked.pending, ...abortedGotoPending(deferredHrefs)],
-		};
-	}
+	const goto = await resolveGotoPhase({
+		gotoHrefs,
+		numResults: run.numResults,
+		budgetMs: gotoBudgetMs,
+		capMs: GOTO_PHASE1_CAP_MS,
+		// exactOptionalPropertyTypes: signal nur mitschreiben, wenn gesetzt.
+		...(run.options.signal !== undefined ? { signal: run.options.signal } : {}),
+	});
 	run.tracker.end("goto-phase1", gotoCapped);
 	run.deadline.notePhase("goto-phase1");
-	return { hrefs: gotoHrefs, map: gotoResolved.map, resolved: gotoResolved };
-}
-
-/**
- * Treffer-Mapping: RawResult[] (Parser) → SearchResult[] (Positionen,
- * Domain-Dedupe, numResults-Cap). Eigene exportierte Funktion (Q1),
- * damit das Mapping ohne Browser unit-testbar ist (test/search-quality.test.ts).
- *
- * - Goto-Ziele aus gotoMap (Phase 1) werden eingezogen (resolvedVia "goto").
- * - Domain-Dedupe (src/dedupe.ts): pro Domain max. 2 Treffer, Rest
- *   rutscht nach hinten — läuft VOR dem Slice, damit Duplicates keine
- *   Slots fressen (Reihenfolge der besten Treffer bleibt stabil).
- * - URL-lose Rettungen (resolvedVia "title", url: "") behalten ihre
- *   Position; SearchResult.url darf "" sein.
- */
-export function mapParsedResults(
-	rawResults: ParsedSerp["results"],
-	numResults: number,
-	gotoMap: Map<string, string>,
-): SearchResult[] {
-	const mapped = rawResults.map((r) => {
-		const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
-		const resolvedVia = target ? ("goto" as const) : r.resolvedVia;
-		return {
-			title: r.title,
-			url: target ?? r.url,
-			snippet: r.snippet,
-			// exactOptionalPropertyTypes: resolvedVia/gotoHref nur mitschreiben,
-			// wenn gesetzt; der Deferred-Job findet die Zuordnung über gotoHref.
-			...(resolvedVia !== undefined ? { resolvedVia } : {}),
-			...(r.gotoHref ? { gotoHref: r.gotoHref } : {}),
-		};
-	});
-	return applyDomainDedupe(mapped)
-		.slice(0, numResults)
-		.map((r, i) => ({ ...r, position: i + 1 }));
+	return goto;
 }
 
 /** Treffer-Mapping + Graceful-Degrade-Notes (siehe buildRunNotes, status.ts);
