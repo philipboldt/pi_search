@@ -6,8 +6,8 @@
 |---|---|
 | [`../README.md`](../README.md) | Nutzer-Erstansicht: Project-Story, Tool-/Command-Referenz, Architektur-Baum, Betrieb, Anti-Erkennung, Troubleshooting |
 | [`../project.md`](../project.md) | Tiefendoku: Architektur im Detail, DOM-/Google-Wissen, Problemchronik, Wettbewerbsrecherche, Learnings, Backlog (§11) |
-| [`../next.md`](../next.md) | Offene Punkte (R6, R8, CI, KI-Summary-Flakiness, A1-Cold-Start, V8-Smoke) |
-| [`../plan-refactor-v2.md`](../plan-refactor-v2.md) | Laufender Plan (V1–V8): Struktur-Nachzug nach R/D/Q; V1–V7 erledigt, V8 = Abschluss-Smoke |
+| [`../next.md`](../next.md) | Offene Punkte (R6, R8, CI, KI-Summary-Flakiness, A1-Cold-Start) |
+| [`../plan-refactor-v2.md`](../plan-refactor-v2.md) | Erledigter Plan (V1–V8): Struktur-Nachzug nach R/D/Q; V8-Abschluss-Smoke grün, Branch bereit zum Merge |
 | [`headless-analysis.md`](headless-analysis.md) | Headless-Analyse + Detection-Matrix + H2-/H3-Nachzug (H1–H4) |
 
 ## docs/
@@ -29,5 +29,5 @@
 | [`archive/next-2026-12.md`](archive/next-2026-12.md) | Vorgänger-Stand der lebenden `next.md` (Status-Updates S1–S10, L1–L8, H1–H4, CAES-Token-Diagnose) |
 
 Erledigte Agent-Briefe: [`../tools/agent-prompts/archive/`](../tools/agent-prompts/archive/)
-(S1–S10, D1–D3, H1–H4, L1–L9, Q1–Q3, R1–R7 + V4-REPORT);
-laufende Briefe V1–V7 liegen in [`../tools/agent-prompts/`](../tools/agent-prompts/).
+(S1–S10, D1–D3, H1–H4, L1–L9, Q1–Q3, R1–R7, V1–V8); Live-Smoke-Belege von V8:
+[`../test-artifacts/v8-smoke/`](../test-artifacts/v8-smoke/).

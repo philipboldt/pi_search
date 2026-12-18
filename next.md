@@ -1,7 +1,7 @@
 # NEXT — Offene Punkte
 
-**Stand:** 2026-12-18, Branch `refactor/v2-status` (Refactoring v2: V1–V7
-erledigt, V8 = Abschluss-Smoke).
+**Stand:** 2026-12-18, Branch `refactor/v2-status` (Refactoring v2: V1–V8
+erledigt, Abschluss-Smoke grün — Branch bereit zum Merge).
 
 Lebende Datei — nur **offene** Punkte. Erledigte Pläne, Agent-Briefe und die
 früheren Status-Updates der lebenden Datei:
@@ -13,8 +13,8 @@ früheren Status-Updates der lebenden Datei:
   Status-Updates S/L/H)
 - **Ergebnis-Doku:** [`project.md`](project.md) (Architektur, Problemchronik,
   Backlog-Tabelle R1–R8 in §11) + [`README.md`](README.md) (Betrieb)
-- **Laufender Plan:** [`plan-refactor-v2.md`](plan-refactor-v2.md), Agent-Briefe
-  in `tools/agent-prompts/` (erledigte Briefe: `tools/agent-prompts/archive/`)
+- **Letzter Plan:** [`plan-refactor-v2.md`](plan-refactor-v2.md) (V1–V8
+  erledigt), Agent-Briefe in `tools/agent-prompts/archive/`
 
 ---
 
@@ -27,7 +27,6 @@ früheren Status-Updates der lebenden Datei:
 | CI | **CI-Kette**: GitHub Action / Pre-Commit-Hook für `npm run check`; `validate:bundesliga` als manuell ausgelöster Workflow (ggf. mit Headless-Lane) | klein | project.md §11 P4 |
 | AI-Flaky | **KI-Summary-Panel-Detektion flaky** (Beobachtung S9: 1/3 — Panel-Vorhandensein schwankt); Kandidat für R5/Canary-Schärfung | klein | Historie `docs/archive/next-2026-12.md` §7 |
 | A1 | **Cold-Start-Lock-Contention** (L7-Einzelfund: Cold-Samples 2/3 warteten 11–13,6 s auf `connect`, weil Deferred-Hintergrundjobs aus Sample 1 den Browser zu halten schienen) — Backlog-Kandidat, keine Zielwert-Verletzung | klein | Historie `docs/archive/next-2026-12.md` §7 |
-| V8 | **Abschluss-Smoke** aus `plan-refactor-v2.md`: `test:live "Volleyball"` + Engine-Parität (manuell), dann Plan archivieren oder mit Erledigt-Marker | klein | plan-refactor-v2.md §S8 |
 
 Weitere Backlog-Kandidaten (R4 Host-Fingerprint, R5 AI-Overview-`sources[]`,
 P1 Interstitial-Wall-Typ + Wall-Metriken): Backlog-Tabelle in
