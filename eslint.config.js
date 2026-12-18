@@ -65,6 +65,23 @@ export default tseslint.config(
 		},
 	},
 
+	// Tooling-Skripte (.mjs, außerhalb des tsconfig-Programms): reines Node-
+	// JS (z. B. tools/watch-agent.mjs) → Node-Globals, any/unused locker mit
+	// _-Konvention wie in den TS-Blöcken.
+	{
+		files: ["tools/**/*.mjs"],
+		languageOptions: {
+			ecmaVersion: 2024,
+			globals: { ...globals.node },
+		},
+		rules: {
+			"no-unused-vars": [
+				"error",
+				{ argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+			],
+		},
+	},
+
 	// Diagnose-Skripte (test/live.ts, test/offline.ts, test/debug-dom.ts):
 	// syntaktisches recommended, any locker.
 	{

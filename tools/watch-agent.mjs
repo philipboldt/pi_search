@@ -28,7 +28,6 @@ const outPath = path.join(outDir, `agent-${step}.out.log`);
 const jsonl = fs.createWriteStream(jsonlPath);
 const out = fs.createWriteStream(outPath);
 
-const isTTY = Boolean(process.stdout.isTTY);
 const COLS = () => (process.stdout.columns || 100);
 
 /** Kurze, eingekürzte Ein-Zeilen-Darstellung von Tool-Args. */
@@ -58,14 +57,12 @@ function line(prefix, text) {
 	return wrapped.map((w, i) => (i === 0 ? `${prefix}${w}` : `${pad}${w}`)).join("\n");
 }
 
-let turn = 0;
 let turnStarted = false;
 let currentTool = new Map(); // toolCallId -> toolName
 
 function onEvent(ev) {
 	switch (ev.type) {
 		case "turn_start":
-			turn += 1;
 			turnStarted = true;
 			break;
 

@@ -23,9 +23,14 @@ import { duckDuckGoSearch } from "./duckduckgo.js";
 import { applyDomainDedupe } from "./dedupe.js";
 import {
 	parseEngines, orchestrateEngines,
-	classifyStatus as classifyStatusLevel,
 	type EngineRunOutcome, type EngineRunner,
 } from "./engines.js";
+import {
+	classifyStatus as classifyStatusLevel,
+	deferredNote, droppedNote, deadlineCutNote,
+	smoothStatus as smoothCacheHitStatus, smoothEngines as smoothCacheHitEngines,
+	unresolvedGotoNote,
+} from "./status.js";
 import type { Page } from "playwright";
 import type {
 	EngineId, SearchOptions, SearchResponse, SearchResult, ParsedSerp,
@@ -47,18 +52,25 @@ const EXTRACT_RETRY_MS = 2_500;
  */
 export const GOTO_PHASE1_CAP_MS = 5_000;
 
-/** Re-Export (Q2): das Deferred-Info-Note-Muster lebt in engines.ts. */
-export { GOTO_DEFERRED_NOTE_RE } from "./engines.js";
+/**
+ * Re-Exports (Kompat): die Q2-Status-Semantik lebt seit S1 in
+ * src/status.ts (SSOT). Das Deferred-Info-Note-Muster und die
+ * Cache-Hit-Glättung bleiben als Import-Quelle von hier exportiert
+ * (test/q2-deferred-honesty.test.ts, tools/*) — API nach außen
+ * unverändert; die Re-Exports dürfen in einem späteren Schritt (V2)
+ * entfallen.
+ */
+export { GOTO_DEFERRED_NOTE_RE } from "./status.js";
+export { smoothCacheHitStatus, smoothCacheHitEngines };
 
 /**
- * Q2-Status-Klassifikation (unit-testbar, browserfrei): reine
- * Deferred-Notes (GOTO_DEFERRED_NOTE_RE, re-Export aus engines.ts)
- * sind Info-Notes — sie machen den Status NICHT degraded, bleiben
- * aber im Notes-Array (level "ok"). `degraded` nur, wenn zugleich
- * eine echte Teilausfall-Note vorliegt (canary drift, 0 Treffer,
- * Parse-/Deadline-Fehler, Engine-Ausfall …).
- * Level-Regel selbst lebt in engines.ts (dort wird der Level beim
- * Sektions-Aufbau gesetzt); hier nur die Response-Form (level+notes).
+ * Q2-Status-Klassifikation in Response-Form (level+notes): reine
+ * Deferred-Notes (GOTO_DEFERRED_NOTE_RE) sind Info-Notes — sie machen
+ * den Status NICHT degraded, bleiben aber im Notes-Array (level "ok").
+ * `degraded` nur, wenn zugleich eine echte Teilausfall-Note vorliegt
+ * (canary drift, 0 Treffer, Parse-/Deadline-Fehler, Engine-Ausfall …).
+ * Die Level-Regel selbst lebt in status.ts (SSOT); hier nur die
+ * Response-Form (level+notes, Notes-Array kopiert).
  */
 export function classifyStatus(
 	notes: string[],
@@ -67,46 +79,6 @@ export function classifyStatus(
 		level: classifyStatusLevel(notes),
 		notes: [...notes],
 	};
-}
-
-/**
- * Q2-Cache-Hit-Honesty (unit-testbar): der Snapshot trägt den Status
- * vom Suchzeitpunkt; ein späteres upgradeSnapshot() kann ihn nur gegen
- * „degraded“ GEGEGGLÄTTET haben. Reine deferred-only-Notes → level
- * "ok" (Notes bleiben als Info erhalten). KEIN Nachladen im Hotpath.
- * undefined (alte Snapshots ohne status) → undefined.
- */
-export function smoothCacheHitStatus(
-	status: SearchResponse["status"],
-): SearchResponse["status"] {
-	if (status === undefined) return undefined;
-	return {
-		level: classifyStatusLevel(status.notes),
-		notes: [...status.notes],
-	};
-}
-
-/**
- * Q2-Cache-Hit-Honesty für die engines-Sektionen (unit-testbar):
- * upgradeSnapshot() glättet nur den Top-Level-Status — die
- * engines.*-Sektionen tragen den Status vom Suchzeitpunkt weiter. Am
- * Cache-Hit wird jeder Sektions-Status mit derselben Regel geglättet
- * (deferred-only → "ok"); Sections/Notes bleiben sonst unangetastet.
- * undefined (alte Snapshots ohne engines) → undefined.
- */
-export function smoothCacheHitEngines(
-	engines: SearchResponse["engines"],
-): SearchResponse["engines"] {
-	if (engines === undefined) return undefined;
-	const out: NonNullable<SearchResponse["engines"]> = {};
-	for (const [id, section] of Object.entries(engines)) {
-		if (section === undefined) continue;
-		out[id as EngineId] = {
-			...section,
-			status: smoothCacheHitStatus(section.status) ?? section.status,
-		};
-	}
-	return out;
 }
 
 /**
@@ -651,7 +623,7 @@ async function assembleResults(
 	// mit Status-Note statt Wurf (status.level wird aus notes klassifiziert;
 	// Q2: deferred-only-Notes degradieren nicht mehr).
 	const cutPhase = run.deadline.cutPhase;
-	if (cutPhase) notes.push(`Deadline erreicht: ${cutPhase} abgeschnitten`);
+	if (cutPhase) notes.push(deadlineCutNote(cutPhase));
 	// Dedupliziert rechnen: "nicht auflösbar" = alles außer sofort-302
 	// und Deferred (L6: held/Timeout/Abbruch zählen als pending).
 	// Q2: Die Scope-Skips (phase1CandidateHrefs-Slice jenseits Top-N)
@@ -660,13 +632,13 @@ async function assembleResults(
 	const uniqueGoto = new Set(goto.hrefs);
 	const gotoFailed = uniqueGoto.size - goto.map.size - goto.resolved.pending.length;
 	if (goto.resolved.pending.length > 0) {
-		notes.push(`${goto.resolved.pending.length} /goto-Token deferred (Hintergrund-Job)`);
+		notes.push(deferredNote(goto.resolved.pending.length));
 	}
 	if (gotoFailed > 0) {
-		notes.push(`${gotoFailed} /goto-URL(s) nicht auflösbar (cite-Fallback)`);
+		notes.push(unresolvedGotoNote(gotoFailed));
 	}
 	if (parsed.stats.dropped > 0) {
-		notes.push(`${parsed.stats.dropped} Treffer ohne auflösbare URL verworfen`);
+		notes.push(droppedNote(parsed.stats.dropped));
 	}
 	if (parsed.stats.canary === "drift") {
 		notes.push(

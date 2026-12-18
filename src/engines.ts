@@ -1,3 +1,6 @@
+import {
+	classifyStatus, engineFailureNote, GOTO_DEFERRED_NOTE_RE,
+} from "./status.js";
 import type {
 	EngineId,
 	EngineSearchSection,
@@ -106,21 +109,13 @@ function toError(reason: unknown): Error {
 }
 
 /**
- * Status-Semantik (Q2, plan-search-quality.md): reine Deferred-Notes
- * („X /goto-Token(s) deferred (Hintergrund-Job)“) sind INFO-Notes —
- * die Tokens lösen im Hintergrund-Job ohnehin auf. Level "degraded"
- * nur bei mind. EINER echten Teilausfall-Note (canary drift, 0 Treffer,
- * Parse-/Deadline-Fehler, Engine-Ausfall, …). Notes-Array bleibt
- * unangetastet (Info-Notes bleiben sichtbar). Exportiert für Tests.
+ * Status-Semantik (Q2, plan-search-quality.md) lebt seit S1 in
+ * src/status.ts (SSOT): classifyStatus() + das Deferred-Info-Note-Muster
+ * GOTO_DEFERRED_NOTE_RE. Hier nur der Kompat-RE-EXPORT (test/* und
+ * search.ts importieren von hier) — entfällt in einem späteren Schritt
+ * (V2), sobald die Importstellen auf status.ts umgestellt sind.
  */
-export const GOTO_DEFERRED_NOTE_RE = /^\d+ \/goto-Token(s)? deferred \(Hintergrund-Job\)$/;
-
-/** Notes → Status-Level (Q2: deferred-only bleibt "ok"). */
-export function classifyStatus(
-	notes: string[],
-): "ok" | "degraded" {
-	return notes.some((n) => !GOTO_DEFERRED_NOTE_RE.test(n)) ? "degraded" : "ok";
-}
+export { classifyStatus, GOTO_DEFERRED_NOTE_RE };
 
 /**
  * Engine-Läufe parallel fahren und mergen: Promise.allSettled über alle
@@ -180,7 +175,7 @@ export async function orchestrateEngines(
 	for (const id of engines) {
 		if (id === reference || !failures.has(id) || refSection === undefined) continue;
 		refSection.status.notes.push(
-			`${id}: ${toError(failures.get(id)).message}`,
+			engineFailureNote(id, toError(failures.get(id)).message),
 		);
 		refSection.status.level = classifyStatus(refSection.status.notes);
 	}

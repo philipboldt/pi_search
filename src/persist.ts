@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
+import { classifyStatus, unresolvedGotoNote } from "./status.js";
 import type { SearchResponse } from "./types.js";
 import { CACHE_DIR } from "./paths.js";
 
@@ -228,25 +229,20 @@ export async function latestResponseJson(query: string): Promise<string | null> 
 	}
 }
 
-/** Status-Notes, die von (nicht/aufgelöst-en) /goto-Tokens handeln. */
+/**
+ * Status-Notes, die von (nicht/aufgelöst-en) /goto-Tokens handeln.
+ * Filter für den upgradeSnapshot()-Note-Korrekturen (grobe Teilmengen-
+ * Prüfung: matcht sowohl die deferred-Info-Notes als auch die
+ * unresolved-Notes — BEIDE werden nach dem Upgrade rausgesiebt und
+ * ggf. neu geschrieben). Verwandt, aber bewusst LOKAL: das ist ein
+ * anderes Muster als das SSOT-GOTO_DEFERRED_NOTE_RE in status.ts
+ * (das matcht NUR die exakte deferred-Note; see dort).
+ */
 const GOTO_NOTE_RE = /\/goto|deferred/i;
 
-/**
- * Reine Deferred-Info-Notes (Q2-Status-Semantik, plan-search-quality):
- * genau das Muster aus assembleResults()/engines.ts. Deferred-only =
- * kein echter Teilausfall → Level bleibt/ wird "ok" (die Notes selbst
- * bleiben sichtbar — nur der Level wird geglättet).
- */
-const DEFERRED_INFO_NOTE_RE = /^\d+ \/goto-Token(s)? deferred \(Hintergrund-Job\)$/;
-
-/**
- * Notes → Level (Q2): mind. eine nicht-deferred-Note → "degraded",
- * sonst "ok" (leere Notes auch). Spiegelt classifyStatus() in
- * engines.ts — hier nur für den Cache-Hit-Glättungs-Pfad.
- */
-function statusLevelFromNotes(notes: string[]): "ok" | "degraded" {
-	return notes.some((n) => !DEFERRED_INFO_NOTE_RE.test(n)) ? "degraded" : "ok";
-}
+// Q2-Status-Semantik (Notes → Level, deferred-only bleibt "ok") lebt
+// seit S1 in src/status.ts (SSOT, classifyStatus) — hier nur noch der
+// Aufruf im upgradeSnapshot()-Glättungs-Pfad.
 
 /**
  * Cacheden Snapshot nach der /goto-Auflösung nachrüsten (Deferred-Upgrade):
@@ -307,13 +303,14 @@ export async function upgradeSnapshot(
 				status.notes = status.notes.filter((n) => !GOTO_NOTE_RE.test(n));
 				if (unresolved > 0) {
 					status.notes.unshift(
-						`${unresolved} /goto-URL(s) nicht auflösbar (cite-Fallback)`,
+						unresolvedGotoNote(unresolved),
 					);
 				}
 			}
 			// "degraded" zurück auf "ok", wenn keine Notes mehr übrig sind;
-			// Q2: zusätzlich, wenn nur reine Deferred-Info-Notes übrig sind.
-			status.level = statusLevelFromNotes(status.notes);
+			// Q2: zusätzlich, wenn nur reine Deferred-Info-Notes übrig sind
+			// (SSOT: status.ts classifyStatus).
+			status.level = classifyStatus(status.notes);
 		}
 
 		// 3) Zurückschreiben (2-Space-JSON wie saveSnapshot).
