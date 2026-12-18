@@ -1,24 +1,32 @@
 /**
  * DOM-Extraktion für die DuckDuckGo-Suchergebnisseite.
  *
- * WICHTIG: Diese Datei ist bewusst „erasable TS" — Typen, Interfaces und
+ * WICHTIG: Diese Datei ist bewusst „erasable TS“ — Typen, Interfaces und
  * Annotationen werden von tsx/esbuild nur weggestrippt (tsconfig:
  * `erasableSyntaxOnly`), die Laufzeitstruktur bleibt identisch zu Plain JS.
  * Nur so serialisiert sich der Kernel für `page.evaluate()` sauber in den
  * Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt NUR
  * die übergebene Funktion — Module-Scope-Werte überleben die
  * Serialisierung nicht. Deshalb:
- *  - keine Imports (und im Kernel-Quelltext auch keine Module-Scope-
- *    Referenzen),
+ *  - keine Imports in KERNEL-RÜMPFEN (und damit auch keine Module-Scope-
+ *    Referenzen aus dem Kernel); der einzige Import unten (scrubKernel)
+ *    ist ein node-seitiger Top-Level-Aufruf beim Modul-Ladezeitpunkt und
+ *    überlebt die Serialisierung, weil page.evaluate nur den
+ *    Funktionsquelltext überträgt (Datenfluss-Doku: src/domKernel.ts).
  *  - DOM-Zugriffe strukturell typisiert (ElementLike unten — kein lib.dom,
  *    keine Node-Imports; gleiches Muster wie src/parserDom.ts).
+ *
+ * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts +
+ * ddgDom.ts): erasable Syntax only, keine Module-Scope-Konstanten in
+ * Kernel-Rümpfen, ein Kernel-Export pro Engine-Zweck, Scrub-Helpers nur
+ * node-seitig — gemeinsamer Ort + Begründung: src/domKernel.ts.
  *
  * ⚠ Transpiler-Warnung (geerbt aus R4, siehe parserDom.ts): tsx ≥ 4.21
  * minified seine Transform-Ausgabe (keepNames: true) und schiebt bei
  * TS-Dateien `__name(...)`-Helper-Aufrufe IN die Funktionsrümpfe.
  * page.evaluate serialisiert den Quelltext 1:1 in den Browser, wo
  * `__name` nicht existiert. Abhilfe: am Datei-Ende wird der Kernel über
- * scrubKernel() (geteilter Helper aus src/parser.ts) gescrubt und per
+ * scrubKernel() (geteilter Helper aus src/domKernel.ts) gescrubt und per
  * new Function wieder aufgebaut — der EXPORT ist deshalb ein eager
  * gebauter, bereinigter Kernel, nicht die Rohfunktion.
  *
@@ -231,13 +239,15 @@ function extractDdgSerpImpl(): RawDdgParseResult {
 // page.evaluate() gehen kann (selfenthaltender Browser-Quelltext).
 // ---------------------------------------------------------------------------
 
-import { scrubKernel } from "./parser.js";
+// Node-seitiger Import (top-level, nie im Kernel-Rumpf): gemeinsamer
+// __name-Scrub, SSOT src/domKernel.ts.
+import { scrubKernel } from "./domKernel.js";
 import type { DdgParseResult } from "./types.js";
 
 /**
  * DDG-SERP-Extraktions-Kernel: { results, stats } aus einem
  * page.evaluate-Rundlauf (src/duckduckgo.ts). Eager gebaut + bereinigt
- * (siehe Modul-Doc: __name-Falle, scrubKernel aus parser.ts).
+ * (siehe Modul-Doc: __name-Falle, scrubKernel aus domKernel.ts).
  */
 export const extractDdgSerp: () => Promise<DdgParseResult> =
 	scrubKernel<() => Promise<DdgParseResult>>(extractDdgSerpImpl.toString());

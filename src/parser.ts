@@ -13,7 +13,11 @@
  *    (keepNames: true) und schiebt bei TS-Dateien `__name(...)`-Helper-
  *    Aufrufe IN die Funktionsrümpfe (Plain JS blieb verschont).
  *    page.evaluate überträgt fn.toString() 1:1 in den Browser, wo
- *    `__name` nicht existiert („__name is not defined").
+ *    `__name` nicht existiert („__name is not defined"). Der Scrub
+ *    (Regex + new-Function-Rebuild) lebt einmalig in src/domKernel.ts
+ *    (`scrubKernel`) — gemeinsame SSOT mit parserDom.ts
+ *    (buildSerpExtractor) und ddgDom.ts (extractDdgSerp); Datenfluss-
+ *    Doku dort.
  *
  * Die Exporte sind deshalb EAGER gebaute, bereinigte Kernel (nicht Wrapper
  * mit Lazy-Scrub im Rumpf): search.ts/aiSearch.ts/Tests reichen sie direkt
@@ -29,24 +33,8 @@ import {
 	extractAiOverviewFromDom as extractAiImpl,
 	extractSerpFromDom as extractSerpImpl,
 } from "./parserDom.js";
+import { scrubKernel } from "./domKernel.js";
 import type { ParsedSerp, RawParseResult } from "./types.js";
-
-/**
- * Scrubbt die tsx-__name-Helper-Aufrufe aus einem Kernel-Quelltext und
- * baut ihn per new Function wieder auf. Läuft auf der Node-Seite (Modul-
- * Ladezeit) — der wiedergebaute Kernel ist selbstenthaltend und damit
- * serialisierungsfest.
- */
-export function scrubKernel<T>(source: string): T {
-	// Beabsichtigt (Modul-Doc oben): der gescrubte Kernel-Quelltext wird hier
-	// bewusst per new Function wieder aufgebaut, damit er selbstenthaltend und
-	// page.evaluate-serialisierungsfest ist.
-	// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Bewusster Kernel-Rebuild per new Function, Begründung: Kommentar + Modul-Doc oben.
-	const factory = new Function(
-		`return (${source.replace(/(?<=^|[;{}])[ \t]*__name\s*\([^()]*\);/g, "")});`,
-	) as () => T;
-	return factory();
-}
 
 /**
  * Treffer + Diagnose-Zähler aus dem SERP-DOM (einzelner Extraction-Kernel).

@@ -8,23 +8,34 @@
  * den Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt
  * NUR die übergebene Funktion — Module-Scope-Werte überleben die
  * Serialisierung nicht. Deshalb:
- *  - keine Imports (und im Kernel-Quelltext auch keine Module-Scope-
- *    Referenzen),
- *  - keine Helper-Konstanten im Module-Scope (NodeFilter-Konstanten als
- *    Literale 4/2/1 direkt in den Kerneln),
+ *  - keine Imports in KERNEL-RÜMPFEN (und damit auch keine Module-Scope-
+ *    Referenzen aus den Kerneln). Ausnahmen sind node-seitige Top-Level-
+ *    Aufrufer (der Import von stripNameHelpers aus src/domKernel.ts unten):
+ *    page.evaluate serialisiert nur den Funktionsquelltext, nicht das Modul,
+ *    also überleben solche Imports die Serialisierung — solang kein Rumpf
+ *    sie referenziert (Datenfluss-Doku: src/domKernel.ts).
+ *  - keine Helper-Konstanten im Module-Scope, die Kernel-Rümpfe
+ *    referenzieren (NodeFilter-Konstanten als Literale 4/2/1 direkt in
+ *    den Kerneln),
  *  - DOM-Zugriffe strukturell typisiert (ElementLike/TextLike unten —
  *    kein lib.dom, keine Node-Imports).
+ *
+ * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts +
+ * ddgDom.ts): erasable Syntax only, keine Module-Scope-Konstanten in
+ * Kernel-Rümpfen, ein Kernel-Export pro Engine-Zweck, Scrub-Helpers nur
+ * node-seitig — gemeinsamer Ort + Begründung: src/domKernel.ts.
  *
  * ⚠ Transpiler-Warnung (R4-Fund): tsx ≥ 4.21 minified seine Transform-Ausgabe
  * (keepNames: true, für ALLE Loader) und schiebt bei TS-Dateien zusätzlich
  * `__name(...)`-Helper-Aufrufe IN die Funktionsrümpfe (bei Plain JS blieb
  * der Rumpf unangetastet). page.evaluate serialisiert den Quelltext 1:1 in
- * den Browser, wo `__name` nicht existiert („__name is not defined").
- * Abhilfe: Der Kombi-Kernel unten schabt die Helper-Aufrufe per Source-Regex
- * wieder ab (stripTranspilerNameHelpers); für die Einzel-Kernels
+ * den Browser, wo `__name` nicht existiert („__name is not defined“).
+ * Abhilfe: Der Kombi-Kernel unten schabt die Helper-Aufrufe beim Verketten
+ * per stripNameHelpers (SSOT: src/domKernel.ts, node-seitiger Aufruf beim
+ * Modul-Ladezeitpunkt) wieder ab; für die Einzel-Kernels
  * (extractResultsFromDom/extractAiOverviewFromDom) stellt src/parser.ts
- * dieselbe Bereinigung beim Export her, bevor search.ts/aiSearch.ts/Tests
- * sie an page.evaluate weiterreichen.
+ * dieselbe Bereinigung beim Export her (scrubKernel aus domKernel.ts),
+ * bevor search.ts/aiSearch.ts/Tests sie an page.evaluate weiterreichen.
  *
  * Zwei Layout-Pässe:
  *  Pass 1 (aktuelles SERP, seit ~2024): jede organische Ergebnis-URL steckt in
@@ -535,34 +546,16 @@ export function extractAiOverviewFromDom(): string | null {
  * ist deren Composition — im Browser-Kontext sind die Quelltexte mit-
  * eingebettet, es gibt keine externen Referenzen.
  */
-/**
- * Scrubbt die von tsx/esbuild (keepNames) eingeschobenen `__name(...)`-Helper-
- * Aufrufe aus einem Kernel-Quelltext heraus. Nötig, WEIL tsx ≥ 4.21 seine
- * Transform-Ausgabe minified (keepNames: true) und die Helper-Aufrufe damit
- * im Funktionsrümpfe der Kernel landen — page.evaluate überträgt den
- * Quelltext 1:1 in den Browser, wo `__name` nicht existiert.
- *
- * Das Muster deckt die tsx-Statement-Form `__name(fn,"fn");` ab (abgegrenzt
- * durch Zeilenanfang, `;`, `{` oder `}`). `x = __name(...)`-Zuweisungen
- * (würden den Wert ersetzen) blieben unangetastet — sie kommen in den
- * tsx-Ausgaben der Kernel nicht vor.
- *
- * Exportiert für src/parser.ts: dort scrubbt dieselbe Logik (eigenständig,
- * ohne Import hierher — der kombi-Kernel unten bräuchte sonst eine
- * Referenz auf diesen Helper in seinem serialisierten Quelltext) die
- * Einzel-Kernel, bevor sie an page.evaluate gehen.
- */
-function stripTranspilerNameHelpers(source: string): string {
-	return source.replace(/(?<=^|[;{}])[ \t]*__name\s*\([^()]*\);/g, "");
-}
-
 // Bewusst new Function (statt handgeschrieben): verkettet die beiden
 // Kernel-Quelltexte zu einem einzigen, selbstenthaltenden Browser-Kernel.
+// stripNameHelpers (src/domKernel.ts) ist ein node-seitiger Top-Level-
+// Aufruf beim Modul-Ladezeitpunkt — kein Kernel-Rumpf referenziert ihn,
+// daher serialisierungsfest (siehe Kopf-Kommentar + domKernel.ts).
 // eslint-disable-next-line @typescript-eslint/no-implied-eval -- Bewusste Textverkettung der Kernel-Quelltexte, Begründung: Kommentar oben.
 const buildSerpExtractor = new Function(
 	`return async function extractSerpFromDom() {
-		const extractResults = ${stripTranspilerNameHelpers(extractResultsFromDom.toString())};
-		const extractAi = ${stripTranspilerNameHelpers(extractAiOverviewFromDom.toString())};
+		const extractResults = ${stripNameHelpers(extractResultsFromDom.toString())};
+		const extractAi = ${stripNameHelpers(extractAiOverviewFromDom.toString())};
 		const extracted = extractResults();
 		return {
 			results: extracted.results,
@@ -577,3 +570,7 @@ const buildSerpExtractor = new Function(
  * EINZELNES page.evaluate im Browser-Kontext (search.ts).
  */
 export const extractSerpFromDom: () => Promise<ParsedSerp> = buildSerpExtractor();
+
+// Node-seitiger Import (top-level, nie in einem Kernel-Rumpf): gemeinsamer
+// __name-Scrub, SSOT src/domKernel.ts.
+import { stripNameHelpers } from "./domKernel.js";

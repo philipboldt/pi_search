@@ -15,6 +15,7 @@ import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
 import { GoogleSearchError } from "./errors.js";
 import { saveSnapshot } from "./persist.js";
 import { searchLog } from "./log.js";
+import { makeStep } from "./runtime.js";
 
 const GOOGLE_HOME = "https://www.google.com/";
 const SEARCH_BOX = 'textarea[name="q"]';
@@ -49,11 +50,8 @@ async function googleAiSearchUnlocked(
 	if (!trimmed) throw new GoogleSearchError("Prompt darf nicht leer sein.");
 
 	const hl = options.language ?? "de";
-	/** Schritt melden + Abbruch prüfen. */
-	const step = (msg: string) => {
-		options.onProgress?.(msg);
-		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
-	};
+	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+	const step = makeStep({ onProgress: options.onProgress, signal: options.signal });
 
 	// Rate-Limit nur bei Cold-Start UND Frischprofil (S3/L9): wie in
 	// search.ts – Verbindung zuerst aufbauen, dann Profil-Gate,

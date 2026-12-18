@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext } from "playwright";
 import { PACKAGE_ROOT, PROFILE_DIR } from "./paths.js";
 import { config } from "./config.js";
 import { GoogleSearchError } from "./errors.js";
+import { sleep } from "./runtime.js";
 import { stealthInitScript } from "./stealth.js";
 
 /**
@@ -213,6 +214,5 @@ export async function stopBroker(): Promise<void> {
 	}
 }
 
-function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
+// sleep() kommt aus src/runtime.ts (S5/V5: Rand-Duplikat zusammengezogen);
+// die Poll-Schleifen oben ignorieren die "done"|"aborted"-Rückgabe.

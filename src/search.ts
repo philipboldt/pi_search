@@ -13,6 +13,7 @@ import {
 import { startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
 import { PhaseTracker } from "./phases.js";
+import { makeStep } from "./runtime.js";
 import { assertNoCaptchaPage, goToResultsPage, type SearchFilters } from "./navigate.js";
 import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
@@ -107,11 +108,8 @@ export async function googleSearch(
 
 	const numResults = Math.min(Math.max(options.numResults ?? 10, 1), NUM_RESULTS_MAX);
 	const hl = options.language ?? "de";
-	/** Schritt melden + Abbruch prüfen (Pi-Tool-Abbruch via Esc). */
-	const step = (msg: string) => {
-		options.onProgress?.(msg);
-		if (options.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
-	};
+	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+	const step = makeStep({ onProgress: options.onProgress, signal: options.signal });
 
 	const startedAt = Date.now();
 	const tracker = new PhaseTracker();

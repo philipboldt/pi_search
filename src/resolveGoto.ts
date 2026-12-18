@@ -1,5 +1,6 @@
 import { getBrowserContext } from "./browser.js";
 import { searchLog } from "./log.js";
+import { sleep } from "./runtime.js";
 
 /**
  * Node-seitige Auflösung von google.com/goto?url=CAES…-Redirects.
@@ -367,21 +368,8 @@ export async function mapLimit<T, R>(
 	return out;
 }
 
-/** Signal-fähiger Sleep: löst früh ab (abgebrochen) statt der vollen Dauer. */
-function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
-	if (signal?.aborted) return Promise.resolve("aborted");
-	return new Promise((resolve) => {
-		const timer = setTimeout(() => {
-			signal?.removeEventListener("abort", onAbort);
-			resolve("done");
-		}, ms);
-		function onAbort(): void {
-			clearTimeout(timer);
-			resolve("aborted");
-		}
-		signal?.addEventListener("abort", onAbort, { once: true });
-	});
-}
+// sleep() kommt aus src/runtime.ts (S5/V5: Rand-Duplikat zusammengezogen;
+// identische "done"|"aborted"-Semantik, hier als Basis gewählt).
 
 /** Ein in Phase 1 gehaltenes Token mit Due-Zeit (ms seit Epoch). */
 export interface PendingGoto {

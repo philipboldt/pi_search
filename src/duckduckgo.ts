@@ -3,6 +3,7 @@ import { extractDdgSerp } from "./ddgDom.js";
 import type { DeadlineController } from "./deadline.js";
 import { GoogleSearchError } from "./errors.js";
 import { PhaseTracker } from "./phases.js";
+import { makeStep, raceAbort } from "./runtime.js";
 import type { DdgParseResult, DdgParseStats, DdgResult } from "./types.js";
 
 /**
@@ -112,11 +113,8 @@ export async function duckDuckGoSearch(
 	const numResults = Math.min(Math.max(opts.numResults ?? 10, 1), 10);
 
 	const startedAt = Date.now();
-	/** Schritt melden + Abbruch prüfen (wie der step-Wrapper in search.ts). */
-	const step = (msg: string) => {
-		opts.onProgress?.(msg);
-		if (opts.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
-	};
+	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+	const step = makeStep({ onProgress: opts.onProgress, signal: opts.signal });
 
 	/** Wall-Time seit Lauf-Start (für alle Rückgabe-Pfade). */
 	const wallMs = (): number => Date.now() - startedAt;
@@ -223,19 +221,5 @@ function combinedSignal(
 	return only ?? AbortSignal.any(parts);
 }
 
-/**
- * Playwright-Promise gegen ein AbortSignal racing (goto/waitForSelector
- * haben KEIN signal-Option): Abbruch → GoogleSearchError, die Page stirbt
- * im finally. Listener wird nach Lauf Ende wieder abgehängt.
- */
-function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-	if (!signal) return promise;
-	if (signal.aborted) return Promise.reject(new GoogleSearchError("Abgebrochen (Signal)."));
-	return new Promise<T>((resolve, reject) => {
-		const onAbort = () => reject(new GoogleSearchError("Abgebrochen (Signal)."));
-		signal.addEventListener("abort", onAbort, { once: true });
-		promise.then(resolve, reject).finally(() => {
-			signal.removeEventListener("abort", onAbort);
-		});
-	});
-}
+// raceAbort() + step-Factory leben seit S5/V5 in src/runtime.ts
+// (Rand-Duplikat zusammengezogen; Signatur/Message unverändert).
