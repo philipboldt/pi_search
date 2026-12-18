@@ -44,6 +44,11 @@
  *     mit den Session-Cookies des Chrome-Profils auf.
  *  4. <cite>-Brotkrumen: "https://x.de › a › b" -> https://x.de/a/b
  *     (abgeschnittene/mittlere "…"-Segmente fallen auf die Domain zurück)
+ *  5. keine URL (Q1-Rettung, plan-search-quality): Einträge ohne
+ *     auflösbare URL werden NICHT mehr hart verworfen, sondern mit
+ *     url: "" und resolvedVia: "title" bis zum Ende durchgereicht
+ *     (Position + Titel/Snippet gehen nicht verloren). Verworfen werden
+ *     sie nur noch, wenn auch Titel UND Snippet leer sind.
  *
  * Extraktions-Kernels (drei, alle selbstenthaltend):
  *  - extractResultsFromDom():   nur SERP-Treffer + Diagnose-Zähler
@@ -114,12 +119,13 @@ declare const location: { href: string };
 // ---------------------------------------------------------------------------
 
 /** Auflösungs-Pfad einer Ergebnis-URL (Spiegel von types.ts#ResolvedVia). */
-type ViaKind = "direct" | "url-q" | "goto" | "cite";
+type ViaKind = "direct" | "url-q" | "goto" | "cite" | "title";
 
 /** Ein roher Suchtreffer, wie aus dem DOM extrahiert. */
 interface RawResult {
 	title: string;
 	snippet: string;
+	/** Ziel-URL; "" bei URL-losen Rettungen (resolvedVia: "title", Q1). */
 	url: string;
 	/** Auflösungs-Pfad der URL (Diagnostik). */
 	resolvedVia: ViaKind;
@@ -138,7 +144,11 @@ interface RawResult {
 interface ParseStats {
 	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
 	entries: number;
-	/** Einträge ohne auflösbare URL (verworfen). */
+	/**
+	 * Einträge ohne auflösbare URL, die auch Titel UND Snippet leer hatten
+	 * (verworfen). URL-lose Einträge mit Text werden als resolvedVia:
+	 * "title" gerettet (Q1) und zählen nicht mehr mit.
+	 */
 	dropped: number;
 	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
 	gotoPending: number;
@@ -163,9 +173,11 @@ interface ParsedSerp {
 /**
  * Extrahiert Suchtreffer (Link + Titel + Snippet) aus dem SERP-DOM.
  * @returns Trefferliste + Diagnose-Zähler.
- *   stats: Diagnose-Zähler — entries (gesammelte Einträge), dropped (ohne
- *   auflösbare URL verworfen), gotoPending (/goto-Kandidaten, werden
- *   node-seitig aufgelöst), canary (Selector-Drift-Screening).
+ *   stats: Diagnose-Zähler — entries (gesammelte Einträge), dropped
+ *   (ohne auflösbare URL UND ohne Titel/Snippet verworfen; URL-lose
+ *   Einträge mit Text werden als resolvedVia "title" gerettet),
+ *   gotoPending (/goto-Kandidaten, werden node-seitig aufgelöst),
+ *   canary (Selector-Drift-Screening).
  */
 // Bewusst SYNCHRON (kein async): Reiner DOM-Lesepfad ohne eigene Asynchronität.
 // Der page.evaluate-Contract bleibt trotzdem Promise-förmig (Evaluate/Caller
@@ -272,7 +284,8 @@ export function extractResultsFromDom(): RawParseResult {
 		// 1) Dediziertes Snippet-Element im Ergebnis-Block. .VwiC3b ist die
 		//    klassische, jahrelang stabile Klasse; div.s/div.ITZIwc/span.aCOpRe
 		//    sind Fallback-Kandidaten (crawl4ai-Fallback-Liste) für A/B-Layouts.
-		const root = anchor.closest("[data-hveid]") || anchor.parentElement;
+		const block = anchor.closest("[data-hveid]");
+		const root = block || anchor.parentElement;
 		if (root) {
 			const el = root.querySelector(
 				".VwiC3b, div[data-sncf] .VwiC3b, div.s, div.ITZIwc, span.aCOpRe",
@@ -284,10 +297,15 @@ export function extractResultsFromDom(): RawParseResult {
 		}
 		// 2) Heuristik: Text des umgebenden Containers ohne Titel, cite,
 		//    Übersetzungs-Link, Site-Name und Meta-Zeile ("· vor 8 Monaten").
+		//    Q1: Liegt der Anker in einem data-hveid-Block, bleibt die
+		//    Heuristik IM Block — sonst würde ein titel-loser Anker (Q1
+		//    sammelt sie jetzt auch) den Text der ganzen Seite — inklusive
+		//    benachbarter Ergebnisblöcke — als „Snippet“ zurücksammeln.
 		const cite = anchor.querySelector("cite");
 		const citeText = normText(cite ? cite.textContent : "");
-		let node: ElementLike | null = anchor.parentElement;
-		for (let depth = 0; depth < 6 && node; depth++, node = node.parentElement) {
+		let node: ElementLike | null = root;
+		const maxDepth = block ? 1 : 6;
+		for (let depth = 0; depth < maxDepth && node; depth++, node = node.parentElement) {
 			let text = normText(node.textContent);
 			if (citeText.length > 4) text = text.split(citeText).join(" ");
 			text = text.split(title).join(" ");
@@ -317,9 +335,15 @@ export function extractResultsFromDom(): RawParseResult {
 	const seenTitles = new Set<string>();
 
 	function pushEntry(anchor: ElementLike, title: string): void {
-		if (!title || title.length < 2) return;
-		if (seenTitles.has(title)) return;
-		seenTitles.add(title);
+		// Q1: auch AnKER OHNE Titel sammeln (nur mit href), damit der finale
+		// Verwerfungspfad "Titel UND Snippet leer" überhaupt sehen kann;
+		// ohne Titel UND ohne href ist nichts Verwertbares da.
+		if (title && title.length < 2) return;
+		if (!title && !anchor.getAttribute("href")) return;
+		if (title) {
+			if (seenTitles.has(title)) return;
+			seenTitles.add(title);
+		}
 		const raw = anchor.getAttribute("href") || "";
 		const direct = resolveDirectUrl(anchor);
 		const needsGoto = isGotoHref(anchor);
@@ -383,15 +407,33 @@ export function extractResultsFromDom(): RawParseResult {
 	const results: RawResult[] = [];
 	const seenUrls = new Set<string>();
 	for (const e of entries) {
-		if (!e.url || seenUrls.has(e.url)) {
-			if (!e.url) stats.dropped++; // ohne URL unvermeidbar verworfen
+		const snippet = findSnippet(e.anchor, e.title);
+		if (!e.url) {
+			// Q1-Rettung (plan-search-quality): Eintrag ohne auflösbare
+			// URL — bisher stats.dropped++ (hart verworfen). Jetzt nur noch
+			// verwerfen, wenn auch Titel UND Snippet leer sind; sonst mit
+			// url: "" + resolvedVia: "title" bis zum Ende durchreichen.
+			if (!e.title && !snippet) {
+				stats.dropped++;
+				continue;
+			}
+			results.push({
+				title: e.title,
+				url: "",
+				snippet,
+				resolvedVia: "title",
+				// gotoHref travels trotzdem mit: löst search.ts node-seitig
+				// (Phase 1/Deferred) auf, upgraded die leere URL sotto voce.
+				gotoHref: e.needsGoto ? e.anchor.href : undefined,
+			});
 			continue;
 		}
+		if (seenUrls.has(e.url)) continue;
 		seenUrls.add(e.url);
 		results.push({
 			title: e.title,
 			url: e.url,
-			snippet: findSnippet(e.anchor, e.title),
+			snippet,
 			resolvedVia: e.via,
 			gotoHref: e.needsGoto ? e.anchor.href : undefined,
 		});

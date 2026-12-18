@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+	<body>
+		<div id="search">
+			<!-- Block 1: direktes href (normaler Treffer) -->
+			<div data-hveid="B1">
+				<div class="yuRUbf">
+					<a jsname="UWckNb" href="https://example.com/one">
+						<h3>Rescue Direct Title</h3>
+						<cite>https://example.com › one</cite>
+					</a>
+				</div>
+				<div data-sncf="1">
+					<div class="VwiC3b">
+						Erster Treffer mit direktem href — dient als Anker, dass der
+						Pass-1-Pfad im Q1-Fixture weiterhin sauber funktioniert.
+					</div>
+				</div>
+			</div>
+
+			<!-- Block 2: /goto + Nicht-URL-Cite, ABER Titel + Snippet vorhanden
+			     -> Q1-Rettung: url: "" + resolvedVia: "title" (nicht mehr
+			     hart verworfen wie im Block 3 von serp2.html) -->
+			<div data-hveid="B2">
+				<div class="yuRUbf">
+					<a jsname="UWckNb" href="/goto?url=CAESbQHEIkXXcAlfkz9i8lv9IWFBM0g1">
+						<h3>Gamma Reddit Rescue Title</h3>
+						<cite>5 Kommentare · vor 2 Monaten</cite>
+					</a>
+				</div>
+				<div data-sncf="1">
+					<div class="VwiC3b">
+						Zweiter Treffer im Foren-Stil: ohne auflösbaren goto-Redirect
+						und ohne cite-URL, dafür mit Titel und Snippet — muss als
+						resolvedVia title mit leerer URL durchgereicht werden.
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Block 3: Anker MIT href, aber ohne h3-Titel und ohne Snippet-Text
+		     (außerhalb #search, damit die Snippet-Heuristik nicht nach oben
+		     in fremde Texte wandert) -> Verwerfung: Titel UND Snippet leer.
+		     Der Kernel sammelt den Anker (href da), verwirft ihn aber erst
+		     im finalen Pfad (stats.dropped: 1). -->
+		<div data-hveid="B3">
+			<div class="yuRUbf">
+				<a jsname="UWckNb" href="/goto?url=CAEScQHEIkXXL7KlOlYEO2CnTJzM"></a>
+			</div>
+		</div>
+	</body>
+</html>

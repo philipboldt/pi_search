@@ -44,6 +44,8 @@ type SearchToolDetails = SearchResponse & { error?: string };
 const RESULT_ITEM_SCHEMA = Type.Object({
 	position: Type.Number(),
 	title: Type.String(),
+	// url bleibt String: bei URL-losen Rettungen (Q1) ist es "" — der
+	// Treffer wird über Titel/Snippet gerettet (resolvedVia: "title").
 	url: Type.String(),
 	snippet: Type.String(),
 	resolvedVia: Type.Optional(Type.String()),
@@ -158,7 +160,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
 			numResults: Type.Optional(
-				Type.Number({ description: "Maximale Anzahl Treffer (1–10, Standard 10)." }),
+				Type.Number({ description: "Maximale Anzahl Treffer (1–20, Standard 10)." }),
 			),
 			language: Type.Optional(
 				Type.String({ description: "Sprachparameter für Google, z. B. 'de' oder 'en'. Standard 'de'." }),

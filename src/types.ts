@@ -3,6 +3,12 @@ export interface SearchResult {
 	/** Position in der Ergebnisliste, beginnend bei 1. */
 	position: number;
 	title: string;
+	/**
+	 * Ziel-URL des Treffers. Darf `""` sein: ein Treffer ohne auflösbare
+	 * URL, aber mit Titel/Snippet, wird als Teiltreffer RETTET
+	 * (resolvedVia: "title") statt verworfen — Position und Text gehen
+	 * trotzdem verloren.
+	 */
 	url: string;
 	snippet: string;
 	/**
@@ -12,6 +18,8 @@ export interface SearchResult {
 	 *  - "goto":   /goto-CAES-Blob node-seitig mit Chrome-Session-Cookies
 	 *             aufgelöst (src/resolveGoto.ts)
 	 *  - "cite":   <cite>-Brotkrume als Fallback (goto fehlgeschlagen)
+	 *  - "title":  keine auflösbare URL (url = "") — der Treffer wird
+	 *             allein über Titel + Snippet gerettet (Q1, plan-search-quality)
 	 */
 	resolvedVia?: ResolvedVia;
 	/**
@@ -23,8 +31,8 @@ export interface SearchResult {
 	gotoHref?: string;
 }
 
-/** Auflösungs-Pfad einer Ergebnis-URL. */
-type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
+/** Auflösungs-Pfad einer Ergebnis-URL ("title" = URL-lose Rettung, url = ""). */
+type ResolvedVia = "direct" | "url-q" | "goto" | "cite" | "title";
 
 /**
  * Ein roher Suchtreffer, wie aus dem DOM extrahiert (parserDom.ts).
@@ -34,6 +42,7 @@ type ResolvedVia = "direct" | "url-q" | "goto" | "cite";
  */
 interface RawResult {
 	title: string;
+	/** Ziel-URL; `""` bei URL-losen Rettungen (resolvedVia: "title"). */
 	url: string;
 	snippet: string;
 	/** Auflösungs-Pfad der URL (Diagnostik). */
@@ -50,7 +59,11 @@ interface RawResult {
 interface ParseStats {
 	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
 	entries: number;
-	/** Einträge ohne auflösbare URL (verworfen). */
+	/**
+	 * Einträge ohne auflösbare URL, die auch TITEL UND SNIPPET leer hatten
+	 * (verworfen). URL-lose Einträge mit Text werden als resolvedVia:
+	 * "title" gerettet und zählen nicht mehr mit.
+	 */
 	dropped: number;
 	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
 	gotoPending: number;
@@ -229,7 +242,7 @@ export interface DdgResult {
 }
 
 export interface SearchOptions {
-	/** Maximale Anzahl Treffer (1–10, Standard 10). */
+	/** Maximale Anzahl Treffer (1–20, Standard 10). */
 	numResults?: number;
 	/** Sprachparameter für Google (z. B. "de", "en"). Standard "de". */
 	language?: string;

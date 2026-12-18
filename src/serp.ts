@@ -45,15 +45,23 @@ export async function waitForSerpReadiness(page: Page, capMs: number): Promise<v
 	}
 }
 
-/** Scroll-Fastpath-Schwellen (L2): Runden-Cap + Early-Exit-Schwelle. */
-const SCROLL_MAX_ROUNDS = 3;
-const SCROLL_FAST_PATH_MIN_HITS = 10;
+/**
+ * Scroll-Fastpath-Schwellen (L2): Runden-Cap + Early-Exit-Schwelle.
+ * Exportiert für die Konstanten-Tests (test/search-quality.test.ts).
+ * Q1 (plan-search-quality): Cap 3→5 (mehr Slots wollen gescrollt werden)
+ * und Fastpath-Schwelle 10→15 (der Early-Exit greift erst, wenn wirklich
+ * viel da ist — sonst können 10 Treffer bei 20 gewollten slots zu früh
+ * abschneiden).
+ */
+export const SCROLL_MAX_ROUNDS = 5;
+export const SCROLL_FAST_PATH_MIN_HITS = 15;
 
 /**
  * Scroll-Schleife für Lazy-Loaded Results (Fastpath, L2): scrollt
  * weiter, bis die Treffer-Zahl stabil bleibt. Ab SCROLL_FAST_PATH_MIN_HITS
- * Treffern genügt EINE stabile Runde, sonst zwei; Runden-Cap 3,
- * Warte-Fenster pro Runde 300–600 ms (vorher 700–1900).
+ * Treffern genügt EINE stabile Runde, sonst zwei; Runden-Cap
+ * SCROLL_MAX_ROUNDS (5), Warte-Fenster pro Runde 300–600 ms
+ * (vorher 700–1900).
  *
  * @param remaining L4-Deadline-Check: pro Runde wird das restliche
  *         Budget abgefragt; ist es ≤ 0, bricht die Schleife ab.
@@ -67,7 +75,8 @@ export async function scrollUntilResultsStabilize(
 	for (let round = 0; round < SCROLL_MAX_ROUNDS; round++) {
 		// Deadline (L4): keine weiteren Scroll-Runden mehr.
 		if (remaining() <= 0) return;
-		// Ab 10 Treffern ist der SERP i. d. R. komplett gerendert.
+		// Ab SCROLL_FAST_PATH_MIN_HITS Treffern ist der SERP i. d. R.
+		// komplett gerendert.
 		const requiredStable = lastCount >= SCROLL_FAST_PATH_MIN_HITS ? 1 : 2;
 		await humanScroll(page);
 		await page.waitForTimeout(300 + Math.floor(Math.random() * 300));

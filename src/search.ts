@@ -18,6 +18,7 @@ import {
 } from "./serp.js";
 import { registerShutdownHooks as registerShutdownHooksInState } from "./state.js";
 import { duckDuckGoSearch } from "./duckduckgo.js";
+import { applyDomainDedupe } from "./dedupe.js";
 import {
 	parseEngines, orchestrateEngines, type EngineRunOutcome, type EngineRunner,
 } from "./engines.js";
@@ -39,6 +40,13 @@ const EXTRACT_RETRY_MS = 2_500;
  * resolveGotoTargets selbst.
  */
 const GOTO_PHASE1_CAP_MS = 3_000;
+
+/**
+ * Obere Schranke von options.numResults (Q1, plan-search-quality:
+ * Cap 10→20 — Cast-/Listen-Queries wollen 15–20 Slots). Exportiert
+ * für die Konstanten-Tests (test/search-quality.test.ts).
+ */
+export const NUM_RESULTS_MAX = 20;
 
 /** Alles, was die einzelnen Such-Phasen gemeinsam brauchen (Durchreich-Objekt). */
 interface SearchRun {
@@ -101,7 +109,7 @@ export async function googleSearch(
 	const trimmed = query.trim();
 	if (!trimmed) throw new GoogleSearchError("Query darf nicht leer sein.");
 
-	const numResults = Math.min(Math.max(options.numResults ?? 10, 1), 10);
+	const numResults = Math.min(Math.max(options.numResults ?? 10, 1), NUM_RESULTS_MAX);
 	const hl = options.language ?? "de";
 	/** Schritt melden + Abbruch prüfen (Pi-Tool-Abbruch via Esc). */
 	const step = (msg: string) => {
@@ -384,8 +392,9 @@ async function serpPhase(run: SearchRun, page: Page): Promise<void> {
 	run.tracker.end("serp-wait", serpSelectorCap < SERP_SELECTOR_CAP_MS);
 	run.deadline.notePhase("serp-wait");
 
-	// Lazy-Loading (L2): max. 3 Scroll-Runden; ab 10 Treffern genügt
-	// EINE stabile Runde. Pro Runde prüft die Schleife das Rest-Budget (L4).
+	// Lazy-Loading (L2): max. SCROLL_MAX_ROUNDS Scroll-Runden; ab
+	// SCROLL_FAST_PATH_MIN_HITS Treffern genügt EINE stabile Runde.
+	// Pro Runde prüft die Schleife das Rest-Budget (L4).
 	run.step("SERP scrollen (Fastpath)…");
 	run.tracker.start();
 	// Arrow-Wrapper statt unbundled `run.deadline.remainingMs` (this-Bindung
@@ -450,6 +459,41 @@ async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolu
 }
 
 /**
+ * Treffer-Mapping: RawResult[] (Parser) → SearchResult[] (Positionen,
+ * Domain-Dedupe, numResults-Cap). Eigene exportierte Funktion (Q1),
+ * damit das Mapping ohne Browser unit-testbar ist (test/search-quality.test.ts).
+ *
+ * - Goto-Ziele aus gotoMap (Phase 1) werden eingezogen (resolvedVia "goto").
+ * - Domain-Dedupe (src/dedupe.ts): pro Domain max. 2 Treffer, Rest
+ *   rutscht nach hinten — läuft VOR dem Slice, damit Duplicates keine
+ *   Slots fressen (Reihenfolge der besten Treffer bleibt stabil).
+ * - URL-lose Rettungen (resolvedVia "title", url: "") behalten ihre
+ *   Position; SearchResult.url darf "" sein.
+ */
+export function mapParsedResults(
+	rawResults: ParsedSerp["results"],
+	numResults: number,
+	gotoMap: Map<string, string>,
+): SearchResult[] {
+	const mapped = rawResults.map((r) => {
+		const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
+		const resolvedVia = target ? ("goto" as const) : r.resolvedVia;
+		return {
+			title: r.title,
+			url: target ?? r.url,
+			snippet: r.snippet,
+			// exactOptionalPropertyTypes: resolvedVia/gotoHref nur mitschreiben,
+			// wenn gesetzt; der Deferred-Job findet die Zuordnung über gotoHref.
+			...(resolvedVia !== undefined ? { resolvedVia } : {}),
+			...(r.gotoHref ? { gotoHref: r.gotoHref } : {}),
+		};
+	});
+	return applyDomainDedupe(mapped)
+		.slice(0, numResults)
+		.map((r, i) => ({ ...r, position: i + 1 }));
+}
+
+/**
  * Treffer-Mapping + Graceful-Degrade-Notes: Teilausfälle werden
  * annotiert statt geworfen. Nur ein komplett ungerendertes SERP ist
  * ein echter Fehler.
@@ -460,21 +504,7 @@ async function assembleResults(
 	parsed: ParsedSerp,
 	goto: GotoResolution,
 ): Promise<{ results: SearchResult[]; notes: string[] }> {
-	const gotoMap = goto.map;
-	const results: SearchResult[] = parsed.results.slice(0, run.numResults).map((r, i) => {
-		const target = r.gotoHref ? gotoMap.get(r.gotoHref) : undefined;
-		const resolvedVia = target ? ("goto" as const) : r.resolvedVia;
-		return {
-			position: i + 1,
-			title: r.title,
-			url: target ?? r.url,
-			snippet: r.snippet,
-			// exactOptionalPropertyTypes: resolvedVia/gotoHref nur mitschreiben,
-			// wenn gesetzt; der Deferred-Job findet die Zuordnung über gotoHref.
-			...(resolvedVia !== undefined ? { resolvedVia } : {}),
-			...(r.gotoHref ? { gotoHref: r.gotoHref } : {}),
-		};
-	});
+	const results = mapParsedResults(parsed.results, run.numResults, goto.map);
 
 	const notes: string[] = [];
 	// Deadline-Note (L4): erste überschnittene Phase — Teilergebnis
@@ -484,7 +514,7 @@ async function assembleResults(
 	// Dedupliziert rechnen: "nicht auflösbar" = alles außer sofort-302
 	// und Deferred (L6: held/Timeout/Abbruch zählen als pending).
 	const uniqueGoto = new Set(goto.hrefs);
-	const gotoFailed = uniqueGoto.size - gotoMap.size - goto.resolved.pending.length;
+	const gotoFailed = uniqueGoto.size - goto.map.size - goto.resolved.pending.length;
 	if (goto.resolved.pending.length > 0) {
 		notes.push(`${goto.resolved.pending.length} /goto-Token deferred (Hintergrund-Job)`);
 	}
