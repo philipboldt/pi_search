@@ -232,6 +232,23 @@ export async function latestResponseJson(query: string): Promise<string | null> 
 const GOTO_NOTE_RE = /\/goto|deferred/i;
 
 /**
+ * Reine Deferred-Info-Notes (Q2-Status-Semantik, plan-search-quality):
+ * genau das Muster aus assembleResults()/engines.ts. Deferred-only =
+ * kein echter Teilausfall → Level bleibt/ wird "ok" (die Notes selbst
+ * bleiben sichtbar — nur der Level wird geglättet).
+ */
+const DEFERRED_INFO_NOTE_RE = /^\d+ \/goto-Token(s)? deferred \(Hintergrund-Job\)$/;
+
+/**
+ * Notes → Level (Q2): mind. eine nicht-deferred-Note → "degraded",
+ * sonst "ok" (leere Notes auch). Spiegelt classifyStatus() in
+ * engines.ts — hier nur für den Cache-Hit-Glättungs-Pfad.
+ */
+function statusLevelFromNotes(notes: string[]): "ok" | "degraded" {
+	return notes.some((n) => !DEFERRED_INFO_NOTE_RE.test(n)) ? "degraded" : "ok";
+}
+
+/**
  * Cacheden Snapshot nach der /goto-Auflösung nachrüsten (Deferred-Upgrade):
  *  - hat ein Result ein `gotoHref`, das in `resolutions` (href → Ziel-URL)
  *    vorkommt → `url` auf die Ziel-URL setzen, `resolvedVia = "goto"`
@@ -239,6 +256,11 @@ const GOTO_NOTE_RE = /\/goto|deferred/i;
  *    auflösbar" / "deferred") entfernen bzw. mit der restlichen
  *    Unresolved-Anzahl neu schreiben; `status.level` von "degraded"
  *    zurück auf "ok", wenn keine Notes mehr übrig sind
+ *  - Q2-Cache-Hit-Honesty (Befund): war der Level "degraded" und
+ *    tragen ÜBERLEBENDE Notes ausschließlich reine Deferred-Info-
+ *    Notes, wird der Level ebenfalls auf "ok" geglättet (deferred-
+ *    only = Info, keine echte Teilausfall-Note) — Notes bleiben
+ *    erhalten, nur der Level ändert sich. KEIN Nachladen im Hotpath.
  *  - mit 2-Space-JSON zurückschreiben (wie saveSnapshot)
  *
  * Darf nie kippen: Leseparse-/Schreibfehler werden geschluckt (null).
@@ -289,8 +311,9 @@ export async function upgradeSnapshot(
 					);
 				}
 			}
-			// "degraded" zurück auf "ok", wenn keine Notes mehr übrig sind.
-			if (status.notes.length === 0) status.level = "ok";
+			// "degraded" zurück auf "ok", wenn keine Notes mehr übrig sind;
+			// Q2: zusätzlich, wenn nur reine Deferred-Info-Notes übrig sind.
+			status.level = statusLevelFromNotes(status.notes);
 		}
 
 		// 3) Zurückschreiben (2-Space-JSON wie saveSnapshot).

@@ -30,7 +30,8 @@ import type {
  *    Ausfall bei ddg-only) → orchestrateEngines wirft weiter.
  *  - Nicht-Referenz fällt aus → Google-Sektion steht allein weiter, die
  *    Sektion der Referenz bekommt die Status-Note
- *    "<engine>: <Grund>" und level "degraded".
+ *    "<engine>: <Grund>" und level "degraded" (Q2: via classifyStatus —
+ *    eine deferred-only-Note allein degradiert nicht mehr).
  *  - aiSummary: nur die Google-Engine liefert sie — der Runner setzt das
  *    Feld (string | null), der DDG-Runner lässt es weg; die Sektion
  *    übernimmt das Feld nur, wenn der Runner es gesetzt hat.
@@ -105,6 +106,23 @@ function toError(reason: unknown): Error {
 }
 
 /**
+ * Status-Semantik (Q2, plan-search-quality.md): reine Deferred-Notes
+ * („X /goto-Token(s) deferred (Hintergrund-Job)“) sind INFO-Notes —
+ * die Tokens lösen im Hintergrund-Job ohnehin auf. Level "degraded"
+ * nur bei mind. EINER echten Teilausfall-Note (canary drift, 0 Treffer,
+ * Parse-/Deadline-Fehler, Engine-Ausfall, …). Notes-Array bleibt
+ * unangetastet (Info-Notes bleiben sichtbar). Exportiert für Tests.
+ */
+export const GOTO_DEFERRED_NOTE_RE = /^\d+ \/goto-Token(s)? deferred \(Hintergrund-Job\)$/;
+
+/** Notes → Status-Level (Q2: deferred-only bleibt "ok"). */
+export function classifyStatus(
+	notes: string[],
+): "ok" | "degraded" {
+	return notes.some((n) => !GOTO_DEFERRED_NOTE_RE.test(n)) ? "degraded" : "ok";
+}
+
+/**
  * Engine-Läufe parallel fahren und mergen: Promise.allSettled über alle
  * konfigurierten Runner, dann Sektions-Aufbau + Referenz-Zuordnung +
  * Degrade-Notes (Regeln im Modul-Kopf).
@@ -138,7 +156,7 @@ export async function orchestrateEngines(
 				// (Google: string | null; DDG: weggelassen).
 				...(o.aiSummary !== undefined ? { aiSummary: o.aiSummary } : {}),
 				status: {
-					level: o.notes.length > 0 ? ("degraded" as const) : ("ok" as const),
+					level: classifyStatus(o.notes),
 					notes: [...o.notes],
 				},
 				phaseTimings: o.phaseTimings,
@@ -164,7 +182,7 @@ export async function orchestrateEngines(
 		refSection.status.notes.push(
 			`${id}: ${toError(failures.get(id)).message}`,
 		);
-		refSection.status.level = "degraded";
+		refSection.status.level = classifyStatus(refSection.status.notes);
 	}
 
 	return { sections, reference };

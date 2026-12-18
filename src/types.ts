@@ -97,10 +97,28 @@ export interface ParsedSerp {
  * Teilausfälle (z. B. unverlösbare /goto-Tokens, Treffer ohne URL)
  * machen die Suche nicht kaputt, sondern werden hier annotiert –
  * Vorbild: pi-webaio `googleStatus`.
+ *
+ * Status-Semantik (Q2, plan-search-quality.md — Deferred-Honesty):
+ *  - `level: "degraded"` bedeutet ECHTER Teilausfall: canary drift,
+ *    0 Treffer trotz SERP, Parse-/Deadline-Fehler, verlorene Engine,
+ *    nicht auflösbare /goto-URLs (cite-Fallback), verworfene Treffer.
+ *  - Reine Deferred-Notes („X /goto-Token(s) deferred
+ *    (Hintergrund-Job)“) sind INFO: die Tokens lösen im Hintergrund-
+ *    Job ohnehin auf. Sie machen den Status NICHT degraded — level
+ *    bleibt "ok" und die Note steht trotzdem im Array (sichtbar,
+ *    aber nicht bewertend). Maßgeblich ist die Klassifikation
+ *    engines.ts classifyStatus() / search.ts classifyStatus().
+ *  - Cache-Hit-Honesty (Q2): ein Snapshot kann durch upgradeSnapshot()
+ *    geglättet sein; der Cache-Hit-Pfad glätzt den Level zusätzlich
+ *    (search.ts smoothCacheHitStatus()) — kein Nachladen im Hotpath.
  */
-interface SearchStatus {
+export interface SearchStatus {
 	level: "ok" | "degraded";
-	/** Menschlich lesbare Diagnose-Hinweise (leer bei "ok"). */
+	/**
+	 * Menschlich lesbare Diagnose-Hinweise (leer bei "ok"). Dürfen
+	 * auch bei "ok" Einträge tragen (Q2: reine deferred-Notes sind
+	 * Info-Notes und degradieren den Level nicht mehr).
+	 */
 	notes: string[];
 }
 
@@ -149,7 +167,10 @@ export interface EngineSearchSection {
 	 * Google setzt string | null.
 	 */
 	aiSummary?: string | null;
-	/** Qualitäts-Status dieser Engine (degraded bei Teilausfall/Notes). */
+	/**
+	 * Qualitäts-Status dieser Engine (Q2-Semantik: degraded nur bei
+	 * echten Teilausfällen — reine deferred-Notes bleiben Info bei "ok").
+	 */
 	status: SearchStatus;
 	/** Phasen-Breakdown dieser Engine (Google: Top-Level-Namen; DDG: `ddg-`-Präfix). */
 	phaseTimings: PhaseTiming[];

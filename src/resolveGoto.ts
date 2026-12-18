@@ -67,7 +67,13 @@ import { searchLog } from "./log.js";
  * dueAt + Margin und fragt dann).
  */
 
-const MAX_PARALLEL = 4;
+/**
+ * Max. Parallelität (mapLimit) — Phase 1 UND Deferred-Ketten (Q2):
+ * 4→6. Phase 1 ist reines Sofort-Fragen (~2 s Timeout), Phase 2 läuft
+ * ohnehin über eigene Ketten — 6 parallel straffen die Durchlaufzeit,
+ * ohne Google spürbar mehr Last aufzuhalten.
+ */
+export const MAX_PARALLEL = 6;
 const TIMEOUT_MS = 8_000;
 /**
  * Phase-1-Fetch-Timeout pro Ask (L6): Phase 1 ist reines Sofort-Fragen —
@@ -341,7 +347,7 @@ async function askGoto(
 }
 
 /** map mit begrenzter Parallelität. */
-async function mapLimit<T, R>(
+export async function mapLimit<T, R>(
 	items: T[],
 	limit: number,
 	fn: (item: T) => Promise<R>,
@@ -392,7 +398,8 @@ interface DeferredOptions {
 
 /**
  * Phase 1 (L6, reines Sofort-Fragen): alle /goto-hrefs werden GENAU EIN
- * Mal gefragt (Dedupe, max. 4 parallel, ~2-s-Fetch-Timeout pro Ask).
+ * Mal gefragt (Dedupe, max. MAX_PARALLEL parallel, ~2-s-Fetch-Timeout
+ * pro Ask; Q2: 4→6).
  * 302+Location -> map; Interstitial mit heldDelayMs -> pending mit der
  * im Interstitial deklarierten Reifezeit (dueAt; Margin/Slack kommen
  * erst in resolveDeferred); sonst -> unresolved. Gesamt-Cap:
@@ -461,7 +468,7 @@ export async function resolveGotoTargets(
 /**
  * Phase 2 (Deferred): gehaltene Tokens nach ihrem deklarierten Delay
  * erneut fragen (Due-Zeit-Reihenfolge, je Token eine eigene Kette,
- * max. 4 parallel, max. 4 Runden, Budget 400 s, Esc-abrechbar), dann
+ * max. MAX_PARALLEL parallel, max. 4 Runden, Budget 400 s, Esc-abrechbar), dann
  * Mop-Up-Runde. Jeder Erfolg wird per onResolved() gemeldet.
  * Am Ende: Outcome-Summary auf stderr.
  */
@@ -480,8 +487,9 @@ export async function resolveDeferred(
 		);
 	};
 
-	// Due-Zeit-Reihenfolge, aber je Token eine eigene Kette, max. 4 parallel
-	// (sequentielle Fassung = Summe aller Waits statt Maximum; Smoke v3.3).
+	// Due-Zeit-Reihenfolge, aber je Token eine eigene Kette, max. MAX_PARALLEL
+	// parallel (Q2: 4→6; sequentielle Fassung = Summe aller Waits statt
+	// Maximum; Smoke v3.3).
 	const held = [...pending].sort((a, b) => a.dueAt - b.dueAt);
 	const budgetEnd = Date.now() + PHASE2_BUDGET_MS;
 	/** Eine Token-Kette: Runden bis 302, Refusal oder Runden-Ende. */
