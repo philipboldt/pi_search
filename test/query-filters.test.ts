@@ -6,8 +6,8 @@
  *  - URL-Bau (buildSearchUrl): tbs/gl-Kombinationen, fehlendes/unbekanntes
  *    timeRange → KEIN tbs-Parameter, gl-Default aus hl, explizites gl
  *    überschreibt den Default.
- *  - Extension-Parameter (parseGsearchArgs aus .pi/extensions): Engine-
- *    Flags (D3) bleiben erhalten, +day/+week/+month/+year → timeRange.
+ *  - Extension-Parameter (parseGsearchArgs aus .pi/extensions/schemas.ts):
+ *    Engine-Flags (D3) bleiben erhalten, +day/+week/+month/+year → timeRange.
  *
  * Der Live-Teil (tbs/gl trägt den Human-Pfad nicht, SERP rendert mit
  * Filter) wird per Live-Smoke verifiziert (tools/smoke-q3-freshness.ts),
@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import {
 	buildSearchUrl, glFromHl, timeRangeToTbs,
 } from "../src/navigate.js";
-import { parseGsearchArgs } from "../.pi/extensions/google-search.js";
+import { parseGsearchArgs } from "../.pi/extensions/schemas.js";
 import type { TimeRange } from "../src/types.js";
 
 // ---------------------------------------------------------------------------

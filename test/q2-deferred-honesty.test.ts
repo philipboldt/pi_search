@@ -6,12 +6,15 @@
  *    `degraded` nur bei mind. einer echten Teilausfall-Note (canary
  *    drift, 0 Treffer, Parse-Fehler, Engine-Ausfall, …). Unit (Regex/
  *    classifyStatus) + Integration über orchestrateEngines (Stub-
- *    Runner, kein Browser, kein Netz).
+ *    Runner, kein Browser, kein Netz). Die Semantik lebt in src/status.ts
+ *    (SSOT); engines.ts re-exportiert classifyStatus/GOTO_DEFERRED_NOTE_RE
+ *    weiter, die Response-Form heißt classifyStatusResponse (status.ts).
  *  - Phase-1-Scope: phase1CandidateHrefs() = erste numResults unique
  *    Hrefs (Dedupe, Slice); Konstanten MAX_PARALLEL 6 /
  *    GOTO_PHASE1_CAP_MS 5_000; mapLimit-Verhalten (Reihenfolge +
  *    Parallelitäts-Cap).
- *  - Cache-Hit-Honesty: smoothCacheHitStatus()/smoothCacheHitEngines()
+ *  - Cache-Hit-Honesty: smoothStatus()/smoothEngines() (SSOT src/status.ts;
+ *    im Test als smoothCacheHitStatus/smoothCacheHitEngines aliasiert)
  *    glätten deferred-only-„degraded" → "ok" (Notes bleiben), und
  *    upgradeSnapshot() setzt den Level nach erfolgreichem Upgrade auf
  *    "ok" (Temp-Datei, wie persist-upgrade.test.ts).
@@ -33,11 +36,13 @@ import {
 } from "../src/resolveGoto.js";
 import {
 	GOTO_PHASE1_CAP_MS,
-	classifyStatus,
-	smoothCacheHitStatus,
-	smoothCacheHitEngines,
 	phase1CandidateHrefs,
-} from "../src/search.js";
+} from "../src/goto.js";
+import {
+	classifyStatusResponse,
+	smoothStatus as smoothCacheHitStatus,
+	smoothEngines as smoothCacheHitEngines,
+} from "../src/status.js";
 import type {
 	EngineSearchSection, SearchResponse, SearchResult,
 } from "../src/types.js";
@@ -95,13 +100,13 @@ test("Q2-Status-Semantik: deferred-only → ok; + echter Ausfall → degraded", 
 	assert.equal(classifyStatusLevel([DROPPED_NOTE]), "degraded");
 });
 
-test("Q2: classifyStatus liefert Response-Form {level, notes} (Kopie)", () => {
+test("Q2: classifyStatusResponse liefert Response-Form {level, notes} (Kopie)", () => {
 	const notes = [DEFERRED_PLURAL];
-	const out = classifyStatus(notes);
+	const out = classifyStatusResponse(notes);
 	assert.deepEqual(out, { level: "ok", notes: [DEFERRED_PLURAL] });
 	assert.notEqual(out.notes, notes, "Notes-Array wird kopiert");
-	assert.equal(classifyStatus([DEFERRED_PLURAL, DRIFT_NOTE]).level, "degraded");
-	assert.equal(classifyStatus([]).level, "ok");
+	assert.equal(classifyStatusResponse([DEFERRED_PLURAL, DRIFT_NOTE]).level, "degraded");
+	assert.equal(classifyStatusResponse([]).level, "ok");
 });
 
 // ---------------------------------------------------------------------------

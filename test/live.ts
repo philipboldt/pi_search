@@ -5,12 +5,12 @@
  * Report (S8): Wall-Time der Suche („Suchdauer: X,X s") + Deferred-Info
  * (wie viele /goto-Tokens deferred waren und davon nachträglich aufgelöst).
  */
+import { googleSearch } from "../src/search.js";
 import {
-	googleSearch,
 	registerShutdownHooks,
 	waitForDeferredResolutions,
 	getDeferredStats,
-} from "../src/search.js";
+} from "../src/lifecycle.js";
 
 registerShutdownHooks();
 

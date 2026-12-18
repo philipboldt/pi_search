@@ -6,9 +6,9 @@
  * halten den Event-Loop zwar offen, aber beforeExit/SIGINT dürfen nicht
  * endlos warten — einprocess-Exit verwirft offene Upgrades).
  *
- * Re-Export in search.ts (export { waitForDeferredResolutions,
- * getDeferredStats } from "./deferred.js") hält die bestehenden Importe
- * von test/live.ts und tools/* kompatibel (R3).
+ * Kompat-Import-Quelle für test/live.ts + tools/* ist seit S4/V4
+ * src/lifecycle.ts (Re-Export hier raus; search.ts bleibt reiner
+ * Such-Orchestrator).
  */
 import { searchLog } from "./log.js";
 import { upgradeSnapshot } from "./persist.js";

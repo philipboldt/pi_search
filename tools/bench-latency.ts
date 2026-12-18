@@ -25,7 +25,8 @@
  * dann Aggregat min/p50/p95 für total und je Phase, zum Schluss eine
  * maschinenlesbare Zeile `RESULT p50=…s p95=…s` fürs Log.
  */
-import { googleSearch, registerShutdownHooks } from "../src/search.js";
+import { googleSearch } from "../src/search.js";
+import { registerShutdownHooks } from "../src/lifecycle.js";
 import { stopBroker } from "../src/broker.js";
 
 /** Test-Queries (rotierend, Stil von validate-bundesliga): umgehen den Cache. */

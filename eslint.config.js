@@ -18,9 +18,16 @@ import globals from "globals";
  *    typisiert), any bleibt locker (Fixture-Casts, Diagnose).
  *  - test-Rest (Diagnose-Skripte live/offline/debug-dom): nur syntaktisches
  *    recommended (bleiben locker).
- *  - .pi/extensions: Pi-Extension-Quellen, liegen NICHT im tsconfig-
- *    Programm → nur syntaktisches recommended (projectService würde
- *    "file not found in project" melden).
+ *  - .pi/extensions: Pi-Extension-Quellen (S4/V4 typgeprüft via
+ *    tsconfig.extension.json, in `npm run typecheck` verdrahtet), liegen
+ *    aber NICHT im Haupt-Programm (tsconfig.json excluded .pi) — der
+ *    projectService sucht pro Datei nur das nächstliegende tsconfig.json
+ *    und findet tsconfig.extension.json nicht (kein Per-File-Mapping;
+ *    defaultProject gilt NUR für Dateien ohne Projekt). Kompromiss:
+ *    explizites `project: ["./tsconfig.extension.json"]` +
+ *    recommendedTypeChecked (programm-basiertes Type-Aware-Parsing).
+ *    Fällt diese Variante je weg, auf syntaktisches recommended
+ *    zurückfallen (V4-Entscheidung, dokumentiert).
  *  - src/parserDom.ts: läuft im Browser via page.evaluate → Browser-Globals,
  *    any locker. no-unnecessary-condition bleibt bewusst AN: tote Conditions
  *    sind dort genauso Bugs wie in Node-Code; DOM-Typen sind korrekt
@@ -116,16 +123,27 @@ export default tseslint.config(
 		},
 	},
 
-	// Pi-Extension: liegt außerhalb des tsconfig-Programms (include =
-	// src/test/tools) → nur syntaktische Regeln, kein projectService.
+	// Pi-Extension: typgeprüft via tsconfig.extension.json (S4/V4), aber
+	// außerhalb des Haupt-Programms → projectService findet die Datei nicht
+	// (es sucht nur tsconfig.json). daher explizites `project` auf
+	// tsconfig.extension.json (programm-basiert) + type-aware Regeln —
+	// siehe Kompromiss-Kommentar im Config-Kopf.
 	{
 		files: [".pi/**/*.ts"],
-		extends: [tseslint.configs.recommended],
+		extends: [tseslint.configs.recommendedTypeChecked],
+		languageOptions: {
+			 ecmaVersion: 2024,
+			parserOptions: {
+				project: ["./tsconfig.extension.json"],
+				tsconfigRootDir: import.meta.dirname,
+			},
+		},
 		rules: {
 			"@typescript-eslint/no-unused-vars": [
 				"error",
 				{ argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
 			],
+			"@typescript-eslint/no-explicit-any": "error",
 			"no-empty": ["error", { allowEmptyCatch: true }],
 		},
 	},

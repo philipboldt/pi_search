@@ -39,6 +39,20 @@ export function classifyStatus(
 }
 
 /**
+ * classifyStatus() in Response-Form (level+notes, Notes-Array kopiert):
+ * die Response-Träger (SearchResponse.status / EngineSearchSection.status)
+ * brauchen level UND notes — Level-Regel bleibt die von classifyStatus().
+ */
+export function classifyStatusResponse(
+	notes: string[],
+): { level: "ok" | "degraded"; notes: string[] } {
+	return {
+		level: classifyStatus(notes),
+		notes: [...notes],
+	};
+}
+
+/**
  * Q2-Cache-Hit-Honesty für den Top-Level-Status (unit-testbar): der
  * Snapshot trägt den Status vom Suchzeitpunkt; ein späteres
  * upgradeSnapshot() kann ihn nur gegen „degraded" GEGENGEGLÄTTET haben.

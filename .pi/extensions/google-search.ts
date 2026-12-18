@@ -1,5 +1,6 @@
 /**
- * Pi-Extension: Google-Websuche als Tool.
+ * Pi-Extension: Google-Websuche als Tool (Verdrahtungs-Schicht, S4/V4 —
+ * Schemas + /gsearch-Flagparser liegen in ./schemas.ts).
  *
  * Registriert:
  *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
@@ -39,118 +40,24 @@ import { googleSearch } from "../../src/search.js";
 import { googleAiSearch } from "../../src/aiSearch.js";
 import { cacheStats, clearCache } from "../../src/persist.js";
 import { closeBrowser } from "../../src/browser.js";
-import type { EngineId, SearchResponse, TimeRange } from "../../src/types.js";
+import type { SearchResponse } from "../../src/types.js";
+import {
+	parseGsearchArgs, SEARCH_RESPONSE_SCHEMA,
+} from "./schemas.js";
 
 /** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
 type SearchToolDetails = SearchResponse & { error?: string };
 
-const RESULT_ITEM_SCHEMA = Type.Object({
-	position: Type.Number(),
-	title: Type.String(),
-	// url bleibt String: bei URL-losen Rettungen (Q1) ist es "" — der
-	// Treffer wird über Titel/Snippet gerettet (resolvedVia: "title").
-	url: Type.String(),
-	snippet: Type.String(),
-	resolvedVia: Type.Optional(Type.String()),
-});
-
-/** Phasen-Breakdown eines Engine-Laufs (EngineSearchSection.phaseTimings). */
-const PHASE_TIMING_SCHEMA = Type.Object({
-	name: Type.String(),
-	ms: Type.Number(),
-	capped: Type.Optional(Type.Boolean()),
-});
-
 /**
- * Ergebnis-Sektion einer einzelnen Engine (src/types.ts EngineSearchSection,
- * D2). Bewusst lose: DDG lässt aiSummary weg, alte Snapshots kennen die
- * Sektion nicht → alles Optional bzw. erweiterbar.
+ * structuredContent-Cast (beide Stellen unten): AgentToolResult.structuredContent
+ * ist ein JsonValue (pi-ai) — SearchResponse/SearchToolDetails sind
+ * Interfaces OHNE Index-Signatur, und Interfaces bekommen (anders als
+ * Type-Aliasse) keine implizite Index-Signatur → nicht direkt JsonValue-
+ * zuweisbar. Cast bleibt mit Begründung (S4/V4-Entscheidung).
  */
-const ENGINE_SECTION_SCHEMA = Type.Object({
-	results: Type.Array(RESULT_ITEM_SCHEMA),
-	aiSummary: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-	status: Type.Object({
-		level: Type.String(),
-		notes: Type.Array(Type.String()),
-	}),
-	phaseTimings: Type.Array(PHASE_TIMING_SCHEMA),
-	wallTimeMs: Type.Number(),
-});
-
-/** outputSchema der Websuche (loosely typed, damit beide Pfade passen). */
-const SEARCH_RESPONSE_SCHEMA = Type.Object({
-	query: Type.String(),
-	results: Type.Array(RESULT_ITEM_SCHEMA),
-	aiSummary: Type.Union([Type.String(), Type.Null()]),
-	searchedAt: Type.String(),
-	source: Type.String(),
-	/**
-	 * Per-Engine-Sektionen (D2): nur pro TATSÄCHLICH gefahrener Engine
-	 * vorhanden (ddg-only → nur duckduckgo); fehlt in alten Cache-Snapshots.
-	 */
-	engines: Type.Optional(
-		Type.Object({
-			google: Type.Optional(ENGINE_SECTION_SCHEMA),
-			duckduckgo: Type.Optional(ENGINE_SECTION_SCHEMA),
-		}),
-	),
-	status: Type.Optional(
-		Type.Object({
-			level: Type.String(),
-			notes: Type.Array(Type.String()),
-		}),
-	),
-	error: Type.Optional(Type.String()),
-});
-
-/**
- * /gsearch-Args zerlegen (D3 + Q3): Engine- UND Zeit-Flags als eigene
- * Wörter abziehen, Rest = Query. Einfaches Muster — Flags werden
- * case-insensitive gesucht:
- *  - "+ddg" / "+both"      → engines ["google", "duckduckgo"] (parallel)
- *  - "+ddg-only" / "+ddgonly" → engines ["duckduckgo"] (allein)
- *  - "+google"             → No-Op (Default), setzt engines nur falls
- *                            vorher kein anderes Flag lief
- *  - "+day" / "+week" / "+month" / "+year" (Q3) → timeRange
- *    (Google tbs=qdr:d|w|m|y — frische News ohne Legacy-Dominanz)
- * ohne Flag → engines weggelassen → googleSearch-Default ["google"];
- * ohne Zeit-Flag → timeRange weggelassen (kein tbs-Parameter).
- * Exportiert für den Extension-Parameter-Test (test/query-filters.test.ts).
- */
-export function parseGsearchArgs(args: string): {
-	query: string;
-	engines?: EngineId[];
-	timeRange?: TimeRange;
-} {
-	let engines: EngineId[] | undefined;
-	let timeRange: TimeRange | undefined;
-	const queryWords: string[] = [];
-	for (const word of args.trim().split(/\s+/)) {
-		if (!word) continue;
-		const flag = word.toLowerCase();
-		if (flag === "+ddg" || flag === "+both") {
-			engines = ["google", "duckduckgo"];
-		} else if (flag === "+ddg-only" || flag === "+ddgonly") {
-			engines = ["duckduckgo"];
-		} else if (flag === "+google") {
-			engines ??= ["google"];
-		} else if (
-			flag === "+day" || flag === "+week" || flag === "+month" || flag === "+year"
-		) {
-			timeRange = flag.slice(1) as TimeRange;
-		} else {
-			queryWords.push(word);
-		}
-	}
-	return {
-		query: queryWords.join(" "),
-		...(engines !== undefined ? { engines } : {}),
-		...(timeRange !== undefined ? { timeRange } : {}),
-	};
-}
 
 export default function googleSearchExtension(pi: ExtensionAPI) {
-	pi.on("session_start", async (_event, ctx) => {
+	pi.on("session_start", (_event, ctx) => {
 		ctx.ui.notify("Google-Suche-Tools geladen (google_search, google_ai_search)", "info");
 	});
 
@@ -256,6 +163,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				return {
 					content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
 					details: response,
+					// Cast: Interface ohne Index-Signatur → JsonValue (siehe Kopf).
 					structuredContent: response as unknown as JsonValue,
 				};
 			} catch (err) {
@@ -273,6 +181,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 				return {
 					content: [{ type: "text", text: `google_search fehlgeschlagen: ${message}` }],
 					details,
+					// Cast: Interface ohne Index-Signatur → JsonValue (siehe Kopf).
 					structuredContent: details as unknown as JsonValue,
 					isError: true,
 				};

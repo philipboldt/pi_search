@@ -18,11 +18,11 @@
  * fehlt — dann wäre sie ausgefallen und hätte eine Degrade-Note hinterlassen).
  * Stil: tools/validate-bundesliga.ts (Konsole-Report + Deferred abwarten).
  */
+import { googleSearch } from "../src/search.js";
 import {
-	googleSearch,
 	registerShutdownHooks,
 	waitForDeferredResolutions,
-} from "../src/search.js";
+} from "../src/lifecycle.js";
 import type { EngineId, SearchResponse } from "../src/types.js";
 
 /** Die parallel gefahrenen Engines (Abschluss-Test des DDG-Plans). */

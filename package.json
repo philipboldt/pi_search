@@ -8,7 +8,7 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run test:offline",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.extension.json",
     "test": "tsx --test test/*.test.ts",
     "test:live": "tsx test/live.ts",
     "test:offline": "tsx test/offline.ts",
@@ -26,11 +26,16 @@
     "playwright": "^1.58.2"
   },
   "devDependencies": {
+    "@earendil-works/pi-agent-core": "^1.10.0",
+    "@earendil-works/pi-ai": "^1.10.0",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@earendil-works/pi-tui": "^1.10.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^25.5.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "tsx": "^4.21.0",
+    "typebox": "^1.3.27",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0"
   }

@@ -1,6 +1,6 @@
 import { searchLog } from "./log.js";
 import {
-	newPage, warmUpProfile, scheduleIdleClose, closeBrowser,
+	newPage, warmUpProfile, scheduleIdleClose,
 	getBrowserContext, brokerWasCold, profileHasHistory,
 } from "./browser.js";
 import { saveDiagnostics } from "./diagnostics.js";
@@ -17,7 +17,6 @@ import { assertNoCaptchaPage, goToResultsPage, type SearchFilters } from "./navi
 import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
-import { registerShutdownHooks as registerShutdownHooksInState } from "./state.js";
 import { duckDuckGoSearch } from "./duckduckgo.js";
 import {
 	resolveGotoPhase, mapParsedResults,
@@ -30,7 +29,6 @@ import {
 import {
 	classifyStatus as classifyStatusLevel,
 	buildRunNotes,
-	smoothStatus as smoothCacheHitStatus, smoothEngines as smoothCacheHitEngines,
 } from "./status.js";
 import type { Page } from "playwright";
 import type {
@@ -45,36 +43,16 @@ const SERP_SELECTOR_CAP_MS = 20_000;
 const EXTRACT_RETRY_MS = 2_500;
 
 /**
- * Re-Exports (Kompat): die Q2-Status-Semantik lebt seit S1 in
- * src/status.ts (SSOT) — hier bleibt sie als Import-Quelle für
- * test/q2-deferred-honesty.test.ts + tools/* (Auflösung: S4,
- * plan-refactor-v2.md). Das Goto-/Treffer-Mapping-Fachwissen lebt
- * seit V3 in src/goto.ts (mapParsedResults, phase1CandidateHrefs,
- * NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS, GotoResolution) — die
- * Re-Exports tragen test/search-quality.test.ts +
- * test/q2-deferred-honesty.test.ts (Auflösung: S4).
+ * S4/V4: KEINE Kompat-Re-Exports mehr hier — Lifecycle
+ * (registerShutdownHooks/waitForDeferredResolutions/getDeferredStats)
+ * lebt in src/lifecycle.ts, die Q2-Status-Re-Exports
+ * (GOTO_DEFERRED_NOTE_RE, smoothCacheHitStatus/smoothCacheHitEngines,
+ * Response-Form-classifyStatus → classifyStatusResponse) in
+ * src/status.ts, das Goto-Mapping-Paket (mapParsedResults/
+ * phase1CandidateHrefs/NUM_RESULTS_MAX/GOTO_PHASE1_CAP_MS/
+ * GotoResolution) in src/goto.ts — alle Konsumanten waren im Repo und
+ * wurden umgestellt (search.ts bleibt reiner Such-Orchestrator).
  */
-export { GOTO_DEFERRED_NOTE_RE } from "./status.js";
-export { smoothCacheHitStatus, smoothCacheHitEngines };
-export {
-	mapParsedResults, phase1CandidateHrefs, NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS,
-} from "./goto.js";
-export type { GotoResolution } from "./goto.js";
-
-/**
- * Q2-Status-Klassifikation in Response-Form (level+notes, Notes-Array
- * kopiert). Die Level-Regel (deferred-only → "ok"; degraded nur bei
- * echter Teilausfall-Note) lebt in status.ts (SSOT) — hier nur die
- * Response-Form.
- */
-export function classifyStatus(
-	notes: string[],
-): { level: "ok" | "degraded"; notes: string[] } {
-	return {
-		level: classifyStatusLevel(notes),
-		notes: [...notes],
-	};
-}
 
 /** Alles, was die einzelnen Such-Phasen gemeinsam brauchen (Durchreich-Objekt). */
 interface SearchRun {
@@ -507,16 +485,3 @@ async function assembleResults(
 	}
 	return { results, notes };
 }
-
-/**
- * processes sauberes Beenden: Browser bei Prozessende schließen.
- * Dünnschicht über state.ts (R6) — Export bleibt hier, weil test/live.ts
- * und tools/* von hier importieren (Re-Export-PATTERN wie R3).
- */
-export function registerShutdownHooks(): void {
-	registerShutdownHooksInState(() => void closeBrowser());
-}
-
-// Deferred-Re-Export (R3): Registry lebt in deferred.ts — search.ts bleibt
-// kompatible Import-Quelle für test/live.ts, tools/* (S7/S8).
-export { waitForDeferredResolutions, getDeferredStats } from "./deferred.js";

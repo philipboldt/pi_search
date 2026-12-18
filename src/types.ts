@@ -107,10 +107,10 @@ export interface ParsedSerp {
  *    Job ohnehin auf. Sie machen den Status NICHT degraded — level
  *    bleibt "ok" und die Note steht trotzdem im Array (sichtbar,
  *    aber nicht bewertend). Maßgeblich ist die Klassifikation
- *    engines.ts classifyStatus() / search.ts classifyStatus().
+ *    status.ts classifyStatus() (SSOT).
  *  - Cache-Hit-Honesty (Q2): ein Snapshot kann durch upgradeSnapshot()
  *    geglättet sein; der Cache-Hit-Pfad glätzt den Level zusätzlich
- *    (search.ts smoothCacheHitStatus()) — kein Nachladen im Hotpath.
+ *    (status.ts smoothStatus()) — kein Nachladen im Hotpath.
  */
 export interface SearchStatus {
 	level: "ok" | "degraded";

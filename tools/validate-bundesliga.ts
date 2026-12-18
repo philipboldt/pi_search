@@ -31,12 +31,12 @@
  */
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
+import { googleSearch } from "../src/search.js";
 import {
-	googleSearch,
 	registerShutdownHooks,
 	waitForDeferredResolutions,
 	getDeferredStats,
-} from "../src/search.js";
+} from "../src/lifecycle.js";
 import { latestResponseJson } from "../src/persist.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
 import type { SearchResponse, SearchResult, StealthMode } from "../src/types.js";

@@ -2,7 +2,7 @@
  * Q1-Tests (plan-search-quality.md, Schritt "Treffer-Vielfalt"):
  *  - Domain-Dedupe (src/dedupe.ts): max. 2 Treffer pro Domain, Rest
  *    rutscht nach hinten (Reihenfolge der Besten bleibt stabil).
- *  - Result-Mapping (search.ts mapParsedResults): numResults-Cap,
+ *  - Result-Mapping (src/goto.ts mapParsedResults): numResults-Cap,
  *    URL-lose Rettungen (url: "", resolvedVia: "title") behalten ihre
  *    Position, goto-Ziele werden eingezogen.
  *  - Cap-Konstante NUM_RESULTS_MAX (10→20).
@@ -14,7 +14,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapParsedResults, NUM_RESULTS_MAX } from "../src/search.js";
+import { mapParsedResults, NUM_RESULTS_MAX } from "../src/goto.js";
 import { applyDomainDedupe, domainOf, MAX_PER_DOMAIN } from "../src/dedupe.js";
 import {
 	scrollUntilResultsStabilize, SCROLL_MAX_ROUNDS, SCROLL_FAST_PATH_MIN_HITS,
