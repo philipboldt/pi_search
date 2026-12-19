@@ -1,7 +1,7 @@
 # NEXT — Offene Punkte
 
-**Stand:** 2026-12-18, Branch `refactor/v2-status` (Refactoring v2: V1–V8
-erledigt, Abschluss-Smoke grün — Branch bereit zum Merge).
+**Stand:** 2026-12-18, `master` (Refactoring v2: V1–V8 erledigt,
+Abschluss-Smoke grün — gemergt nach `master`).
 
 Lebende Datei — nur **offene** Punkte. Erledigte Pläne, Agent-Briefe und die
 früheren Status-Updates der lebenden Datei:

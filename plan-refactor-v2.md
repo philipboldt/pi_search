@@ -1,14 +1,14 @@
 # Plan: Refactoring v2 (Struktur nach R1–R7 / D1–D3 / Q1–Q3)
 
-> **Status (V8-Abschluss, 2026-12-18): V1–V8 erledigt.** Branch
-> `refactor/v2-status` = Abschluss-Smoke grün (Vollgate 130/130,
-> Extension-Boot ohne Fehler, Live-Google „Volleyball" ok, DDG-Parität ok,
-> Cache-Readback ok — Belege: `test-artifacts/v8-smoke/`). Branch bereit
-> zum Merge nach `main` (Orchestrator mergt nach Log-Sichtung).
+> **Status (Abschluss, 2026-12-18): V1–V8 erledigt, gemergt nach `master`.**
+> Branch `refactor/v2-status` per Fast-Forward gemergt (`53ab688`),
+> Abschluss-Smoke grün (Vollgate 130/130, Extension-Boot ohne Fehler,
+> Live-Google „Volleyball“ ok, DDG-Parität ok, Cache-Readback ok — Belege:
+> `test-artifacts/v8-smoke/`).
 
 **Stand:** 2026-12-18 (V8). Alle Gates grün: lint ✅, typecheck ✅ (beide
 Projects), 130/130 Tests ✅, `test:offline` ✅, Live-Smoke ✅.
-Vorheriger Plan: `plan-refactoring.md` (R1–R7, erledigt). Dieser Plan ist die
+Vorheriger Plan: `docs/archive/plan-refactoring.md` (R1–R7, erledigt). Dieser Plan ist die
 Folge-Arbeit: die D-Q-Features haben wieder Struktur-Schulden hinterlassen.
 
 **Methodik wie gehabt:** ein Agent pro Schritt (`tools/agent-prompts/S<n>.md`

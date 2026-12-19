@@ -194,8 +194,8 @@ parserDom.js→.ts, type-aware ESLint, state.ts, Polish),
 [`plan-ddg-parallel.md`](docs/archive/plan-ddg-parallel.md) (D1–D3: DuckDuckGo
 als parallele Zusatz-Engine),
 [`plan-search-quality.md`](docs/archive/plan-search-quality.md) (Q1–Q3) und der
-laufende Folge-Plan [`plan-refactor-v2.md`](plan-refactor-v2.md) (V1–V8,
-Struktur-Nachzug). Verzeichnis: [`docs/index.md`](docs/index.md).
+Folge-Plan [`plan-refactor-v2.md`](plan-refactor-v2.md) (V1–V8,
+Struktur-Nachzug — erledigt, gemergt). Verzeichnis: [`docs/index.md`](docs/index.md).
 
 ## Setup
 

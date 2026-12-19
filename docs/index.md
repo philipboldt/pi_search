@@ -7,7 +7,7 @@
 | [`../README.md`](../README.md) | Nutzer-Erstansicht: Project-Story, Tool-/Command-Referenz, Architektur-Baum, Betrieb, Anti-Erkennung, Troubleshooting |
 | [`../project.md`](../project.md) | Tiefendoku: Architektur im Detail, DOM-/Google-Wissen, Problemchronik, Wettbewerbsrecherche, Learnings, Backlog (§11) |
 | [`../next.md`](../next.md) | Offene Punkte (R6, R8, CI, KI-Summary-Flakiness, A1-Cold-Start) |
-| [`../plan-refactor-v2.md`](../plan-refactor-v2.md) | Erledigter Plan (V1–V8): Struktur-Nachzug nach R/D/Q; V8-Abschluss-Smoke grün, Branch bereit zum Merge |
+| [`../plan-refactor-v2.md`](../plan-refactor-v2.md) | Erledigter Plan (V1–V8): Struktur-Nachzug nach R/D/Q; V8-Abschluss-Smoke grün, gemergt nach `master` |
 | [`headless-analysis.md`](headless-analysis.md) | Headless-Analyse + Detection-Matrix + H2-/H3-Nachzug (H1–H4) |
 
 ## docs/

@@ -676,8 +676,10 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ---
 
-*Stand: Doku-Triage V7 (2026-12-18, Branch `refactor/v2-status`: Modul-Tabelle
-+ Architektur auf den V-Stand gezogen, erledigte Pläne → `docs/archive/`);
+*Stand: V8-Abschluss + Merge (2026-12-18, `master`: Refactoring v2 V1–V8
+erledigt — `status.ts`/`goto.ts`/`lifecycle.ts`/`runtime.ts`/`domKernel.ts`,
+Abschluss-Smoke grün); davor Doku-Triage V7 (Architektur auf den V-Stand
+gezogen, erledigte Pläne → `docs/archive/`);
 davor Telemetrie-Log-Fix (2026-12-14) + Headless-Arbeit H1–H4 + Latency-Arbeit
 L1–L8 + pi-webaio-Deep-Dive (§7.4). Diese Datei ist die Referenz für "Warum ist
 es so gebaut wie es ist" — bei Änderungen an Parser, Browser, Broker oder Walls
