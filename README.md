@@ -1,4 +1,4 @@
-# googlesearch
+# pi_search
 
 Websuche für [Pi](https://github.com/earendil-works/pi-coding-agent): Google-Suchergebnisse
 (Top-Treffer als JSON-Struktur) **plus** die Zusammenfassung aus der Google-KI-Suche
@@ -205,7 +205,7 @@ npx playwright install chromium   # nur für die headless Tests nötig
 ```
 
 Die Extension wird von Pi automatisch unter `.pi/extensions/` gefunden
-(bzw. nach `C:/Users/phili/googlesearch` als ProjektVerzeichnis starten oder die
+(bzw. nach `C:/Users/phili/pi_search` als ProjektVerzeichnis starten oder die
 Datei nach `~/.pi/agent/extensions/` kopieren).
 
 ## Nutzung

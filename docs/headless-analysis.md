@@ -1,4 +1,4 @@
-# Headless-Analyse — pi-webaio vs. googlesearch (Schritt H1)
+# Headless-Analyse — pi-webaio vs. pi_search (Schritt H1)
 
 Stand: 2026-12-13, Branch `feat/headless-option` (Base `f8c7b84`, L9-Stand).
 Frage: **„Können wir headless fahren?"** — pi-webaio-Referenz (Clone in

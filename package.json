@@ -1,5 +1,5 @@
 {
-  "name": "googlesearch",
+  "name": "pi_search",
   "version": "0.1.0",
   "description": "Google-Websuche (Top-Treffer + AI-Zusammenfassung) als Pi-Tool, gesteuert über einen sichtbaren echten Chrome",
   "type": "module",

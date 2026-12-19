@@ -399,7 +399,7 @@ webcontent/-webresult/-webmap/-webpull/-webquery/-webresearch`), dazu
 
 **Broker-Vergleich (Kernstück beider Projekte):**
 
-| Aspekt | pi-webaio (`bin/google-cdp-broker.mjs`, 2.672 Z.) | googlesearch (`tools/broker.ts`) |
+| Aspekt | pi-webaio (`bin/google-cdp-broker.mjs`, 2.672 Z.) | pi_search (`tools/broker.ts`) |
 |---|---|---|
 | Modell | Lease-Protocol über geteilte CDP-Connection; **serielle** Leases pro Key (bis Provider-Cap), TTL 30 s, MAX_IN_FLIGHT 32 | Warm-Browser; N Clients verbinden parallel, je eigene Page |
 | Parallelität | Broker **serialisiert** die Google-Lane | **18 parallele Pages** (51,6 s Wall-Time, S7) — unser Throughput-Vorteil |
@@ -418,13 +418,13 @@ BM25-Offline-Suche, `aio-webresearch`-Evidence-Bundles.
 
 | Dimension | Winner | Warum |
 |---|---|---|
-| SERP-Tiefe (goto/CAES, `resolvedVia`, AI Overview) | **googlesearch** | 2-Phasen-Token-Resolver mit Reife-Diagnose; webaio: Titel/URL/Snippet |
-| Parallel-Throughput | **googlesearch** | 18 parallele Suchen; webaio-Broker serialisiert pro Lease-Key |
+| SERP-Tiefe (goto/CAES, `resolvedVia`, AI Overview) | **pi_search** | 2-Phasen-Token-Resolver mit Reife-Diagnose; webaio: Titel/URL/Snippet |
+| Parallel-Throughput | **pi_search** | 18 parallele Suchen; webaio-Broker serialisiert pro Lease-Key |
 | Latenz Einzel-Suche | **pi-webaio** | ~2,9 s (4 HTTP-Engines + Broker parallel, 7-s-Deadline) vs. 23–32 s |
 | Betriebs-Robustheit | **pi-webaio** | Lease-TTL, Orphan-Recovery, Engine-Cooldowns, TLA⁺, 129 Tests |
 | Content-Fetch/RAG | **pi-webaio** | Kategorie-Gewinn (siehe oben) |
 | Interoperabilität | **pi-webaio** | Pi + MCP + CLI, npm-Package |
-| Keys/Setup/Schlichtheit | **googlesearch** | 0 Keys, 0 Config, 4k Zeilen, ein Owner versteht alles |
+| Keys/Setup/Schlichtheit | **pi_search** | 0 Keys, 0 Config, 4k Zeilen, ein Owner versteht alles |
 
 **Übernahme-Kandidaten (spiegeln §11):**
 1. **R6 Pagination** — webaio's broker-seitige Deadline-Budget-Regel ist

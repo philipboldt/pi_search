@@ -63,12 +63,12 @@ Websuche ist projektübergreifend nützlich → **globale Extension**:
 
 1. Struktur als Pi-Package (Doku „Package with dependencies"):
    ```
-   ~/.pi/agent/extensions/googlesearch/
+   ~/.pi/agent/extensions/pi_search/
      package.json        # dependencies: playwright; pi.extensions: ["./index.ts"]
      index.ts            # Extension-Entry (aktuelle google-search.ts)
      src/…               # search.ts, browser.ts, stealth.ts, …
    ```
-   oder per `pi install` / `settings.json` → `"extensions": ["C:/Users/phili/googlesearch/.pi/extensions"]`.
+   oder per `pi install` / `settings.json` → `"extensions": ["C:/Users/phili/pi_search/.pi/extensions"]`.
 2. **⚠ Pfad-Problem (wichtigster Punkt!):** `.profile/` und `.cache/` werden
    aktuell **cwd-relativ** aufgelöst — als globale Extension würde das
    Profil/der Cache pro Projekt wandern (pro JDK-Workspace ein frisches
