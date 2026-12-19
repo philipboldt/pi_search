@@ -19,18 +19,18 @@ Typpartizipation, `/reload`-Hot-Reload, Zugriff auf `ctx.ui`).
 ## Ausgangslage
 
 Der Einbau existiert bereits als **Projekt-Extension**
-(`.pi/extensions/google-search.ts`):
+(`.pi/extensions/pi-search.ts`):
 
-- `google_search` — Top-Treffer (Standard 10) als JSON + `aiSummary`
-- `google_ai_search` — nur die KI-Zusammenfassung
-- `/gsearch <query>`, `/cache list|clear` — Commands
+- `pi_search` — Top-Treffer (Standard 10) als JSON + `aiSummary`
+- `pi_ai_search` — nur die KI-Zusammenfassung
+- `/psearch <query>`, `/cache list|clear` — Commands
 - Sichtbarer Chrome mit persistentem Profil, Stealth, Rate-Limit, LRU-Cache
 
 Heute hat der Live-Betrieb zwei Schwächen offengelegt, die die Doku
 explizit adressiert:
 
 1. **Parallel-Race**: Pi führt Tool-Calls einer Assistant-Nachricht
-   standardmäßig parallel aus. Zwei gleichzeitige `google_search`-Calls
+   standardmäßig parallel aus. Zwei gleichzeitige `pi_search`-Calls
    teilten sich denselben Browser-Context → leeres SERP-Parsing.
    *Gehärtet (Commit folgt):* `executionMode: "sequential"` + Promise-Chain-
    Mutex (`withBrowserLock`) + Extraktions-Retry.
@@ -39,10 +39,10 @@ explizit adressiert:
 ## Phase 1 — Tool-Qualität (Pi-nativ, hoher Nutzen)
 
 1. **`promptSnippet` + `promptGuidelines`** — damit das Modell weiß, *wann*
-   es `google_search` statt des internen Suchwerkzeugs nimmt, z. B.:
+   es `pi_search` statt des internen Suchwerkzeugs nimmt, z. B.:
    - Snippet: „Websuche bei Google: Top-Treffer (JSON) + KI-Zusammenfassung"
    - Guidelines (müssen den Tool-Namen nennen!):
-     „Use google_search when current/live web results or the Google AI
+     „Use pi_search when current/live web results or the Google AI
      Overview are needed; repeat queries within 24 h are served from cache."
 2. **`outputSchema` + `structuredContent`** — `SearchResponse` als
    strukturiertes Ergebnis deklarieren; Codemode-Skripte erhalten dann
@@ -65,7 +65,7 @@ Websuche ist projektübergreifend nützlich → **globale Extension**:
    ```
    ~/.pi/agent/extensions/pi_search/
      package.json        # dependencies: playwright; pi.extensions: ["./index.ts"]
-     index.ts            # Extension-Entry (aktuelle google-search.ts)
+     index.ts            # Extension-Entry (aktuelle pi-search.ts)
      src/…               # search.ts, browser.ts, stealth.ts, …
    ```
    oder per `pi install` / `settings.json` → `"extensions": ["C:/Users/phili/pi_search/.pi/extensions"]`.
@@ -95,7 +95,7 @@ Websuche ist projektübergreifend nützlich → **globale Extension**:
 
 - Lint → typecheck → test → `test:offline` (Snapshots) → **erst dann**
   `test:live` (ein Google-Visit).
-- Neu: ein Live-Test, der **zwei parallele** `google_search`-Calls macht
+- Neu: ein Live-Test, der **zwei parallele** `pi_search`-Calls macht
   (Regressionstest für den Race von heute).
 
 ## Reihenfolge & Aufwand
@@ -113,5 +113,5 @@ parallelen Suchen („pi coding agent“ + „playwright stealth“) liefen übe
 Mutex seriell durch und parsten beide Treffer (Snapshots 06:57).
 
 **Empfehlung:** Phase 1 sofort (reiner Datei-Umbau in
-`.pi/extensions/google-search.ts`), Phase 2 als nächster größerer Schritt
+`.pi/extensions/pi-search.ts`), Phase 2 als nächster größerer Schritt
 (dadurch wird die Suche in *jedem* Projekt nutzbar), Phase 3–4 danach.

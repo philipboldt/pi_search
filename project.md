@@ -24,10 +24,10 @@ Startseite verhält sich für Googles Bot-Erkennung wie ein normaler Nutzer.
 
 | Tool | Zweck |
 |---|---|
-| `google_search` | Klassische Websuche: Titel, URL, Snippet (≥10 Treffer), optionale AI Overview |
-| `google_ai_search` | Nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) |
+| `pi_search` | Klassische Websuche: Titel, URL, Snippet (≥10 Treffer), optionale AI Overview |
+| `pi_ai_search` | Nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) |
 
-Dazu Slash-Commands `/gsearch` (Suche auslösen) und `/cache` (Cache-Status).
+Dazu Slash-Commands `/psearch` (Suche auslösen) und `/cache` (Cache-Status).
 
 ---
 
@@ -35,8 +35,8 @@ Dazu Slash-Commands `/gsearch` (Suche auslösen) und `/cache` (Cache-Status).
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ .pi/extensions/google-search.ts   (Pi-Einbindung)           │
-│   google_search / google_ai_search / /gsearch / /cache      │
+│ .pi/extensions/pi-search.ts       (Pi-Einbindung)           │
+│   pi_search / pi_ai_search / /psearch / /cache      │
 └──────────────┬──────────────────────────────────────────────┘
                │
 ┌──────────────▼──────────────────────────────────────────────┐

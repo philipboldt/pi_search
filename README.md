@@ -22,13 +22,13 @@ einen Live-Besuch gegen Google verbrauchen.
 
 ## Was es tut
 
-- **`google_search`** – googelt einen Begriff und liefert:
+- **`pi_search`** – googelt einen Begriff und liefert:
   - die besten Treffer (Standard: **10**, max. 10) als JSON mit `title`, `url`, `snippet`
   - die **KI-Zusammenfassung** (`aiSummary`) von der Suchseite
   - optional **Parallele-Engines**: `engines: ["google", "duckduckgo"]` fährt
   DuckDuckGo zusätzlich/parallel (s. Abschnitt *Parallele Engines*)
-- **`google_ai_search`** – fragt nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt ab
-- **`/gsearch <query> [+ddg] [+ddg-only]`** – Shortcut-Command in Pi
+- **`pi_ai_search`** – fragt nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt ab
+- **`/psearch <query> [+ddg] [+ddg-only]`** – Shortcut-Command in Pi
   (`+ddg`/`+both` = google+duckduckgo parallel, `+ddg-only` = nur DuckDuckGo)
 - **`/cache list | clear`** – Such-Cache ansehen oder zurücksetzen
 
@@ -55,10 +55,10 @@ Architektur, DOM-/Google-Wissen und Problemchronik: [`project.md`](project.md).
 
 ```
 .pi/extensions/
-  google-search.ts   Pi-Extension: registriert die Tools (Verdrahtungs-
+  pi-search.ts   Pi-Extension: registriert die Tools (Verdrahtungs-
                      Schicht: Tools/Commands/Renderer)
-  lib/schemas.ts     TypeBox-Schemas + /gsearch-Flagparser (aus
-                     google-search.ts herausgezogen, Parität zu src/types.ts)
+  lib/schemas.ts     TypeBox-Schemas + /psearch-Flagparser (aus
+                     pi-search.ts herausgezogen, Parität zu src/types.ts)
 src/
   config.ts        Typisierte, validierte Env-Config (GOOGLESEARCH_HOME /
                    PROFILE / CDP_PORT / HEADLESS); beim Modul-Load geparst,
@@ -213,11 +213,11 @@ Datei nach `~/.pi/agent/extensions/` kopieren).
 ### In Pi (empfohlen)
 
 ```
-/gsearch Playwright Tutorial
-/gsearch Titanic cast Leonardo DiCaprio +ddg   # google + duckduckgo parallel
+/psearch Playwright Tutorial
+/psearch Titanic cast Leonardo DiCaprio +ddg   # google + duckduckgo parallel
 ```
 
-oder der Agent ruft das Tool `google_search` mit `{"query": "..."}` (bzw.
+oder der Agent ruft das Tool `pi_search` mit `{"query": "..."}` (bzw.
 `{"query": "...", "engines": ["google", "duckduckgo"]}`) auf.
 
 ### Kommandozeile
@@ -240,7 +240,7 @@ npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
 
 ## Parallele Engines (google + duckduckgo)
 
-`google_search` kann neben Google auch **DuckDuckGo** fahren (D1/D2,
+`pi_search` kann neben Google auch **DuckDuckGo** fahren (D1/D2,
 [`docs/archive/plan-ddg-parallel.md`](docs/archive/plan-ddg-parallel.md)):
 DDG hat keine offizielle Web-Search-API, deshalb
 fährt `src/duckduckgo.ts` einen zweiten Page auf `html.duckduckgo.com/html/`
@@ -283,13 +283,13 @@ für die komplette Response).
 }
 ```
 
-**`/gsearch`-Syntax** (Engine-Flags als eigene Wörter, case-insensitive):
+**`/psearch`-Syntax** (Engine-Flags als eigene Wörter, case-insensitive):
 
 ```
-/gsearch <query>              # wie bisher (nur google)
-/gsearch <query> +ddg         # google + duckduckgo parallel (+both = Alias)
-/gsearch <query> +ddg-only    # nur duckduckgo (DDG wird Referenz-Sektion)
-/gsearch <query> +google      # No-Op (Explizit-Schreibweise von Default)
+/psearch <query>              # wie bisher (nur google)
+/psearch <query> +ddg         # google + duckduckgo parallel (+both = Alias)
+/psearch <query> +ddg-only    # nur duckduckgo (DDG wird Referenz-Sektion)
+/psearch <query> +google      # No-Op (Explizit-Schreibweise von Default)
 ```
 
 Der Command reportet bei Engine-Flags zusätzlich pro Engine Trefferanzahl,
@@ -332,7 +332,7 @@ gesamt – LRU nach letztem Zugriff/Speichern). Dadurch:
 - **Response-Cache (Standard an, 24 h TTL)**: `googleSearch(query)` liefert
   eine gespeicherte Response ≤ 24 h alt direkt aus, **ohne Google-Besuch**.
   Überschreibbar per `cacheTtlMs` (ms); `0` = immer frisch suchen.
-  Das Tool `google_search` nimmt `cacheTtlMs` ebenfalls direkt an.
+  Das Tool `pi_search` nimmt `cacheTtlMs` ebenfalls direkt an.
 - **Deferred-Upgrade**: waren bei einer Suche /goto-Tokens „gehalten“
   (Reifezeit ~60 s), löst ein Hintergrund-Job sie nach und schreibt die
   Deep-Links per `upgradeSnapshot()` ins Cache-JSON – der nächste Cache-Hit
@@ -365,7 +365,7 @@ npm run install:extension   # trägt die Extension in ~/.pi/agent/settings.json 
 ```
 
 Der Eintrag unter `"extensions"` verweist direkt auf den Entwicklungspfad
-(`.pi/extensions/google-search.ts`) – kein Kopieren, kein Drift, und Pi
+(`.pi/extensions/pi-search.ts`) – kein Kopieren, kein Drift, und Pi
 dedupliziert automatisch, wenn Pi direkt in diesem Repo gestartet wird.
 Änderungen im Repo wirken nach Neustart bzw. `/reload`. Profil (`.profile/`)
 und Cache (`.cache/`) liegen paket-verankert an der Repo-Wurzel

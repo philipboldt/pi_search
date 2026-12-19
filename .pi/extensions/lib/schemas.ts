@@ -1,16 +1,16 @@
 /**
- * Pi-Extension: Schemas + /gsearch-Args-Parser (S4/V4, aus
- * google-search.ts herausgezogen — reine Daten/Funktionen, kein
+ * Pi-Extension: Schemas + /psearch-Args-Parser (S4/V4, aus
+ * pi-search.ts herausgezogen — reine Daten/Funktionen, kein
  * pi-coding-agent-Import, nur typebox + Projekt-Typen).
  *
  *  - TypeBox-Schemas für die Tools (RESULT_ITEM/PHASE_TIMING/
  *    ENGINE_SECTION/SEARCH_RESPONSE — Parität zu src/types.ts:
  *    bewusst lose Form, damit beide Pfade (frische Suche + alte
  *    Cache-Snapshots ohne engines-Sektionen) durchpassen).
- *  - parseGsearchArgs(): /gsearch-Flagparser (Engine-Flags +ddg/+both/
+ *  - parseGsearchArgs(): /psearch-Flagparser (Engine-Flags +ddg/+both/
  *    +ddg-only/+google, Zeit-Flags +day/+week/+month/+year).
  *
- * google-search.ts bleibt die Verdrahtungs-Schicht (ExtensionAPI-
+ * pi-search.ts bleibt die Verdrahtungs-Schicht (ExtensionAPI-
  * Registrierung, Tool-Handler, Renderer, Commands).
  */
 import { Type } from "typebox";
@@ -76,7 +76,7 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
 });
 
 /**
- * /gsearch-Args zerlegen (D3 + Q3): Engine- UND Zeit-Flags als eigene
+ * /psearch-Args zerlegen (D3 + Q3): Engine- UND Zeit-Flags als eigene
  * Wörter abziehen, Rest = Query. Einfaches Muster — Flags werden
  * case-insensitive gesucht:
  *  - "+ddg" / "+both"      → engines ["google", "duckduckgo"] (parallel)

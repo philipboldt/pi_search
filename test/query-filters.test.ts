@@ -114,7 +114,7 @@ test("Q3: buildSearchUrl — Domains bleiben google.com (kein google.de-Umbau)",
 });
 
 // ---------------------------------------------------------------------------
-// Extension-Parameter: /gsearch-Args-Parsing (D3-Flags + Q3-Zeit-Flags)
+// Extension-Parameter: /psearch-Args-Parsing (D3-Flags + Q3-Zeit-Flags)
 // ---------------------------------------------------------------------------
 
 test("Q3: parseGsearchArgs — Engine-Flags bleiben D3-kompatibel", () => {

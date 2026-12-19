@@ -1,16 +1,16 @@
 /**
  * Pi-Extension: Google-Websuche als Tool (Verdrahtungs-Schicht, S4/V4 —
- * Schemas + /gsearch-Flagparser liegen in ./lib/schemas.ts).
+ * Schemas + /psearch-Flagparser liegen in ./lib/schemas.ts).
  *
  * Registriert:
- *  - google_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
+ *  - pi_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
  *                      Param `engines` (D2/D3) fährt zusätzlich/alternativ
  *                      DuckDuckGo parallel (Default ["google"],
  *                      ["google","duckduckgo"] = paralleler Lauf beider);
  *                      Param `timeRange` (Q3) filtert frische Treffer
  *                      (Google tbs=qdr:d|w|m|y)
- *  - google_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
- *  - /gsearch:         Shortcut-Command für die normale Websuche
+ *  - pi_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
+ *  - /psearch:         Shortcut-Command für die normale Websuche
  *                      (Engine-Flags: +ddg / +both → google+duckduckgo,
  *                      +ddg-only → duckduckgo allein; Zeit-Flags (Q3):
  *                      +day / +week / +month / +year → timeRange)
@@ -56,9 +56,9 @@ type SearchToolDetails = SearchResponse & { error?: string };
  * zuweisbar. Cast bleibt mit Begründung (S4/V4-Entscheidung).
  */
 
-export default function googleSearchExtension(pi: ExtensionAPI) {
+export default function piSearchExtension(pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
-		ctx.ui.notify("Google-Suche-Tools geladen (google_search, google_ai_search)", "info");
+		ctx.ui.notify("Google-Suche-Tools geladen (pi_search, pi_ai_search)", "info");
 	});
 
 	// Browser beim Session-Ende sofort schließen (nicht auf den 5-min-Idle-Timer warten).
@@ -67,7 +67,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
-		name: "google_search",
+		name: "pi_search",
 		label: "Google Search",
 		description:
 			"Websuche bei Google. Liefert die besten Treffer (Standard 10) als JSON-Struktur " +
@@ -79,10 +79,10 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		promptSnippet:
 			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: ['google','duckduckgo'] für parallelen DDG-Lauf (Test/Vergleich); timeRange: 'day'|'week'|'month'|'year' für frische News.",
 		promptGuidelines: [
-			"Use google_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
-			"Use google_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
+			"Use pi_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
+			"Use pi_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
 			"Pass timeRange: 'day' for fresh news (last 24 h, Google tbs=qdr:d), also 'week'/'month'/'year' for a wider time window; without it, legacy articles can dominate news queries.",
-			"Pass engines: ['google', 'duckduckgo'] to google_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
+			"Pass engines: ['google', 'duckduckgo'] to pi_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
 		],
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
@@ -179,7 +179,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 					error: message,
 				};
 				return {
-					content: [{ type: "text", text: `google_search fehlgeschlagen: ${message}` }],
+					content: [{ type: "text", text: `pi_search fehlgeschlagen: ${message}` }],
 					details,
 					// Cast: Interface ohne Index-Signatur → JsonValue (siehe Kopf).
 					structuredContent: details as unknown as JsonValue,
@@ -189,7 +189,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		},
 
 		renderCall(args, theme) {
-			let text = theme.fg("toolTitle", theme.bold("google_search ")) + theme.fg("muted", `"${args.query}"`);
+			let text = theme.fg("toolTitle", theme.bold("pi_search ")) + theme.fg("muted", `"${args.query}"`);
 			if (args.numResults) text += theme.fg("accent", ` ×${args.numResults}`);
 			if (Array.isArray(args.engines) && args.engines.length > 0) {
 				text += theme.fg("accent", ` ×engines:${args.engines.join("+")}`);
@@ -249,14 +249,14 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
-		name: "google_ai_search",
+		name: "pi_ai_search",
 		label: "Google AI Search",
 		description:
 			"Fragt nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) zu einem Prompt ab " +
 			"und gibt deren Zusammenfassung als Text zurück.",
 		promptSnippet: "Nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt.",
 		promptGuidelines: [
-			"Use google_ai_search when only the Google AI Overview (KI-Zusammenfassung) to a question is needed, without the result list.",
+			"Use pi_ai_search when only the Google AI Overview (KI-Zusammenfassung) to a question is needed, without the result list.",
 		],
 		parameters: Type.Object({
 			prompt: Type.String({ description: "Die Frage oder der Prompt für die KI-Suche." }),
@@ -283,7 +283,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				return {
-					content: [{ type: "text", text: `google_ai_search fehlgeschlagen: ${message}` }],
+					content: [{ type: "text", text: `pi_ai_search fehlgeschlagen: ${message}` }],
 					details: { prompt: params.prompt, summary: null, error: message },
 					isError: true,
 				};
@@ -292,7 +292,7 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 
 		renderCall(args, theme) {
 			const prompt = String((args as { prompt?: string }).prompt ?? "");
-			return new Text(theme.fg("toolTitle", theme.bold("google_ai_search ")) + theme.fg("muted", `"${prompt}"`), 0, 0);
+			return new Text(theme.fg("toolTitle", theme.bold("pi_ai_search ")) + theme.fg("muted", `"${prompt}"`), 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme) {
@@ -303,16 +303,16 @@ export default function googleSearchExtension(pi: ExtensionAPI) {
 		},
 	});
 
-	pi.registerCommand("gsearch", {
+	pi.registerCommand("psearch", {
 		description:
-			"Google-Websuche: /gsearch <query> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
+			"Google-Websuche: /psearch <query> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
 			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo, " +
 			"+day/+week/+month/+year = Zeitfilter tbs)",
 		handler: async (args, ctx: ExtensionCommandContext) => {
 			const { query, engines, timeRange } = parseGsearchArgs(args);
 			if (!query) {
 				ctx.ui.notify(
-					"Verwendung: /gsearch <suchbegriff> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
+					"Verwendung: /psearch <suchbegriff> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
 						"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo, " +
 						"+day/+week/+month/+year = Zeitfilter tbs)",
 					"warning",

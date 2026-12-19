@@ -32,11 +32,11 @@ Verhalten) bleibt durchgehend unverändert — bis S4 bewusst (da: Re-Exports).
    Kompatibilitäts-Re-Exports (`registerShutdownHooks`,
    `waitForDeferredResolutions`, `getDeferredStats`, `GOTO_DEFERRED_NOTE_RE`)
    plus `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` für Konstanten-Tests.
-3. **`.pi/extensions/google-search.ts` (475 Zeilen) ist totalsemblich:**
+3. **`.pi/extensions/pi-search.ts` (475 Zeilen) ist totalsemblich:**
    liegt außerhalb des tsconfig-Programms (eslint: nur syntaktisches
    `recommended`; `tsconfig.extension.json` existiert, wird aber von KEINEM
    Script/Config referenziert). `typebox`/`type` ist nicht mal in
-   package.json — nur via Pi's node_modulesauflösung. Schema, `/gsearch`-
+   package.json — nur via Pi's node_modulesauflösung. Schema, `/psearch`-
    Flagparser und Render-Logik sind dorthandgeschrieben; `structuredContent`
    geht durch 2× `as unknown as JsonValue`.
 4. **Duplikate im Browser-Rand:** `src/broker.ts` hat eigenes `sleep()`
@@ -86,9 +86,9 @@ src/
                  dokumentiert oder durch lib.dom-Aliasse im Kernel-Scope
                  ersetzt (Agent wählt, kein lib-Split)
 .pi/extensions/
-  google-search.ts   dünne Schicht: Pi-API-Verdrahtung + renderCall/
+  pi-search.ts   dünne Schicht: Pi-API-Verdrahtung + renderCall/
                      renderResult
-  schemas.ts         NEU (S4): TypeBox-Schemas + /gsearch-Flagparser,
+  schemas.ts         NEU (S4): TypeBox-Schemas + /psearch-Flagparser,
                      aus types.ts abgeleitet (Dokumentation der Parität)
 tsconfig.extension.json   in `npm run typecheck` verdrahtet:
                           tsc --noEmit -p tsconfig.json -p tsconfig.extension.json
@@ -172,7 +172,7 @@ Installation bleibt)**
 
 - `tools/install-extension.ts` bleibt wie-is (Pfadeinstieg, kein Drift).
 - NEU `.pi/extensions/schemas.ts`: TypeBox-Schemas + `parseGsearchArgs()`
-  (Flagparser) aus google-search.ts heraus; google-search.ts wird
+  (Flagparser) aus pi-search.ts heraus; pi-search.ts wird
   Verdrahtungs-Schicht (Tools/Commands/Renderer).
 - Typecheck-Lücke schließen: `tsconfig.extension.json` aktiv verdrahten —
   `typecheck`-Script läuft beide Projekte
