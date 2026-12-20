@@ -1,3 +1,4 @@
+import type { DeadlineController } from "./deadline.js";
 import { GoogleSearchError } from "./errors.js";
 
 /**
@@ -54,6 +55,31 @@ export function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise
 			signal.removeEventListener("abort", onAbort);
 		});
 	});
+}
+
+/**
+ * User-Signal + Rest-Budget-Deadline zu EINEM Signal verkettet (D2):
+ * AbortSignal.any() für raceAbort(); kein Deadline-Option → nur das
+ * User-Signal (bzw. undefined). Ein bereits abgelaufenes Budget liefert
+ * kein Timeout-Signal (der 1-ms-Cap in goto/waitForSelector fängt es ab).
+ *
+ * 1:1 aus src/duckduckgo.ts (A3 aus plan-bing-ddg-ai.md: dorthin gezogen,
+ * damit duckduckgo.ts UND bing.ts dieselbe Verkettung importieren —
+ * raceAbort() wohnt hier schon, sonst wäre es ein Duplikat).
+ */
+export function combinedSignal(
+	user: AbortSignal | undefined,
+	deadline: DeadlineController | undefined,
+): AbortSignal | undefined {
+	const parts: AbortSignal[] = [];
+	if (user) parts.push(user);
+	if (deadline) {
+		const remaining = deadline.remainingMs();
+		if (remaining > 0) parts.push(AbortSignal.timeout(remaining));
+	}
+	if (parts.length === 0) return undefined;
+	const only = parts.length === 1 ? parts[0] : undefined;
+	return only ?? AbortSignal.any(parts);
 }
 
 /**

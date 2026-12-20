@@ -19,6 +19,7 @@ import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
 import { duckDuckGoSearch } from "./duckduckgo.js";
+import { bingSearch } from "./bing.js";
 import {
 	resolveGotoPhase, mapParsedResults,
 	NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS, type GotoResolution,
@@ -79,13 +80,16 @@ interface SearchRun {
  *   cache → connect → warmup → [Engine-Läufe parallel, D2] → snapshot
  *   (+ Deferred-Job, fire-and-forget).
  * Engine-Orchestrierung (D2, src/engines.ts): options.engines (Default
- * ["google"]) wird geparst; google + ddg laufen parallel via
+ * ["google"]) wird geparst; google + ddg + bing (plan-bing-ddg-ai.md,
+ * Bing-Runner registriert in A3) laufen parallel via
  * Promise.allSettled (je eigener Page im selben Broker-Context). Google
  * bleibt Referenz-Engine (top-level results/aiSummary/status + Wurf bei
- * Ausfall); DDG-Ausfall degradiert nur (Status-Note an der Google-
- * Sektion). DDG-Phasen (ddg-navigate/ddg-wait/ddg-extract) landen im
- * eigenen Sektions-Array; das Top-Level-Timing-Array bleibt Google-
- * dominiert (Rückwärtskompatibilität der Reports). Deadline-Strategie:
+ * Ausfall); ohne google gilt die Referenz-Regel aus engines.ts
+ * referenceEngine(): erstes Element der Engines-Liste. Nicht-Referenz-
+ * Ausfall degradiert nur (Status-Note an der Referenz-Sektion).
+ * Engine-Phasen (ddg-/bing-Präfix) landen im eigenen Sektions-Array; das
+ * Top-Level-Timing-Array bleibt Google-dominiert (Rückwärtskompatibilität
+ * der Reports). Deadline-Strategie:
  * EINE geteilte DeadlineController-Instanz (gemeinsames Absolut-Budget —
  * DDG bekommt das Rest-Budget, caps + notePhase), DDG-Tracker ist eigene.
  * Navigations-Strategie (Stealth-Modi, L3) in navigate.ts; Hard
@@ -133,6 +137,7 @@ export async function googleSearch(
 
 	// Engines-Option parsen (D2): Default ["google"]; Duplikate/Unbekanntes
 	// gefiltert; leer nach Filter → Fallback google + Status-Note.
+	// (bing ist seit A1 gültig und seit A3 als Runner registriert.)
 	const enginesParsed = parseEngines(options.engines);
 
 	// Browser-Infrastruktur (connect/warmup) läuft EINMAL vor den Engine-
@@ -144,9 +149,11 @@ export async function googleSearch(
 	// Engine-Läufe (D2): Runner hier registrieren, Merge-Regeln liegen in
 	// engines.ts (testbar mit Stub-Runnern). Slots (Objekt-Halter statt
 	// `let`, TS-Narrowing über Closures): der Snapshot braucht das
-	// Google-HTML + goto-Pending (bzw. das DDG-HTML, wenn google nicht lief).
+	// Google-HTML + goto-Pending (bzw. das HTML der Referenz-Engine, wenn
+	// google nicht lief — ddgSlot/bingSlot seit D2/A3).
 	const googleSlot: { current: GoogleEngineRun | null } = { current: null };
 	const ddgSlot: { html: string | null } = { html: null };
+	const bingSlot: { html: string | null } = { html: null };
 	const runners: Partial<Record<EngineId, EngineRunner>> = {};
 	if (enginesParsed.engines.includes("google")) {
 		runners.google = async (): Promise<EngineRunOutcome> => {
@@ -158,6 +165,13 @@ export async function googleSearch(
 		runners.duckduckgo = async (): Promise<EngineRunOutcome> => {
 			const outcome = await ddgEngineRun(run);
 			ddgSlot.html = outcome.html;
+			return outcome;
+		};
+	}
+	if (enginesParsed.engines.includes("bing")) {
+		runners.bing = async (): Promise<EngineRunOutcome> => {
+			const outcome = await bingEngineRun(run);
+			bingSlot.html = outcome.html;
 			return outcome;
 		};
 	}
@@ -196,13 +210,29 @@ export async function googleSearch(
 
 	// Phase "snapshot" (D2): Snapshot + Cache-JSON speichern (darf nie
 	// kippen; der jsonPath wandert in den Deferred-Job — upgradeSnapshot()
-	// schreibt die Deep-Links später in genau dieses JSON; DDG-URLs sind
-	// schon Klartext, brauchen KEIN goto-Upgrade). Deferred-Job (S6):
-	// gehaltene /goto-Tokens non-blocking reifen lassen (fire-and-forget).
-	// Wall-Time + Phasen-Breakdown (L1) werden erst HIER angehängt, damit
+	// schreibt die Deep-Links später in genau dieses JSON; DDG-/Bing-URLs
+	// sind schon Klartext, brauchen KEIN goto-Upgrade). HTML-Quelle
+	// referenz-first (A3, konsistent zur Referenz-Regel: die Referenz
+	// füllt top-level): sections[reference] liefert das html; fällt die
+	// Referenz aus (oder liefert kein html), greift der Fallback google
+	// > duckduckgo > bing. Deferred-Job (S6): gehaltene /goto-Tokens
+	// non-blocking reifen lassen (fire-and-forget). Wall-Time +
+	// Phasen-Breakdown (L1) werden erst HIER angehängt, damit
 	// saveSnapshot() sie nicht schon ins Cache-JSON schreibt.
 	run.tracker.start();
-	const saved = await saveSnapshot(run.query, googleSlot.current?.html ?? ddgSlot.html ?? "", response);
+	const slotHtml = (id: EngineId): string | null =>
+		id === "google"
+			? (googleSlot.current?.html ?? null)
+			: id === "duckduckgo"
+				? ddgSlot.html
+				: bingSlot.html;
+	const snapshotHtml =
+		slotHtml(reference) ??
+		slotHtml("google") ??
+		slotHtml("duckduckgo") ??
+		slotHtml("bing") ??
+		"";
+	const saved = await saveSnapshot(run.query, snapshotHtml, response);
 	run.tracker.end("snapshot");
 
 	const googleRun = googleSlot.current;
@@ -298,6 +328,52 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
 	return {
 		// DdgResult → SearchResult: strukturell deckungsgleich (position
 		// ist in duckDuckGoSearch() bereits fortlaufend ab 1 gemappt).
+		results: res.results,
+		notes,
+		phaseTimings: tracker.timings,
+		wallTimeMs: res.wallMs,
+		html: res.html,
+	};
+}
+
+/**
+ * Bing-Engine-Lauf (A3): bingSearch() mit GETEILTER Deadline
+ * (Rest-Budget) und EIGENEM PhaseTracker (bing-*-Phasen in der Sektion).
+ * onProgress ungefiltert durch (Präfix "Bing:" schon im Text).
+ * Graceful-Degrade-Notes: canary drift (Turnstile-Wall/Selector-Drift),
+ * 0 Treffer, unauflösbare URLs — Spiegel ddgEngineRun().
+ */
+async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
+	const tracker = new PhaseTracker();
+	const res = await bingSearch({
+		query: run.query,
+		numResults: run.numResults,
+		language: run.hl,
+		// exactOptionalPropertyTypes: timeRange/signal/onProgress nur
+		// mitschreiben, wenn gesetzt (BingSearchOptions deklariert sie
+		// ohne |undefined).
+		...(run.options.timeRange !== undefined ? { timeRange: run.options.timeRange } : {}),
+		deadline: run.deadline,
+		tracker,
+		...(run.options.signal !== undefined ? { signal: run.options.signal } : {}),
+		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
+	});
+
+	const notes: string[] = [];
+	if (res.canary === "drift") {
+		notes.push(
+			"bing: Selector-Drift oder Turnstile-Wall (keine li.b_algo-Blöcke)",
+		);
+	} else if (res.results.length === 0) {
+		notes.push("bing: 0 Treffer extrahiert");
+	}
+	if (res.stats.dropped > 0) {
+		notes.push(`bing: ${res.stats.dropped} Treffer ohne auflösbare URL verworfen`);
+	}
+
+	return {
+		// BingResult → SearchResult: strukturell deckungsgleich (position
+		// ist in bingSearch() bereits fortlaufend ab 1 gemappt).
 		results: res.results,
 		notes,
 		phaseTimings: tracker.timings,

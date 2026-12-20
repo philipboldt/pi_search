@@ -8,7 +8,8 @@
  *    bewusst lose Form, damit beide Pfade (frische Suche + alte
  *    Cache-Snapshots ohne engines-Sektionen) durchpassen).
  *  - parseGsearchArgs(): /psearch-Flagparser (Engine-Flags +ddg/+both/
- *    +ddg-only/+google, Zeit-Flags +day/+week/+month/+year).
+ *    +ddg-only/+google/+bing/+bing-only/+all, Zeit-Flags
+ *    +day/+week/+month/+year).
  *
  * pi-search.ts bleibt die Verdrahtungs-Schicht (ExtensionAPI-
  * Registrierung, Tool-Handler, Renderer, Commands).
@@ -57,13 +58,15 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
 	searchedAt: Type.String(),
 	source: Type.String(),
 	/**
-	 * Per-Engine-Sektionen (D2): nur pro TATSÄCHLICH gefahrener Engine
-	 * vorhanden (ddg-only → nur duckduckgo); fehlt in alten Cache-Snapshots.
+	 * Per-Engine-Sektionen (D2, A4): nur pro TATSÄCHLICH gefahrener Engine
+	 * vorhanden (ddg-only → nur duckduckgo, bing-only → nur bing); fehlt in
+	 * alten Cache-Snapshots.
 	 */
 	engines: Type.Optional(
 		Type.Object({
 			google: Type.Optional(ENGINE_SECTION_SCHEMA),
 			duckduckgo: Type.Optional(ENGINE_SECTION_SCHEMA),
+			bing: Type.Optional(ENGINE_SECTION_SCHEMA),
 		}),
 	),
 	status: Type.Optional(
@@ -81,6 +84,9 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
  * case-insensitive gesucht:
  *  - "+ddg" / "+both"      → engines ["google", "duckduckgo"] (parallel)
  *  - "+ddg-only" / "+ddgonly" → engines ["duckduckgo"] (allein)
+ *  - "+bing"               → engines ["google", "bing"] (parallel, A4)
+ *  - "+bing-only" / "+bingonly" → engines ["bing"] (allein)
+ *  - "+all"                → engines ["google", "duckduckgo", "bing"]
  *  - "+google"             → No-Op (Default), setzt engines nur falls
  *                            vorher kein anderes Flag lief
  *  - "+day" / "+week" / "+month" / "+year" (Q3) → timeRange
@@ -104,6 +110,12 @@ export function parseGsearchArgs(args: string): {
 			engines = ["google", "duckduckgo"];
 		} else if (flag === "+ddg-only" || flag === "+ddgonly") {
 			engines = ["duckduckgo"];
+		} else if (flag === "+bing") {
+			engines = ["google", "bing"];
+		} else if (flag === "+bing-only" || flag === "+bingonly") {
+			engines = ["bing"];
+		} else if (flag === "+all") {
+			engines = ["google", "duckduckgo", "bing"];
 		} else if (flag === "+google") {
 			engines ??= ["google"];
 		} else if (

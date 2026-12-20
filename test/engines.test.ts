@@ -1,7 +1,10 @@
 /**
- * Engine-Orchestrierungs-Tests (Schritt D2, plan-ddg-parallel.md):
+ * Engine-Orchestrierungs-Tests (Schritt D2, plan-ddg-parallel.md; Bing
+ * verdrahtet: plan-bing-ddg-ai.md, A1):
  *  - parseEngines(): engines-Option-Parsing (Default, Duplikate,
- *    Unbekanntes, leer nach Filter → Fallback + Note),
+ *    Unbekanntes, bing gültig, leer nach Filter → Fallback + Note),
+ *  - referenceEngine(): Referenz-Regel (google wenn konfiguriert, sonst
+ *    erstes Element) — alle Kombinationen,
  *  - orchestrateEngines(): Sektions-Merging + Referenz-Zuordnung +
  *    Graceful Degrade — mit STUB-Runnern (kein Browser, kein Netz),
  *  - Cache-Roundtrip: die engines-Sektion überlebt saveSnapshot →
@@ -14,7 +17,8 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
-	parseEngines, orchestrateEngines, type EngineRunOutcome,
+	parseEngines, orchestrateEngines, referenceEngine,
+	type EngineRunOutcome,
 } from "../src/engines.js";
 import { saveSnapshot, latestResponseJson, loadCachedResponse } from "../src/persist.js";
 import type { EngineId, EngineSearchSection, SearchResponse, SearchResult } from "../src/types.js";
@@ -50,6 +54,20 @@ function ddgOutcome(overrides: Partial<EngineRunOutcome> = {}): EngineRunOutcome
 	};
 }
 
+/**
+ * Bing-Stub-Outcome: Treffer, OHNE aiSummary-Feld (Bing liefert den
+ * Slot vorerst nicht), bing-*-Phasen (Spiegel des ddgOutcome-Musters).
+ */
+function bingOutcome(overrides: Partial<EngineRunOutcome> = {}): EngineRunOutcome {
+	return {
+		results: [result("Bing-Treffer", "https://bing.example/1")],
+		notes: [],
+		phaseTimings: [{ name: "bing-navigate", ms: 9 }, { name: "bing-extract", ms: 4 }],
+		wallTimeMs: 90,
+		...overrides,
+	};
+}
+
 // ---------------------------------------------------------------------------
 // parseEngines
 // ---------------------------------------------------------------------------
@@ -66,7 +84,7 @@ test("parseEngines: Duplikate und unbekannte Werte werden gefiltert", () => {
 	const parsed = parseEngines([
 		"google", "google",
 		"duckduckgo",
-		"bing" as EngineId, // Unbekanntes → raus
+		"yahoo" as EngineId, // Unbekanntes → raus
 		"duckduckgo", // Duplikat → raus
 	]);
 	assert.deepEqual(parsed.engines, ["google", "duckduckgo"]);
@@ -77,11 +95,43 @@ test("parseEngines: Duplikate und unbekannte Werte werden gefiltert", () => {
 	assert.deepEqual(parseEngines(["duckduckgo", "google"]).engines, ["duckduckgo", "google"]);
 });
 
+test("parseEngines: bing ist gültig (A1) — allein, kombiniert, Reihenfolge erhalten", () => {
+	assert.deepEqual(parseEngines(["bing"]).engines, ["bing"]);
+	assert.deepEqual(parseEngines(["google", "bing"]).engines, ["google", "bing"]);
+	assert.deepEqual(parseEngines(["bing", "google"]).engines, ["bing", "google"]);
+	assert.deepEqual(parseEngines(["bing", "duckduckgo"]).engines, ["bing", "duckduckgo"]);
+	// Gemischt mit Unbekanntem: nur bing + google bleiben, Reihenfolge.
+	const parsed = parseEngines(["bing", "yahoo" as EngineId, "google"]);
+	assert.deepEqual(parsed.engines, ["bing", "google"]);
+	assert.equal(parsed.fallbackNote, undefined);
+});
+
 test("parseEngines: leer nach Filter → Fallback [\"google\"] + Note", () => {
-	const parsed = parseEngines(["bing" as EngineId, "yahoo" as EngineId]);
+	const parsed = parseEngines(["yahoo" as EngineId, "nope" as EngineId]);
 	assert.deepEqual(parsed.engines, ["google"]);
 	assert.ok(parsed.fallbackNote !== undefined, "Fallback muss notiert sein");
 	assert.match(parsed.fallbackNote, /google/);
+});
+
+// ---------------------------------------------------------------------------
+// referenceEngine — Referenz-Regel (generalisiert, A1)
+// ---------------------------------------------------------------------------
+
+test("referenceEngine: google gewinnt immer, sonst erstes Element der Liste", () => {
+	// google konfiguriert → google (egal wo in der Liste).
+	assert.equal(referenceEngine(["google"]), "google");
+	assert.equal(referenceEngine(["google", "duckduckgo"]), "google");
+	assert.equal(referenceEngine(["google", "bing"]), "google");
+	assert.equal(referenceEngine(["duckduckgo", "google"]), "google");
+	assert.equal(referenceEngine(["bing", "google"]), "google");
+	// Ohne google → ERSTES Element: ddg-only bleibt duckduckgo.
+	assert.equal(referenceEngine(["duckduckgo"]), "duckduckgo");
+	// Ohne google → erstes Element: ["bing"] → bing; ["bing", ddg] → bing.
+	assert.equal(referenceEngine(["bing"]), "bing");
+	assert.equal(referenceEngine(["bing", "duckduckgo"]), "bing");
+	assert.equal(referenceEngine(["duckduckgo", "bing"]), "duckduckgo");
+	// Defensive: leer → google (parseEngines liefert nie leer).
+	assert.equal(referenceEngine([]), "google");
 });
 
 // ---------------------------------------------------------------------------
@@ -147,6 +197,48 @@ test("orchestrateEngines: ddg-only → Referenz duckduckgo, aiSummary fehlt in d
 	assert.equal(ref.aiSummary ?? null, null);
 });
 
+test("orchestrateEngines: google+bing → Referenz google, Bing-Sektion ohne aiSummary-Feld", async () => {
+	const { sections, reference } = await orchestrateEngines(
+		["google", "bing"],
+		{
+			google: () => Promise.resolve(googleOutcome()),
+			bing: () => Promise.resolve(bingOutcome()),
+		},
+	);
+	assert.equal(reference, "google");
+	const google = sections.google;
+	const bing = sections.bing;
+	assert.ok(google && bing, "beide Sektionen müssen stehen");
+	assert.equal(google.aiSummary, "Die KI-Zusammenfassung.");
+	assert.ok(!("aiSummary" in bing), "Bing-Sektion liefert den aiSummary-Slot vorerst nicht");
+	assert.deepEqual(bing.results, [result("Bing-Treffer", "https://bing.example/1")]);
+	assert.deepEqual(bing.phaseTimings.map((t) => t.name), ["bing-navigate", "bing-extract"]);
+	assert.equal(bing.status.level, "ok");
+	assert.deepEqual(Object.keys(sections).sort(), ["bing", "google"]);
+});
+
+test("orchestrateEngines: bing-only → Referenz bing", async () => {
+	const { sections, reference } = await orchestrateEngines(["bing"], {
+		bing: () => Promise.resolve(bingOutcome()),
+	});
+	assert.equal(reference, "bing");
+	assert.equal(sections.google, undefined, "nicht gefahrene Engine → keine Sektion");
+	assert.deepEqual(sections.bing?.results, [result("Bing-Treffer", "https://bing.example/1")]);
+});
+
+test("orchestrateEngines: bing+ddg → Referenz bing (erstes Element, google fehlt)", async () => {
+	const { sections, reference } = await orchestrateEngines(
+		["bing", "duckduckgo"],
+		{
+			bing: () => Promise.resolve(bingOutcome()),
+			duckduckgo: () => Promise.resolve(ddgOutcome()),
+		},
+	);
+	assert.equal(reference, "bing");
+	assert.ok(sections.bing && sections.duckduckgo);
+	assert.deepEqual(Object.keys(sections).sort(), ["bing", "duckduckgo"]);
+});
+
 // ---------------------------------------------------------------------------
 // orchestrateEngines — Degraded / Ausfall
 // ---------------------------------------------------------------------------
@@ -196,6 +288,51 @@ test("orchestrateEngines: DDG-Ausfall bei ddg-only wirft (DDG ist die Referenz)"
 			duckduckgo: () => Promise.reject(new Error("Abgebrochen (Signal).")),
 		}),
 		/Abgebrochen/,
+	);
+});
+
+test("orchestrateEngines: Bing-Ausfall bei google+bing → Google-Sektion steht allein + Status-Note", async () => {
+	const { sections, reference } = await orchestrateEngines(
+		["google", "bing"],
+		{
+			google: () => Promise.resolve(googleOutcome()),
+			bing: () => Promise.reject(new Error("Turnstile-Challenge (count=30 hilft nicht).")),
+		},
+	);
+	assert.equal(reference, "google");
+	assert.equal(sections.bing, undefined, "gefallene Engine → keine Sektion");
+	const google = sections.google!;
+	assert.equal(google.status.level, "degraded");
+	assert.ok(
+		google.status.notes.some((n) => n.startsWith("bing:") && /Turnstile/.test(n)),
+		`Status-Note fehlt: ${JSON.stringify(google.status.notes)}`,
+	);
+	assert.equal(google.aiSummary, "Die KI-Zusammenfassung.");
+});
+
+test("orchestrateEngines: DDG-Ausfall bei bing+ddg → Bing-Sektion bekommt die Note (Referenz bing)", async () => {
+	const { sections, reference } = await orchestrateEngines(
+		["bing", "duckduckgo"],
+		{
+			bing: () => Promise.resolve(bingOutcome()),
+			duckduckgo: () => Promise.reject(new Error("Anomaly-Challenge (HTTP 202).")),
+		},
+	);
+	assert.equal(reference, "bing");
+	const bing = sections.bing!;
+	assert.equal(bing.status.level, "degraded");
+	assert.ok(
+		bing.status.notes.some((n) => n.startsWith("duckduckgo:")),
+		`Status-Note fehlt: ${JSON.stringify(bing.status.notes)}`,
+	);
+});
+
+test("orchestrateEngines: bing-only, bing fällt → wirft (Bing ist die Referenz)", async () => {
+	await assert.rejects(
+		orchestrateEngines(["bing"], {
+			bing: () => Promise.reject(new Error("Kein Runner für Engine \"bing\" registriert.")),
+		}),
+		/Kein Runner für Engine "bing"/,
 	);
 });
 

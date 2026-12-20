@@ -149,8 +149,14 @@ export interface PhaseTiming {
 // Consumer, Cache-Snapshots und Tools brechen nicht.
 // ---------------------------------------------------------------------------
 
-/** Identifikation einer Such-Engine (googleSearch-Option `engines`). */
-export type EngineId = "google" | "duckduckgo";
+/**
+ * Identifikation einer Such-Engine (googleSearch-Option `engines`):
+ *  - "google":     Google-SERP (Referenz-Engine, liefert aiSummary),
+ *  - "duckduckgo": DDG-SERP (uddg-Decode im Parser),
+ *  - "bing":       Bing-SERP (`li.b_algo`; ck/a-Redirect-Wrapper werden
+ *                  in src/bing.ts decodiert — plan-bing-ddg-ai.md, A1–A3).
+ */
+export type EngineId = "google" | "duckduckgo" | "bing";
 
 /**
  * Ergebnis-Sektion einer einzelnen Engine (D2): Treffer, Status, eigene
@@ -161,10 +167,12 @@ export interface EngineSearchSection {
 	/** Treffer dieser Engine (positioniert, ab 1). */
 	results: SearchResult[];
 	/**
-	 * KI-Zusammenfassung (AI Overview) — nur die Google-Engine liefert sie.
-	 * Die DDG-Sektion LASST das Feld weg (sauberere Form unter
-	 * exactOptionalPropertyTypes statt `aiSummary: null`-Platzhalter);
-	 * Google setzt string | null.
+	 * KI-Zusammenfassung (AI Overview) — liefert sie (zuerst) die
+	 * Google-Engine. DDG- und Bing-Sektion LASSEN das Feld weg (sauberere
+	 * Form unter exactOptionalPropertyTypes statt `aiSummary: null`-
+	 * Platzhalter); Google setzt string | null. Die Bing-Sektion KANN
+	 * den aiSummary-Slot (wie Google) tragen, liefert aber vorerst
+	 * null/weg (plan-bing-ddg-ai.md).
 	 */
 	aiSummary?: string | null;
 	/**
@@ -194,7 +202,8 @@ export interface SearchResponse {
 	 * eine Sektion pro TATSÄCHLICH gefahrener Engine (ddg-only → nur
 	 * duckduckgo). Bei engines=["google"] wird die google-Sektion trotzdem
 	 * gesetzt (Konsistenz). DDG-URLs sind schon Klartext → kein
-	 * goto-Upgrade-Pfad für die DDG-Sektion nötig.
+	 * goto-Upgrade-Pfad für die DDG-Sektion nötig. Bing-URLs sind
+	 * ck/a-Wrapper, werden aber schon im Runner zu Klartext decodiert.
 	 */
 	engines?: Partial<Record<EngineId, EngineSearchSection>>;
 	/** Qualitäts-Status (feHLT in alten Cache-Snapshots → als "ok" behandeln). */
@@ -271,6 +280,55 @@ export interface DdgResult {
 	snippet: string;
 }
 
+// ---------------------------------------------------------------------------
+// Bing-Engine (Schritt A2, plan-bing-ddg-ai.md): Typen der Bing-SERP-
+// Extraktion. Struktur-Spiegel in src/bingDom.ts — die Datei läuft als
+// page.evaluate-Kernel im Browser-Kontext und darf dort nur erasable TS
+// nutzen (keine Imports); die Typen sind deshalb dort lokal definiert
+// (gleichen Muster wie ddgDom.ts ↔ types.ts).
+// ---------------------------------------------------------------------------
+
+/** Ein Bing-Suchtreffer, wie aus dem DOM extrahiert (bingDom.ts). */
+interface RawBingResult {
+	title: string;
+	url: string;
+	snippet: string;
+}
+
+/**
+ * Diagnose-Zähler der Bing-DOM-Extraktion (Grundlage für Graceful Degrade).
+ */
+export interface BingParseStats {
+	/** `li.b_algo`-Blöcke im DOM (vor Ad-/URL-Verwerfung). */
+	entries: number;
+	/** Einträge ohne auflösbare Ziel-URL (verworfen). */
+	dropped: number;
+	/** Als Werbung erkannte und aussortierte Blöcke (data-isalc/Ad-Badge). */
+	ads: number;
+	/**
+	 * Selector-Canary: "ok" = li.b_algo-Anker vorhanden; "drift" = Bing hat
+	 * das Layout geändert oder den Turnstile-Wall ausgeliefert — beide Fälle:
+	 * Parser-Selectoren bzw. Quelle prüfen (A0-Befund §4/§5).
+	 */
+	canary: "ok" | "drift";
+}
+
+/** Roh-Ergebnis der Bing-DOM-Extraktion: Treffer + Diagnose-Zähler. */
+export interface BingParseResult {
+	results: RawBingResult[];
+	stats: BingParseStats;
+}
+
+/** Ein Bing-Suchtreffer (positioniert, von bingSearch() gemappt; A3). */
+export interface BingResult {
+	/** Position in der Ergebnisliste, beginnend bei 1. */
+	position: number;
+	title: string;
+	/** Klartext-Ziel-URL (ck/a-Redirect im Parser dekodiert). */
+	url: string;
+	snippet: string;
+}
+
 export interface SearchOptions {
 	/** Maximale Anzahl Treffer (1–20, Standard 10). */
 	numResults?: number;
@@ -321,12 +379,17 @@ export interface SearchOptions {
 	 */
 	gl?: string;
 	/**
-	 * Engines, die parallel gefahren werden (D2, plan-ddg-parallel.md):
+	 * Engines, die parallel gefahren werden (D2, plan-ddg-parallel.md;
+	 * Bing dazu: plan-bing-ddg-ai.md):
 	 *  - Default / fehlt: ["google"] (Rückwärtskompatibilität),
-	 *  - ["google", "duckduckgo"]: beide Läufe parallel via
-	 *    Promise.allSettled (src/engines.ts), je eigener Page;
+	 *  - ["google", "duckduckgo"] bzw. ["google", "bing"]: beide Läufe
+	 *    parallel via Promise.allSettled (src/engines.ts), je eigener Page;
 	 *    Google bleibt Referenz-Engine (top-level + Wurf bei Ausfall),
-	 *    DDG-Ausfall degradiert nur (Status-Note).
+	 *    DDG-/Bing-Ausfall degradiert nur (Status-Note).
+	 *  - Ohne google gilt die Referenz-Regel: erstes Element der Liste
+	 *    (["bing"] → bing; ["bing", "duckduckgo"] → bing).
+	 *  - Die Bing-Sektion kann (wie Google) den aiSummary-Slot tragen,
+	 *    liefert aber vorerst null/weg.
 	 * Duplikate und Unbekanntes werden gefiltert; leer nach Filter →
 	 * Fallback ["google"] mit Status-Note (src/engines.ts parseEngines).
 	 */

@@ -3,7 +3,7 @@ import { extractDdgSerp } from "./ddgDom.js";
 import type { DeadlineController } from "./deadline.js";
 import { GoogleSearchError } from "./errors.js";
 import { PhaseTracker } from "./phases.js";
-import { makeStep, raceAbort } from "./runtime.js";
+import { combinedSignal, makeStep, raceAbort } from "./runtime.js";
 import type { DdgParseResult, DdgParseStats, DdgResult } from "./types.js";
 
 /**
@@ -200,26 +200,7 @@ export async function duckDuckGoSearch(
 	}
 }
 
-/**
- * User-Signal + Rest-Budget-Deadline zu EINEM Signal verkettet (D2):
- * AbortSignal.any() für raceAbort(); kein Deadline-Option → nur das
- * User-Signal (bzw. undefined). Ein bereits abgelaufenes Budget liefert
- * kein Timeout-Signal (der 1-ms-Cap in goto/waitForSelector fängt es ab).
- */
-function combinedSignal(
-	user: AbortSignal | undefined,
-	deadline: DeadlineController | undefined,
-): AbortSignal | undefined {
-	const parts: AbortSignal[] = [];
-	if (user) parts.push(user);
-	if (deadline) {
-		const remaining = deadline.remainingMs();
-		if (remaining > 0) parts.push(AbortSignal.timeout(remaining));
-	}
-	if (parts.length === 0) return undefined;
-	const only = parts.length === 1 ? parts[0] : undefined;
-	return only ?? AbortSignal.any(parts);
-}
-
-// raceAbort() + step-Factory leben seit S5/V5 in src/runtime.ts
-// (Rand-Duplikat zusammengezogen; Signatur/Message unverändert).
+// raceAbort() + step-Factory + combinedSignal() leben seit S5/V5 bzw.
+// A3 (plan-bing-ddg-ai.md) in src/runtime.ts — combinedSignal wurde dort
+// hergezogen, damit duckduckgo.ts und bing.ts dieselbe Signal-Verkettung
+// importieren (Signatur/Message unverändert).

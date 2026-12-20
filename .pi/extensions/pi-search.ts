@@ -4,16 +4,18 @@
  *
  * Registriert:
  *  - pi_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
- *                      Param `engines` (D2/D3) fährt zusätzlich/alternativ
- *                      DuckDuckGo parallel (Default ["google"],
- *                      ["google","duckduckgo"] = paralleler Lauf beider);
+ *                      Param `engines` (D2/D3, A4) fährt zusätzlich/alternativ
+ *                      DuckDuckGo und/oder Bing parallel (Default ["google"],
+ *                      z. B. ["google","bing"] = paralleler Lauf beider);
  *                      Param `timeRange` (Q3) filtert frische Treffer
  *                      (Google tbs=qdr:d|w|m|y)
  *  - pi_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
  *  - /psearch:         Shortcut-Command für die normale Websuche
  *                      (Engine-Flags: +ddg / +both → google+duckduckgo,
- *                      +ddg-only → duckduckgo allein; Zeit-Flags (Q3):
- *                      +day / +week / +month / +year → timeRange)
+ *                      +ddg-only → duckduckgo allein; +bing → google+bing,
+ *                      +bing-only → bing allein, +all → alle drei;
+ *                      Zeit-Flags (Q3): +day / +week / +month / +year →
+ *                      timeRange)
  *  - /cache:           Such-Cache anzeigen (list) oder zurücksetzen (clear)
  *
  * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
@@ -72,17 +74,18 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 		description:
 			"Websuche bei Google. Liefert die besten Treffer (Standard 10) als JSON-Struktur " +
 			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview). " +
-			"Über den Param `engines` lässt sich DuckDuckGo als zweite Quelle parallel dazu fahren " +
-			"(Test-/Vergleichszwecke): ['google','duckduckgo'] fährt beide Läufe parallel im selben " +
-			"Browser; die Antwort bekommt eine Sektion pro Engine (Feld `engines`). " +
+			"Über den Param `engines` lassen sich DuckDuckGo und Bing als weitere Quellen parallel " +
+			"fahren (Test-/Vergleichszwecke): ['google','duckduckgo','bing'] fährt alle Läufe parallel " +
+			"im selben Browser; die Antwort bekommt eine Sektion pro Engine (Feld `engines`). " +
 			"Param `timeRange` filtert auf frische Treffer (Google tbs): day/week/month/year.",
 		promptSnippet:
-			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: ['google','duckduckgo'] für parallelen DDG-Lauf (Test/Vergleich); timeRange: 'day'|'week'|'month'|'year' für frische News.",
+			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: 'google'|'duckduckgo'|'bing' beliebig kombiniert für parallele Läufe (Test/Vergleich); timeRange: 'day'|'week'|'month'|'year' für frische News.",
 		promptGuidelines: [
 			"Use pi_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
 			"Use pi_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
 			"Pass timeRange: 'day' for fresh news (last 24 h, Google tbs=qdr:d), also 'week'/'month'/'year' for a wider time window; without it, legacy articles can dominate news queries.",
 			"Pass engines: ['google', 'duckduckgo'] to pi_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
+			"Pass engines: ['google', 'bing'] (or any combination of 'google'/'duckduckgo'/'bing') to add Bing as a further parallel source; like DuckDuckGo, Bing provides no AI Overview — only the google section has aiSummary.",
 		],
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
@@ -115,14 +118,19 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			),
 			engines: Type.Optional(
 				Type.Array(
-					Type.Union([Type.Literal("google"), Type.Literal("duckduckgo")]),
+					Type.Union([
+						Type.Literal("google"),
+						Type.Literal("duckduckgo"),
+						Type.Literal("bing"),
+					]),
 					{
 						description:
 							"Engines, die parallel gefahren werden: Default/fehlend = ['google'] " +
-							"(Rückwärtskompatibilität); ['google','duckduckgo'] = beide Läufe parallel " +
-							"(DuckDuckGo als Test-/Vergleichsquelle, je eigener Page im selben Browser). " +
-							"Top-Level results/aiSummary bleiben die Google-Sektion; DDG-Ausfall degradiert " +
-							"nur (Status-Note).",
+							"(Rückwärtskompatibilität); z. B. ['google','duckduckgo','bing'] = alle " +
+							"Läufe parallel (je eigener Page im selben Browser). Top-Level " +
+							"results/aiSummary bleiben die Referenz-Sektion (google, wenn konfiguriert, " +
+							"sonst erstes Element der Liste); Ausfall einer Engine degradiert nur " +
+							"(Status-Note). DDG und Bing liefern kein aiSummary.",
 					},
 				),
 			),
@@ -305,16 +313,18 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 
 	pi.registerCommand("psearch", {
 		description:
-			"Google-Websuche: /psearch <query> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
-			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo, " +
+			"Google-Websuche: /psearch <query> [+ddg] [+ddg-only] [+bing] [+bing-only] [+all] " +
+			"[+day|+week|+month|+year]  (+ddg/+both = google+duckduckgo parallel, +ddg-only = nur " +
+			"DuckDuckGo, +bing = google+bing parallel, +bing-only = nur Bing, +all = alle drei, " +
 			"+day/+week/+month/+year = Zeitfilter tbs)",
 		handler: async (args, ctx: ExtensionCommandContext) => {
 			const { query, engines, timeRange } = parseGsearchArgs(args);
 			if (!query) {
 				ctx.ui.notify(
-					"Verwendung: /psearch <suchbegriff> [+ddg] [+ddg-only] [+day|+week|+month|+year]  " +
-						"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur DuckDuckGo, " +
-						"+day/+week/+month/+year = Zeitfilter tbs)",
+					"Verwendung: /psearch <suchbegriff> [+ddg] [+ddg-only] [+bing] [+bing-only] [+all] " +
+						"[+day|+week|+month|+year]  (+ddg/+both = google+duckduckgo parallel, " +
+						"+ddg-only = nur DuckDuckGo, +bing = google+bing parallel, +bing-only = nur " +
+						"Bing, +all = alle drei Engines, +day/+week/+month/+year = Zeitfilter tbs)",
 					"warning",
 				);
 				return;
