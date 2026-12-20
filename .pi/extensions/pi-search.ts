@@ -9,7 +9,14 @@
  *                      z. B. ["google","bing"] = paralleler Lauf beider);
  *                      Param `timeRange` (Q3) filtert frische Treffer
  *                      (Google tbs=qdr:d|w|m|y)
- *  - pi_ai_search: nur die Google-KI-Zusammenfassung (AI Overview)
+ *  - pi_ai_search: KI-Zusammenfassung zu einem Prompt; Param `engine`
+ *                      'google' (AI Overview, Default) oder
+ *                      'duckduckgo' (DuckAssist-Antwort am SERP, Duck.ai-
+ *                      Chat als Fallback — B2 aus plan-bing-ddg-ai.md).
+ *                      Der engine-Dispatch liegt bewusst HIER (Extension-
+ *                      Schicht): google → googleAiSearch (src/aiSearch.ts,
+ *                      bleibt Google-rein), duckduckgo → duckDuckGoAiSearch
+ *                      (src/ddgAi.ts).
  *  - /psearch:         Shortcut-Command für die normale Websuche
  *                      (Engine-Flags: +ddg / +both → google+duckduckgo,
  *                      +ddg-only → duckduckgo allein; +bing → google+bing,
@@ -40,6 +47,7 @@ import type { JsonValue } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { googleSearch } from "../../src/search.js";
 import { googleAiSearch } from "../../src/aiSearch.js";
+import { duckDuckGoAiSearch } from "../../src/ddgAi.js";
 import { cacheStats, clearCache } from "../../src/persist.js";
 import { closeBrowser } from "../../src/browser.js";
 import type { SearchResponse } from "../../src/types.js";
@@ -49,6 +57,19 @@ import {
 
 /** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
 type SearchToolDetails = SearchResponse & { error?: string };
+
+/**
+ * Details-Form von pi_ai_search (B2): Prompt, gefahrene Engine und die
+ * Zusammenfassung (null = kein Treffer bzw. Lauf-Fehler, dann zusätzlich
+ * `error`). Engine-Union bewusst inline (nicht EngineId — pi_ai_search
+ * kennt google/duckduckgo, nicht bing).
+ */
+type AiSearchToolDetails = {
+	prompt: string;
+	engine: "google" | "duckduckgo";
+	summary: string | null;
+	error?: string;
+};
 
 /**
  * structuredContent-Cast (beide Stellen unten): AgentToolResult.structuredContent
@@ -258,18 +279,35 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 
 	pi.registerTool({
 		name: "pi_ai_search",
-		label: "Google AI Search",
+		label: "AI Search",
 		description:
-			"Fragt nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) zu einem Prompt ab " +
-			"und gibt deren Zusammenfassung als Text zurück.",
-		promptSnippet: "Nur die Google-KI-Zusammenfassung (AI Overview) zu einem Prompt.",
+			"Fragt die KI-Zusammenfassung zu einem Prompt ab und gibt deren Zusammenfassung als Text " +
+			"zurück. Param `engine` wählt die Quelle: 'google' (Standard) = Google AI Overview / " +
+			"KI-Übersicht; 'duckduckgo' = DuckDuckGo-AI-Antwort (DuckAssist-Antwort-Modul am SERP, " +
+			"Duck.ai-Chat als Fallback-Quelle). DuckDuckGo beantwortet vor allem factoid-artige " +
+			"Fragen — nicht jede Query bekommt eine Antwort; ein Miss kommt dann als Erklär-Text " +
+			"(isError) zurück, nicht als Wurf (Retry kann treffen).",
+		promptSnippet:
+			"KI-Zusammenfassung zu einem Prompt: Google AI Overview (engine 'google', Standard) oder " +
+			"DuckDuckGo-AI-Antwort (engine 'duckduckgo', DuckAssist/Duck.ai).",
 		promptGuidelines: [
-			"Use pi_ai_search when only the Google AI Overview (KI-Zusammenfassung) to a question is needed, without the result list.",
+			"Use pi_ai_search when only the AI summary (KI-Zusammenfassung) to a question is needed, without the result list.",
+			"Pass engine: 'duckduckgo' for the DuckDuckGo AI answer (DuckAssist answer module on the SERP, Duck.ai chat as fallback) instead of Google's AI Overview; DuckDuckGo only answers factoid-style questions — a miss returns an explanatory error result, not a throw, so a retry can hit (the miss is per-navigation, not deterministic).",
 		],
 		parameters: Type.Object({
 			prompt: Type.String({ description: "Die Frage oder der Prompt für die KI-Suche." }),
+			engine: Type.Optional(
+				Type.Union([Type.Literal("google"), Type.Literal("duckduckgo")], {
+					description:
+						"KI-Quelle: 'google' = Google AI Overview (Standard, " +
+						"Rückwärtskompatibilität); 'duckduckgo' = DuckDuckGo-AI- " +
+						"Antwort (DuckAssist am SERP, Duck.ai-Chat als Fallback). " +
+						"DDG antwortet v. a. auf factoid-artige Fragen — ein Miss " +
+						"kommt als Erklär-Text zurück (Retry kann treffen).",
+				}),
+			),
 			language: Type.Optional(
-				Type.String({ description: "Sprachparameter für Google, z. B. 'de' oder 'en'. Standard 'de'." }),
+				Type.String({ description: "Sprachparameter für Google, z. B. 'de' oder 'en'. Standard 'de'. Wirkt nur für engine 'google' (DuckDuckGo leitet die Sprache aus dem Prompt ab)." }),
 			),
 		}),
 		executionMode: "sequential",
@@ -277,37 +315,108 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 		async execute(_toolCallId, params, signal, onUpdate) {
 			const progress = (msg: string) =>
 				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
+			// engine-Dispatch (B2): die Extension-Schicht hält ihn, damit
+			// aiSearch.ts Google-rein bleibt; die DDG-Flanke läuft über
+			// duckDuckGoAiSearch (src/ddgAi.ts: eigener 30-s-Deadline-
+			// Controller, Chat-Fallback, Teilergebnis summary:null statt
+			// Wurf).
+			const engine = params.engine ?? "google";
 			try {
+				if (engine === "duckduckgo") {
+					const res = await duckDuckGoAiSearch({
+						prompt: params.prompt,
+						// exactOptionalPropertyTypes: nur gesetzte Werte.
+						...(signal !== undefined ? { signal } : {}),
+						onProgress: progress,
+					});
+					if (res.summary === null) {
+						// Teilergebnis: DuckAssist UND Duck.ai-Chat blieben
+						// leer — bewusst Erklär-Text (isError), kein Wurf
+						// (analog Google: „nicht jede Query hat eine AI
+						// Overview"; der DDG-Miss ist pro Navigation transitiv,
+						// B0-Befund → Retry kann treffen).
+						const message =
+							"DuckDuckGo lieferte keine KI-Zusammenfassung " +
+							"(DuckAssist-Modul und Duck.ai-Chat blieben leer — " +
+							"nicht jede Query hat eine; der Miss ist pro " +
+							"Navigation transitiv, ein erneuter Aufruf kann " +
+							"treffen).";
+						const details: AiSearchToolDetails = {
+							prompt: params.prompt,
+							engine,
+							summary: null,
+							error: message,
+						};
+						return {
+							content: [{ type: "text", text: message }],
+							details,
+							isError: true,
+						};
+					}
+					const details: AiSearchToolDetails = {
+						prompt: params.prompt,
+						engine,
+						summary: res.summary,
+					};
+					return {
+						content: [{ type: "text", text: res.summary }],
+						details,
+					};
+				}
 				const summary = await googleAiSearch(params.prompt, {
 					// exactOptionalPropertyTypes: nur gesetzte Werte durchreichen.
 					...(params.language !== undefined ? { language: params.language } : {}),
 					...(signal !== undefined ? { signal } : {}),
 					onProgress: progress,
 				});
+				const details: AiSearchToolDetails = {
+					prompt: params.prompt,
+					engine: "google",
+					summary,
+				};
 				return {
 					content: [{ type: "text", text: summary }],
-					details: { prompt: params.prompt, summary },
+					details,
 				};
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
+				const details: AiSearchToolDetails = {
+					prompt: params.prompt,
+					engine,
+					summary: null,
+					error: message,
+				};
 				return {
 					content: [{ type: "text", text: `pi_ai_search fehlgeschlagen: ${message}` }],
-					details: { prompt: params.prompt, summary: null, error: message },
+					details,
 					isError: true,
 				};
 			}
 		},
 
 		renderCall(args, theme) {
-			const prompt = String((args as { prompt?: string }).prompt ?? "");
-			return new Text(theme.fg("toolTitle", theme.bold("pi_ai_search ")) + theme.fg("muted", `"${prompt}"`), 0, 0);
+			const a = args as { prompt?: string; engine?: string };
+			const prompt = String(a.prompt ?? "");
+			let text =
+				theme.fg("toolTitle", theme.bold("pi_ai_search ")) + theme.fg("muted", `"${prompt}"`);
+			// Engine nur zeigen, wenn sie von der Google-Standards abweicht.
+			if (typeof a.engine === "string" && a.engine && a.engine !== "google") {
+				text += theme.fg("accent", ` ×${a.engine}`);
+			}
+			return new Text(text, 0, 0);
 		},
 
 		renderResult(result, { expanded }, theme) {
+			const details = result.details as AiSearchToolDetails | undefined;
+			if (details && details.summary === null && details.error) {
+				// Kein Treffer (DDG-Miss) oder Lauf-Fehler → Fehlerzeile.
+				return new Text(theme.fg("error", "✗ ") + theme.fg("muted", details.error), 0, 0);
+			}
 			const text = result.content[0];
 			const raw = text?.type === "text" ? text.text : "";
 			const shown = expanded ? raw : raw.slice(0, 300);
-			return new Text(theme.fg("accent", "KI: ") + shown, 0, 0);
+			const prefix = details?.engine === "duckduckgo" ? "DDG-AI: " : "KI: ";
+			return new Text(theme.fg("accent", prefix) + shown, 0, 0);
 		},
 	});
 

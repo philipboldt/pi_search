@@ -22,6 +22,7 @@
     "test:triple-parallel": "tsx tools/test-triple-parallel.ts",
     "probe:bing": "tsx tools/probe-bing.ts",
     "probe:ddg-ai": "tsx tools/probe-ddg-ai.ts",
+    "probe:ddg-ai": "tsx tools/probe-ddg-ai.ts",
     "bench:latency": "tsx tools/bench-latency.ts",
     "validate:bundesliga": "tsx tools/validate-bundesliga.ts"
   },

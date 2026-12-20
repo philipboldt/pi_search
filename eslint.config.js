@@ -171,4 +171,16 @@ export default tseslint.config(
 			"@typescript-eslint/no-explicit-any": "off",
 		},
 	},
+
+	// ddgAiDom.ts: DDG-AI-Kernel (DuckAssist + Duck.ai) – ebenfalls
+	// page.evaluate-Kernel (Browser-Globals, any locker).
+	{
+		files: ["src/ddgAiDom.ts"],
+		languageOptions: {
+			globals: { ...globals.browser },
+		},
+		rules: {
+			"@typescript-eslint/no-explicit-any": "off",
+		},
+	},
 );

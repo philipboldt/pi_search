@@ -329,6 +329,146 @@ export interface BingResult {
 	snippet: string;
 }
 
+// ---------------------------------------------------------------------------
+// DuckDuckGo-AI-Suche (Schritt B1, plan-bing-ddg-ai.md): Typen der
+// DuckAssist-/Duck.ai-Extraktion (src/ddgAi.ts) + Kombi-Kernel
+// src/ddgAiDom.ts. Struktur-Spiegel in ddgAiDom.ts — die Datei läuft als
+// page.evaluate-Kernel im Browser-Kontext und darf dort nur erasable TS
+// nutzen (keine Imports); die Typen sind deshalb dort lokal definiert
+// (gleiches Muster wie ddgDom.ts/bingDom.ts ↔ types.ts).
+// ---------------------------------------------------------------------------
+
+/**
+ * Poll-Snapshot einer DuckAssist-Antwort (Stabilitäts-Regel B0 §1):
+ * der Runner pollt im 1-s-Raster, bis der Textblock > 80 Zeichen ist
+ * und sich 2×1 s nicht mehr ändert.
+ */
+export interface DdgAiAssistPoll {
+	/** Länge des Antwort-Textblocks (Zeichen). */
+	len: number;
+	/**
+	 * aria-busy des Busy-Wrappers (Parent-Chain ≤ 8 hoch) — "true" beim
+	 * Streamen, "false" bei fertiger Antwort, null = Modul fehlt ganz
+	 * (B0-Doku-Hinweis: „busy=?" heißt „Modul fehlte", nicht „unbekannt").
+	 */
+	busy: string | null;
+}
+
+/**
+ * Poll-Snapshot einer Duck.ai-Streaming-Antwort (Finish-Signal B0 §2):
+ * der Stop-Button „Aufhören zu generieren" kippt NICHT nach FINISH und
+ * aria-busy fehlt im Chat-DOM → Finish = Inhaltsstabilität
+ * (amMax > 100 + 8×0.3 s unverändert + kein „Abbrechen"-Button).
+ */
+export interface DdgAiChatPoll {
+	/** Größte textContent-Länge aller Assistant-Messages. */
+	amMax: number;
+	/** Präsenz eines Button aria-label="Abbrechen" (Streaming läuft). */
+	abort: boolean;
+	/** Lottie-Spinner-Zahl (nur Sekundär-Telemetrie, kein Gate). */
+	lottie: number;
+}
+
+/** Diagnose-Zähler der DuckAssist-Seite (B1). */
+export interface DdgAiAssistStats {
+	/** `duckassist-answer-content`-Module im DOM (0 = Modul fehlt). */
+	modules: number;
+	/** Länge des Antwort-Textblocks (Zeichen); 0 = Modul fehlt/leer. */
+	answerLen: number;
+	/** Quellen-Links im Antwort-Modul (http(s), dedupliziert). */
+	sources: number;
+	/** Organische SERP-Treffer (`[data-testid="result"]`) — Canary-B. */
+	results: number;
+	/**
+	 * "ok" = Assist-Modul ODER organische Treffer präsent; "drift" =
+	 * keins von beiden (Challenge-Hülle/Layout-Drift). Modul fehlt bei
+	 * intakter SERP → "ok" (transitiver Miss, B0 §1: der Miss ist pro
+	 * Navigation probabilistisch, ein Retry bediente 5/5 Misses).
+	 */
+	canary: "ok" | "drift";
+}
+
+/** Diagnose-Zähler der Duck.ai-Chat-Seite (B1). */
+export interface DdgAiChatStats {
+	/** Assistant-Messages im DOM (`div[id*="assistant-message"]`). */
+	messages: number;
+	/** Länge des Antwort-Blocks (größtes Direct-Child-DIV der Message). */
+	answerLen: number;
+	/** "ok" = Assistant-Message präsent; "drift" = Chat leer/gestruct. */
+	canary: "ok" | "drift";
+}
+
+/** Diagnose-Zähler der DDG-AI-Extraktion (beide Oberflächen). */
+export interface DdgAiParseStats {
+	/** DuckAssist-Seite (Zero-Werte, wenn der Assist-Pfad nicht lief). */
+	assist: DdgAiAssistStats;
+	/** Duck.ai-Chat (Zero-Werte, wenn der Chat-Fallback nicht lief). */
+	chat: DdgAiChatStats;
+}
+
+/** DuckAssist-Flanke des Extraktions-Kernels (src/ddgAiDom.ts). */
+export interface DdgAiAssistExtraction {
+	/** Glattgestrichener Antworttext (null = Modul fehlt oder leer). */
+	answer: string | null;
+	/** Quellen-Links im Antwort-Modul (http(s), dedupliziert). */
+	sources: string[];
+	/** aria-busy des Busy-Wrappers ("true"/"false"/null; s. DdgAiAssistPoll). */
+	busy: string | null;
+	stats: DdgAiAssistStats;
+}
+
+/** Duck.ai-Flanke des Extraktions-Kernels (src/ddgAiDom.ts). */
+export interface DdgAiChatExtraction {
+	/** Glattgestrichener Antworttext (null = keine Assistant-Message). */
+	answer: string | null;
+	/**
+	 * Modell-Badge-Text aus dem Antwort-Header (erstes `<strong>` der
+	 * Assistant-Message, z. B. "GPT-6 Luna" — B0-Befund: der Picker hat
+	 * kein data-testid, sondern aria-label="Modell wechseln"; das Badge
+	 * steht im Header-DIV über dem Antwort-Block).
+	 */
+	model: string | null;
+	/** „Im Web suchen"-Block in der Message (Duck.ai-Suche im Chat). */
+	webSearchBlock: boolean;
+	stats: DdgAiChatStats;
+}
+
+/**
+ * Roh-Ergebnis des DDG-AI-Kombi-Kernels: BEIDE Oberflächen aus einem
+ * page.evaluate-Rundlauf (eine Seite trägt typischerweise nur eine der
+ * beiden; die fehlende Flanke liefert Zero-Stats + answer null).
+ */
+export interface DdgAiExtractResult {
+	assist: DdgAiAssistExtraction;
+	chat: DdgAiChatExtraction;
+}
+
+/** Ergebnis der DuckDuckGo-AI-Suche (B1-Form; B2 verdrahtet pi_ai_search). */
+export interface DdgAiSearchResponse {
+	/** Der Prompt (getrimmt). */
+	prompt: string;
+	/**
+	 * Zusammenfassungstext; null = keine Quelle lieferte eine Antwort —
+	 * bewusst TEILERGEBNIS, kein Fehler (analog Google: „nicht jede Query
+	 * hat eine AI Overview"; B0-Entscheidung §3).
+	 */
+	summary: string | null;
+	/** Liefernde Quelle: DuckAssist-Modul (SERP) oder Duck.ai-Chat. */
+	source: "duckassist" | "duckai";
+	/** Canary der liefernden (bzw. zuletzt gefahrenen) Oberfläche. */
+	canary: "ok" | "drift";
+	/** Diagnose-Zähler beider Oberflächen. */
+	stats: DdgAiParseStats;
+	/** Quellen-Links (Assist-Pfad; leer beim Chat-Pfad). */
+	sources: string[];
+	/** Modell-Badge (Chat-Pfad; sonst null). */
+	model: string | null;
+	/** Wall-Time des Laufs in Millisekunden. */
+	wallMs: number;
+	/** Roh-HTML der letzten Seite (vor page.close(); leer beim Abbruch). */
+	html: string;
+}
+
 export interface SearchOptions {
 	/** Maximale Anzahl Treffer (1–20, Standard 10). */
 	numResults?: number;

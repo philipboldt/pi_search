@@ -24,6 +24,12 @@ const SEARCH_BOX = 'textarea[name="q"]';
  * Nur die Google-KI-Zusammenfassung (AI Overview) für einen Prompt abfragen.
  * Gibt den bereinigten Zusammenfassungstext zurück.
  *
+ * engine-Dispatch (B2, plan-bing-ddg-ai.md): pi_ai_search kann zusätzlich
+ * DuckDuckGo fahren (`engine: "duckduckgo"`) — der Dispatch liegt bewusst
+ * in der Extension-Schicht (.pi/extensions/pi-search.ts), damit dieses
+ * Modul Google-rein bleibt; die DDG-Flanke (DuckAssist + Duck.ai-Chat-
+ * Fallback) kommt aus src/ddgAi.ts (duckDuckGoAiSearch).
+ *
  * Gleiche Anti-Erkennungs-Strategie wie googleSearch: Warmup,
  * Startseite statt Direkt-URL, menschliches Tippen ins Suchfeld.
  */
