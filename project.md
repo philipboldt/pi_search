@@ -1,10 +1,11 @@
 # project.md — Googlesearch
 
 Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: Doku-Triage V7 (2026-12-18,
-Modul-Tabelle auf V-Stand); davor Telemetrie-Log-Fix (2026-12-14), Headless-
-Arbeit H1–H4 (2026-12-13), Latency-Arbeit L1–L8, Broker-Architektur S1–S10
-(`82f6377`).
+Wettbewerbsrecherche und Learnings. Stand: Bing + DDG-AI (2026-12-20,
+Bing als dritte Engine A0–A4, DuckDuckGo-AI-Suche B0–B2 — `plan-bing-ddg-ai.md`);
+davor Doku-Triage V7 (2026-12-18, Modul-Tabelle auf V-Stand), Telemetrie-Log-
+Fix (2026-12-14), Headless-Arbeit H1–H4 (2026-12-13), Latency-Arbeit L1–L8,
+Broker-Architektur S1–S10 (`82f6377`).
 
 ---
 
@@ -80,12 +81,16 @@ Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
 | `src/goto.ts` | Goto-/Treffer-Mapping (V3): `mapParsedResults()` (Q1), `phase1CandidateHrefs()` (Q2-Scope), Goto-Phase-1-Orchestrierung (`resolveGotoPhase()`), `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` — browser-frei (Fetches bleiben in `resolveGoto.ts`) |
 | `src/dedupe.ts` | Domain-Dedupe (Q1): max. 2 Treffer pro Domain, node-seitig im Mapping (nach Goto-Phase 1, vor dem numResults-Slice) |
 | `src/lifecycle.ts` | Lifecycle-Einstiegsschicht für CLI-/Tool-Runner (V4): `registerShutdownHooks()`, Re-Export von `waitForDeferredResolutions()`/`getDeferredStats()` (Inhaber: `deferred.ts`) — `search.ts` ist reiner Such-Orchestrator |
-| `src/runtime.ts` | Browser-/playwright-freie Laufzeit-Helfer (V5): `sleep(ms, signal)`, `raceAbort()`, `makeStep()`-Factory — die dreifach existierenden Rand-Duplikate (broker/resolveGoto/duckduckgo) laufen hier zusammen |
-| `src/domKernel.ts` | DOM-Evaluate-Kernel (V6): gemeinsame Konventionen der page.evaluate-Kernel (erasable-only) + `__name`-Scrub als SSOT für `parser.ts`/`parserDom.ts`/`ddgDom.ts` — selbst nie evaluate-serialisiert |
-| `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen |
-| `src/engines.ts` | Parallele Engine-Orchestrierung (D2): `parseEngines()` + `orchestrateEngines()` (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-Regeln) — browser-frei, mit Stub-Runnern testbar |
+| `src/runtime.ts` | Browser-/playwright-freie Laufzeit-Helfer (V5): `sleep(ms, signal)`, `raceAbort()`, `makeStep()`-Factory, `combinedSignal()` (aus `duckduckgo.ts` herausgezogen, A3) — die dreifach existierenden Rand-Duplikate (broker/resolveGoto/duckduckgo) laufen hier zusammen |
+| `src/domKernel.ts` | DOM-Evaluate-Kernel (V6): gemeinsame Konventionen der page.evaluate-Kernel (erasable-only, **nur Funktions-Declarations** — Arrow-Funktionen bekommen in tsx ≥ 4.21 `__name`-Ausdrücke im Body, die der Scrub nicht trifft) + `__name`-Scrub als SSOT für `parser.ts`/`parserDom.ts`/`ddgDom.ts`/`bingDom.ts`/`ddgAiDom.ts` — selbst nie evaluate-serialisiert |
+| `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen. Der `engine`-Dispatch (`google` \| `duckduckgo`) sitzt in der Extension-Schicht (B2) |
+| `src/engines.ts` | Parallele Engine-Orchestrierung (D2): `parseEngines()` + `orchestrateEngines()` (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-Regeln); `EngineId` = `google` \| `duckduckgo` \| `bing` (A1) — browser-frei, mit Stub-Runnern testbar |
 | `src/duckduckgo.ts` | DDG-Engine (D1): eigener Page auf `html.duckduckgo.com/html/`, eigener PhaseTracker mit `ddg-`-Präfix |
 | `src/ddgDom.ts` | DDG-DOM-Extraktion (D1, erasable TS): `.result`-Blöcke, Ad-Warenerkennung, uddg-Decode |
+| `src/bing.ts` | Bing-Engine (A3): eigener Page auf `bing.com/search`, **immer `count=30`** im Query-Param (umgeht den Cloudflare-Turnstile-Interstitial deterministisch; steuert NICHT die Trefferzahl — die Seite rendert immer 10 organisch), `mkt`/`setlang` aus `language`, Zeitfilter via `filters=ex1:"ezN"`, eigener PhaseTracker mit `bing-`-Präfix |
+| `src/bingDom.ts` | Bing-DOM-Extraktion (A2, erasable TS): `li.b_algo`-Blöcke (immer 10), Ad-/Algo-Filter (`data-isalc`, Ad-Badge), ck/a-Redirect-Decode (`u=a1`-Base64 → Ziel-URL; alle `h2 > a`-hrefs sind Redirect-Wrapper), Canary `li.b_algo` |
+| `src/ddgAi.ts` | DuckDuckGo-AI-Suche (B1): DuckAssist-Antwort-Modul im JS-SERP als Primär-Quelle, Duck.ai-Chat als Fallback; Miss (leere Antwort) → ein Retry, dann Teilergebnis `summary: null` statt Wurf (isError mit Grund); 30-s-Deadline |
+| `src/ddgAiDom.ts` | DDG-AI-DOM-Extraktion (B1, erasable TS): `[data-testid="duckassist-answer-content"]` (Busy-Semantik via `aria-busy`) + Assistant-Message-Selektoren für den Chat-Fallback; Poll-Kernel |
 | `src/deadline.ts` | Hard-Deadline-Controller (L4): Rest-Budget, Phase-Caps, cutPhase-Note (Teilergebnis statt Wurf) |
 | `src/phases.ts` | Latency-Profiling (L1): PhaseTracker → `phaseTimings`/`wallTimeMs` |
 | `src/deferred.ts` | Deferred-Job-Registry: Hintergrund-Auflösung gehaltener /goto-Tokens + Stats |
@@ -268,6 +273,8 @@ sondern fallen wenigstens sauber zurück (statt auf 0 Treffer).
 | 9 | Parser-DOM nur im Browser lauffähig | `page.evaluate` serialisiert nur die Funktion; TS-`__name`-Helper + Modül-Helfer fehlen in der Seite | `parserDom.js` plain, Helfer inline |
 | 10 | **Zu langsam** (2026-12-13): 10–30 s+ pro Suche; 18 parallele Team-News-Suchen praktisch unmöglich | 3 Bottlenecks: ① `throttleSearch()` 8–25 s **pro** Suche + Browser-Launch pro Prozess, ② `resolveGoto` Phase 2 als Hold-Runden bis 400 s Budget, ③ `withBrowserLock` serialisiert **alle** Suchen global (×18) | **S1–S10**: CDP-Broker-Daemon (warm, Port-File `.profile/cdp.json`, Page pro Suche) + broker-first mit Local-Launch-Fallback + Throttle nur Cold-Start + Deferred `/goto` (Phase 1 foreground, Hintergrund-Job, `upgradeSnapshot`) + Parallel-Runner mit 1,5-s-Stagger → **~13–22 s/Search, 18/18 in ~40–50 s** |
 | 11 | **`[goto] done 2/9…`-Zeilen übermalen die Pi-TUI** (2026-12-14) | Die Extension läuft **im Pi-TUI-Prozess**: `console.error()` aus `src/` schreibt direkt ins Terminal — auch der Deferred-Job, der nach Return des Tool-Calls weiterläuft | `src/log.ts`: `searchLog()` appendet Telemetrie (`[goto]`-Outcomes, Summaries, Rate-Limit, Diagnose) nach `.cache/search.log` (Rotation ~1 MB); alle `console.error`-Aufrufe in `src/` ersetzt |
+| 12 | Bing-`?q=`-Navigationen landen **manchmal im Cloudflare-Turnstile-Interstitial** („Noch ein letzter Schritt"), der auch nach 40 s Warten nicht verschwindet (2026-12-20) | A0-Probe: Hürde ist URL-Shape-abhängig — der **`count=`-Param umgeht sie deterministisch** (0,2–0,4 s); `count` steuert übrigens NICHT die Trefferzahl (immer 10 organisch, egal `count=10`/`count=30`) | A3-Runner fährt jede Bing-Navigation mit `count=30` (`src/bing.ts`, Fixture + Unit-Tests) |
+| 13 | DuckAssist-Antwort bleibt aus: 5/9 Proben-Fragen ohne Inhalt innerhalb 12 s; nach Retry ~1,1 s Antwort (2026-12-20) | B0-Probe: Miss ist **transitiv je Navigation** (A/B-Bucketing), nicht query-deterministisch — Retry traf 5/5 | B1: Pflicht-Retry bei Miss, dann Duck.ai-Chat-Fallback; bleibender Miss = Teilergebnis `summary: null` (isError mit Grund, kein Wurf) |
 
 ### Der große Auslöser: der `/goto`-Rollout (Sommer 2026)
 
@@ -433,7 +440,8 @@ die produktive Lösung von „Google ignoriert `num`".
 `perf-search-deadline.test.mjs` → Benchmark erledigt (L1/L7:
 `npm run bench:latency`); nur die CI-Kette bleibt offen.
 3. **R8 Fallback-Provider** — Engine-Health-Cooldown-Muster mit eigenen
-Thresholds pro Provider-Klasse.
+Thresholds pro Provider-Klasse (Runner-Kandidaten existieren: DDG D1,
+Bing A3; offen bleiben Auto-Switch + Consensus + Cooldowns).
 4. **Broker-Härtung** — Lease-TTL/Orphan-Recovery, falls der Daemon
 länger als ein Session-Tag lebt.
 
@@ -452,10 +460,11 @@ und sofort Deferred-Absprung gehaltener Tokens (L6). Messergebnis (L7):
 **Warm p50 4,2 s / p95 9,3 s** (Ziel ≤ 10/15 s, Stretch < 8 s erreicht;
 Restkosten dominiert `scroll`, alle anderen Phasen ≤ 0,6 s), 18 parallele
 Suchen 32,2 s (S7-Baseline 51,6 s), Validator 18/18 — Bericht + Logs in
-`test-artifacts/bench-l7-*`. Bewusst offen bleibt: die **HTTP-Fallback-
-Engines** (DDG/Brave/Bing) samt **Consensus-Ranking** und Engine-Health-
-Cooldowns → gehören zum Fallback-Provider und bleiben damit **R8**; die
-`?start=`-Pagination bleibt **R6**.
+`test-artifacts/bench-l7-*`. Bewusst offen bleibt: der **Fallback-
+Auto-Switch** (DDG + Bing sind seit `plan-bing-ddg-ai.md` als parallele
+Engines live — nur Brave fehlt noch als Runner) samt **Consensus-Ranking**
+und Engine-Health-Cooldowns → gehören zum Fallback-Provider und bleiben
+damit **R8**; die `?start=`-Pagination bleibt **R6**.
 
 **Headless (H1–H4):** webaio fährt seinen Broker **Default-headless**
 (sichtbar nur per `GREEDY_SEARCH_VISIBLE=1`-Opt-in); bei uns bleibt der
@@ -645,7 +654,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 | R5 | **AI-Overview-Quellen strukturiert**: Quellen = Button + UUID → HTML-Kommentar; `sources[]` mit label/url/domain extrahieren | cloro + uij3798 | ☐ |
 | R6 | **Pagination** via `?start=10` mit URL-Dedupe (Google ignoriert `num` und rendert ~10/Seite) | pi-webaio | ☐ |
 | R7 | **CDP-Broker-Daemon**: geteilter Browser-Prozess statt Start-pro-Lauf; Cold-Start messbar machen — erledigt in S1–S2 (`src/broker.ts` + `tools/broker.ts`, broker-first mit Fallback; Betrieb s. §9) | pi-webaio | ✅ |
-| R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag auf DuckDuckGo/Bing/Brave (keyless) degradieren | pi-webaio | ☐ |
+| R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag automatisch degradieren — die Runner-Kandidaten existieren (DDG D1, Bing A3; beide als parallele Engines live), offen bleiben Auto-Switch, Consensus-Ranking + Engine-Health-Cooldowns | pi-webaio | ☐ |
 
 ### P1 — Robustheit gegen Googles Walls
 - [x] Graceful Degrade (=R1)
@@ -659,7 +668,7 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ### P2 — Ausfallsicherheit
 - [x] Selector-Canary + Fallback-Liste (=R3)
-- [ ] Fallback-Provider (=R8, groß)
+- [ ] Fallback-Provider (=R8, groß — Runner DDG/Bing existieren; Auto-Switch/Consensus/Cooldowns offen)
 
 ### P3 — Tiefe
 - [ ] AI-Overview-`sources[]` (=R5)

@@ -238,47 +238,54 @@ npm run bench:latency             # Latenz-Bench: Phasen-Breakdown p50/p95
                                   # (--samples N, --cold, --parallel, --deadline MS)
 ```
 
-## Parallele Engines (google + duckduckgo)
+## Parallele Engines (google + duckduckgo + bing)
 
-`pi_search` kann neben Google auch **DuckDuckGo** fahren (D1/D2,
-[`docs/archive/plan-ddg-parallel.md`](docs/archive/plan-ddg-parallel.md)):
-DDG hat keine offizielle Web-Search-API, deshalb
+`pi_search` kann neben Google auch **DuckDuckGo** (D1/D2,
+[`docs/archive/plan-ddg-parallel.md`](docs/archive/plan-ddg-parallel.md))
+und **Bing** (A0–A4,
+[`docs/archive/plan-bing-ddg-ai.md`](docs/archive/plan-bing-ddg-ai.md))
+fahren: DDG hat keine offizielle Web-Search-API, deshalb
 fährt `src/duckduckgo.ts` einen zweiten Page auf `html.duckduckgo.com/html/`
 im selben warmen Browser und parst das serverseitige DOM (`src/ddgDom.ts`,
-Ad-Warenerkennung, Klartext-URLs aus uddg-Redirects). Die Orchestrierung
-(`src/engines.ts`) fährt alle konfigurierten Engines parallel via
-`Promise.allSettled` — je eigener Page, shared Deadline, Graceful Degrade.
+Ad-Warenerkennung, Klartext-URLs aus uddg-Redirects). Bing fährt
+`src/bing.ts` auf `bing.com/search` — immer mit `count=30` im Query-Param
+(umgeht den Cloudflare-Turnstile-Interstitial; `src/bingDom.ts` parst
+`li.b_algo`-Blöcke und dekodiert die `ck/a`-Redirect-Wrapper der Treffer).
+Die Orchestrierung (`src/engines.ts`) fährt alle konfigurierten Engines
+parallel via `Promise.allSettled` — je eigener Page, shared Deadline,
+Graceful Degrade.
 
 **Parameter** (Tool + `googleSearch()`-Option):
 
 ```ts
-engines?: ("google" | "duckduckgo")[]   // Default/fehlend: ["google"]
-// ["google", "duckduckgo"] = beide Läufe parallel (Test-/Vergleichszwecke)
+engines?: ("google" | "duckduckgo" | "bing")[]   // Default/fehlend: ["google"]
+// ["google", "duckduckgo", "bing"] = alle drei Läufe parallel (Test-/Vergleichszwecke)
 ```
 
 **Antwort-Form** (additiv, alt-kompatibel): Top-Level `results`/`aiSummary`/
-`status` bleiben die Referenz-Sektion (Google, bzw. DDG bei ddg-only),
+`status` bleiben die Referenz-Sektion (Google, bzw. DDG/Bing bei `*-only`),
 dazu optional eine Sektion pro tatsachlich gefahrener Engine:
 
 ```ts
 engines?: {
   google?: { results, aiSummary?, status, phaseTimings, wallTimeMs };
   duckduckgo?: { results, status, phaseTimings, wallTimeMs };  // ohne aiSummary
+  bing?: { results, status, phaseTimings, wallTimeMs };        // ohne aiSummary
 }
 ```
 
-DuckDuckGo liefert **keine** KI-Zusammenfassung — nur die google-Sektion
-hat `aiSummary`. Fallt DDG aus (Adwall/Parser-Drift), bleibt Google allein
-mit Status-Note `"duckduckgo: <Grund>"` (level `degraded`) — umgekehrt
- ebenso. Cache: beide Sektionen liegen im selben Snapshot (24-h-TTL gilt
-für die komplette Response).
+DuckDuckGo und Bing liefern **keine** KI-Zusammenfassung — nur die
+google-Sektion hat `aiSummary`. Fallt eine Engine aus (Adwall/Parser-Drift),
+bleibt die übrige Referenz mit Status-Note `"<engine>: <Grund>"` (level
+`degraded`) stehen. Cache: alle Sektionen liegen im selben Snapshot
+(24-h-TTL gilt für die komplette Response).
 
 **Beispiel-Aufruf** (Tool):
 
 ```json
 {
   "query": "Titanic cast Leonardo DiCaprio",
-  "engines": ["google", "duckduckgo"],
+  "engines": ["google", "duckduckgo", "bing"],
   "numResults": 10
 }
 ```
@@ -289,17 +296,48 @@ für die komplette Response).
 /psearch <query>              # wie bisher (nur google)
 /psearch <query> +ddg         # google + duckduckgo parallel (+both = Alias)
 /psearch <query> +ddg-only    # nur duckduckgo (DDG wird Referenz-Sektion)
+/psearch <query> +bing        # google + bing parallel
+/psearch <query> +bing-only   # nur bing (Bing wird Referenz-Sektion)
+/psearch <query> +all         # google + duckduckgo + bing parallel
 /psearch <query> +google      # No-Op (Explizit-Schreibweise von Default)
 ```
 
 Der Command reportet bei Engine-Flags zusätzlich pro Engine Trefferanzahl,
 Wall-Time und Status.
 
-**Live-Test** (Abschluss-Test des DDG-Plans):
+**Live-Tests** (Abschluss-Tests der Engine-Pläne):
 
 ```bash
 npm run test:ddg-parallel      # Default-Query: „Titanic cast Leonardo DiCaprio"
 npx tsx tools/test-ddg-parallel.ts "Deine Anfrage" [--cache <ms>]
+npm run test:triple-parallel   # google + duckduckgo + bing parallel
+npx tsx tools/test-triple-parallel.ts "Deine Anfrage" [--cache <ms>]
+```
+
+## DuckDuckGo-AI-Suche (`pi_ai_search`, engine: duckduckgo)
+
+`pi_ai_search` hat einen `engine`-Parameter (`"google"` Standard |
+`"duckduckgo"`); der Dispatch sitzt in der Extension-Schicht
+([`docs/archive/plan-bing-ddg-ai.md`](docs/archive/plan-bing-ddg-ai.md),
+B0–B2). Der DDG-Runner (`src/ddgAi.ts`) fährt DuckAssist als Primär-Quelle
+(Antwort-Modul im JS-SERP, Poll auf `aria-busy`-Stabilität); bleibt die
+Antwort leer (**Miss** — transitiv je Navigation, nicht query-
+deterministisch), folgt ein Retry, dann der Duck.ai-Chat als Fallback.
+Bleibt alles aus, kommt ein Teilergebnis mit `summary: null` + Fehlergrund
+zurück (isError, kein Wurf). `language` wirkt nur für Google; die DDG-
+Antwort ist Markdown-Text ohne Quellenliste.
+
+```json
+{
+  "prompt": "Wie hoch ist der Mount Everest?",
+  "engine": "duckduckgo"
+}
+```
+
+Der TUI-Renderer zeigt den DDG-Pfad mit einem `×duckduckgo`-Badge.
+
+```bash
+npm run probe:ddg-ai            # Quellen-Probe: DuckAssist-Quote + Chat-Fallback
 ```
 
 ## CDP-Broker (warmer Chrome für alle Suchen)
