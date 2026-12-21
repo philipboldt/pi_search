@@ -1,30 +1,30 @@
 /**
- * Minimale Ambient-Deklaration der Browser-Globals, die in
- * page.evaluate()-Callbacks (src/ + Tests/Diagnose-Tools) verwendet werden.
+ * Minimal ambient declaration of the browser globals used in
+ * page.evaluate() callbacks (src/ + tests/diagnostics tools).
  *
- * Wer braucht die Brücke (S6-Entscheidung: bewusst BEHALTEN, Option A):
- *  - src/serp.ts + src/human.ts: ihre Evaluate-Callbacks greifen direkt
- *    auf document/window zu und nutzen keine eigenen Dateitypen;
- *  - Tests/Diagnose-Tools (test/debug-dom.ts u. ä.): gleiche Situation.
- * Die zwei DOM-Evaluate-Kernel-Dateien src/parserDom.ts und src/ddgDom.ts
- * brauchen sie NICHT: sie definieren ihre DOM-Nutzung zusätzlich mit
- * eigenen schmalen ElementLike/TextLike-Interfaces im Datei-Scope
- * (Konventions-Vertrag: src/domKernel.ts) — die Brücke bleibt ihnen
- * bewusst fremd, damit die Kernel-Dateien ohne Ambient-Abhängigkeit
- * serialisierungsfest bleiben.
+ * Who needs the bridge (S6 decision: deliberately KEPT, option A):
+ *  - src/serp.ts + src/human.ts: their evaluate callbacks access
+ *    document/window directly and use no own file-local types;
+ *  - tests/diagnostics tools (test/debug-dom.ts and similar): same situation.
+ * The two DOM-evaluate kernel files src/parserDom.ts and src/ddgDom.ts
+ * do NOT need it: they define their DOM usage additionally via their own
+ * narrow ElementLike/TextLike interfaces at file scope
+ * (conventions contract: src/domKernel.ts) — the bridge stays deliberately
+ * foreign to them, so the kernel files stay serialization-safe without
+ * an ambient dependency.
  *
- * Warum nicht lib.dom? tsconfig setzt `lib: ["ES2024"]`, damit DOM/Node
- * nicht versehentlich komplett ins Typ-Bild kommen (Kollisions-/Drift-
- * Quelle: lib.dom-Elemente vs. die strukturellen Kernel-Typen vs.
- * @types/node). Die Evaluate-Callbacks laufen zwar in Chromium, aber tsc
- * prüft ihre Funktionsrümpfe node-seitig — daher hier nur die structural
- * Minimalformen dessen, was tatsächlich genutzt wird (R1).
- * (Alternative Option B — schmale Dateitypen in allen Callback-Dateien
- * und Auflösung dieser Datei — wäre möglich, würde aber serp.ts/human.ts/
- * Tests berühren; S6 hält die Konsolidierung beim Scrub.)
+ * Why not lib.dom? tsconfig sets `lib: ["ES2024"]` so DOM/Node don't
+ * accidentally come fully into the type picture (collision/drift source:
+ * lib.dom elements vs. the structural kernel types vs. @types/node).
+ * The evaluate callbacks run in Chromium, but tsc checks their function
+ * bodies node-side — hence here only the structural minimal forms of
+ * what is actually used (R1).
+ * (Alternative option B — narrow file-local types in all callback files
+ * and dissolving this file — would be possible, but would touch
+ * serp.ts/human.ts/tests; S6 keeps the consolidation for the scrub.)
  */
 
-/** DOM-Element, wie in den Evaluate-Callbacks genutzt (minimal, strukturell). */
+/** DOM element, as used in the evaluate callbacks (minimal, structural). */
 interface EvaluateElement {
 	querySelector(selector: string): EvaluateElement | null;
 	querySelectorAll(selector: string): EvaluateElement[];

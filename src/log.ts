@@ -3,15 +3,15 @@ import * as path from "node:path";
 import { PACKAGE_ROOT } from "./paths.js";
 
 /**
- * Telemetrie-Log für die Suche (ersetzt console.error in src/).
+ * Telemetry log for the search (replaces console.error in src/).
  *
- * Warum: Die Extension läuft IM Prozess des Pi-TUI. console.error()
- * schreibt dann direkt ins Terminal und übermalt die TUI-Darstellung —
- * z. B. `[goto] done 2/9 (+7 pending)` aus dem Deferred-Job, der nach
- * Return des Tool-Calls noch weiterläuft.
+ * Why: the extension runs IN the process of the Pi TUI. console.error()
+ * then writes directly to the terminal and repaints the TUI rendering —
+ * e.g. `[goto] done 2/9 (+7 pending)` from the deferred job that keeps
+ * running after the tool call returned.
  *
- * Ablage: .cache/search.log (rotiert bei ~1 MB nach search.log.1).
- * Loggen darf einen Suche NIE kippen — jeder Fehler wird verschluckt.
+ * Location: .cache/search.log (rotates to search.log.1 at ~1 MB).
+ * Logging must NEVER break a search — every error is swallowed.
  */
 const LOG_DIR = path.join(PACKAGE_ROOT, ".cache");
 const LOG_FILE = path.join(LOG_DIR, "search.log");
@@ -25,10 +25,10 @@ export function searchLog(line: string): void {
 				fs.renameSync(LOG_FILE, `${LOG_FILE}.1`);
 			}
 		} catch {
-			// Datei existiert noch nicht — nichts zu rotieren.
+			// File doesn't exist yet — nothing to rotate.
 		}
 		fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${line}\n`);
 	} catch {
-		// Telemetrie ist best effort.
+		// Telemetry is best effort.
 	}
 }

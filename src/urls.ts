@@ -1,19 +1,18 @@
 /**
- * URL-Normalisierung (R6, plan-r6-r8.md): kanonischer Dedupe-Schlüssel
- * über SERP-Seiten hinweg (Pagination) — geteilt mit dem späteren
- * Consensus-Ranking (R8).
+ * URL normalization (R6, plan-r6-r8.md): canonical dedupe key across
+ * SERP pages (pagination) — shared with the later consensus ranking
+ * (R8).
  *
- * Normalisierung:
- *  - Host klein, „www." abgeschnitten, Schema weggelassen
- *    (http/https ist für Dedupe irrelevant),
- *  - Trailing-Slash am Pfad weg,
- *  - Pfad + Query bleiben erhalten (unterschiedliche Query =
- *    unterschiedliche Zielseite).
+ * Normalization:
+ *  - host lowercased, „www." trimmed, scheme dropped
+ *    (http/https is irrelevant for dedupe),
+ *  - trailing slash on the path removed,
+ *  - path + query kept (different query = different target page).
  *
- * `""` (URL-lose Rettungen, resolvedVia: "title") und nicht parsebare
- * URLs liefern null — sie zählen NICHT in den Dedupe-Counter und
- * bleiben immer erhalten (Muster wie dedupe.ts domainOf()).
- * Browser-/playwright-frei — unit-testbar (test/pagination.test.ts).
+ * `""` (URL-less rescues, resolvedVia: "title") and unparseable URLs
+ * return null — they do NOT count toward the dedupe counter and are
+ * always kept (pattern like dedupe.ts domainOf()).
+ * Browser/playwright-free — unit-testable (test/pagination.test.ts).
  */
 export function canonicalUrl(url: string): string | null {
 	if (!url) return null;

@@ -1,86 +1,86 @@
 /**
- * DOM-Evaluate-Kernel: gemeinsame Konventionen + __name-Scrub (SSOT).
+ * DOM evaluate kernel: shared conventions + __name scrub (SSOT).
  *
- * Diese Datei ist NODE-Code (wie parser.ts/parserDom.ts/ddgDom.ts), kapselt
- * aber nur Kernel-Quelltext-Verhalten — sie wird NIEMALS selbst an
- * page.evaluate() übergeben und muss deshalb weder erasable sein noch
- * serialisierungsfest.
- *
- * ---------------------------------------------------------------------------
- * Datenfluss (verifiziert, tsx ≥ 4.21):
- *
- *   1. tsx transpiliert src/parserDom.ts / src/ddgDom.ts (keepNames: true,
- *      minified) und schiebt `__name(...)`-Helper-Aufrufe IN die
- *      Funktionsrümpfe der exportierten Kernel.
- *   2. Beim NODE-Seitigen Modul-Ladezeitpunkt (nicht im Browser!) werden
- *      die Kernel-Quelltexte via fn.toString() gesammelt:
- *        - parserDom.ts: buildSerpExtractor verkettt die beiden
- *          Einzel-Kernel-Quelltexte (je stripNameHelpers-gscrubt) zu einem
- *          selbstenthaltenden Kombi-Kernel;
- *        - parser.ts: scrubKernel() gscrubt die Einzel-Kernel und baut sie
- *          per new Function wieder auf;
- *        - ddgDom.ts: scrubKernel() gscrubt extractDdgSerpImpl.
- *   3. Erst DANACH reichen search.ts/aiSearch.ts/duckduckgo.ts/Tests die
- *      bereinigten Kernel an page.evaluate(fn) weiter — playwright serialisiert
- *      fn.toString() 1:1 in den Browser, wo `__name` nicht existiert.
- *
- * Konsequenz für die Kernel-Dateien (parserDom.ts, ddgDom.ts):
- *  - Der Scrub läuft node-seitig auf fn.toString()-Quelltext — ein Import
- *    eines Scrub-Helpers aus DIESER Datei ist serialisierungssicher, SOLANGE
- *    er nur top-level (beim Modul-Ladezeitpunkt) aufgerufen wird und kein
- *    Kernel-Rumpf ihn referenziert (sonst überlebt die Referenz die
- *    page.evaluate-Serialisierung nicht → ReferenceError im Browser).
- *  - Kernel-Rümpfe referenzieren nach dem Scrub nur Globals (document,
- *    NodeFilter-Literale 4/2/1, Object.entries …) und sind browserfest.
+ * This file is NODE code (like parser.ts/parserDom.ts/ddgDom.ts) but only
+ * wraps kernel source-text behavior — it is NEVER itself passed to
+ * page.evaluate() and therefore needs to be neither erasable nor
+ * serialization-safe.
  *
  * ---------------------------------------------------------------------------
- * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts, ddgDom.ts):
- *  - erasable Syntax only (tsconfig: erasableSyntaxOnly) — nur Typannotationen
- *    werden weggestrippt, die Laufzeitstruktur bleibt Plain JS;
- *  - keine Module-Scope-Konstanten, die Kernel-Rümpfe REFERENZIEREN
- *    (Konstanten als Literale direkt in den Kerneln — tsx-__name-Falle);
- *  - ein Kernel-Export pro Engine-Zweck (SERP-Treffer, AI-Overview, Kombi,
- *    DDG-SERP);
- *  - Imports (falls nötig) nur für node-seitige Top-Level-Aufrufe (z. B.
- *    scrubKernel/stripNameHelpers hier), nie in Kernel-Rümpfen;
- *  - DOM-Zugriffe strukturell typisiert (ElementLike/TextLike im Datei-Scope,
- *    kein lib.dom) oder via src/evaluateDom.d.ts (Ambient-Brücke für die
- *    übrigen Evaluate-Callbacks).
+ * Data flow (verified, tsx ≥ 4.21):
+ *
+ *   1. tsx transpiles src/parserDom.ts / src/ddgDom.ts (keepNames: true,
+ *      minified) and pushes `__name(...)` helper calls INTO the function
+ *      bodies of the exported kernels.
+ *   2. At the NODE-side module load time (not in the browser!) the kernel
+ *      source texts are collected via fn.toString():
+ *        - parserDom.ts: buildSerpExtractor chains the two individual
+ *          kernel source texts (each stripNameHelpers-scrubbed) into a
+ *          self-contained combo kernel;
+ *        - parser.ts: scrubKernel() scrubs the individual kernels and
+ *          rebuilds them via new Function;
+ *        - ddgDom.ts: scrubKernel() scrubs extractDdgSerpImpl.
+ *   3. Only AFTER that do search.ts/aiSearch.ts/duckduckgo.ts/tests pass
+ *      the cleaned kernels on to page.evaluate(fn) — playwright serializes
+ *      fn.toString() 1:1 into the browser, where `__name` doesn't exist.
+ *
+ * Consequence for the kernel files (parserDom.ts, ddgDom.ts):
+ *  - The scrub runs node-side on fn.toString() source text — importing a
+ *    scrub helper from THIS file is serialization-safe AS LONG AS it is
+ *    only called at top level (at module load time) and no kernel body
+ *    references it (otherwise the reference doesn't survive the
+ *    page.evaluate serialization → ReferenceError in the browser).
+ *  - Kernel bodies reference only globals after the scrub (document,
+ *    NodeFilter literals 4/2/1, Object.entries …) and are browser-safe.
+ *
+ * ---------------------------------------------------------------------------
+ * Conventions contract for DOM evaluate kernel files (parserDom.ts, ddgDom.ts):
+ *  - erasable syntax only (tsconfig: erasableSyntaxOnly) — only type
+ *    annotations are stripped, the runtime structure stays plain JS;
+ *  - no module-scope constants that kernel bodies REFERERENCE
+ *    (constants as literals directly in the kernels — tsx-__name trap);
+ *  - one kernel export per engine purpose (SERP results, AI overview,
+ *    combo, DDG SERP);
+ *  - imports (if needed) only for node-side top-level calls (e.g.
+ *    scrubKernel/stripNameHelpers here), never in kernel bodies;
+ *  - DOM access structurally typed (ElementLike/TextLike at file scope,
+ *    no lib.dom) or via src/evaluateDom.d.ts (ambient bridge for the
+ *    remaining evaluate callbacks).
  */
 
 /**
- * Statement-Form der tsx-__name-Helper (`__name(fn,"fn");`), abgegrenzt
- * durch Zeilenanfang, `;`, `{` oder `}`. `x = __name(...)`-Zuweisungen
- * (würden den Wert ersetzen) blieben unangetastet — sie kommen in den
- * tsx-Ausgaben der Kernel nicht vor.
+ * Statement form of the tsx __name helpers (`__name(fn,"fn");`), bounded
+ * by line start, `;`, `{` or `}`. `x = __name(...)` assignments (would
+ * replace the value) stay untouched — they don't occur in the tsx
+ * outputs of the kernels.
  *
- * EINE Quelle für parser.ts (scrubKernel), parserDom.ts
- * (buildSerpExtractor-Verkettung) und ddgDom.ts (scrubKernel) — vorher
- * existierte die Regex dreifach (parser.ts inline + parserDom.ts
- * stripTranspilerNameHelpers + ddgDom.ts via parser.ts-Import).
+ * ONE source for parser.ts (scrubKernel), parserDom.ts
+ * (buildSerpExtractor chaining) and ddgDom.ts (scrubKernel) — before,
+ * the regex existed threefold (parser.ts inline + parserDom.ts
+ * stripTranspilerNameHelpers + ddgDom.ts via parser.ts import).
  */
 const NAME_HELPER_RE = /(?<=^|[;{}])[ \t]*__name\s*\([^()]*\);/g;
 
 /**
- * Entfernt die tsx/esbuild-__name-Helper-Aufrufe aus einem Kernel-Quelltext.
- * Reine String-Operation — läuft node-seitig (Modul-Ladezeitpunkt) auf
- * fn.toString()-Ausgabe, nie im Browser (siehe Modul-Doc oben).
+ * Removes the tsx/esbuild __name helper calls from a kernel source text.
+ * Pure string operation — runs node-side (module load time) on
+ * fn.toString() output, never in the browser (see module doc above).
  */
 export function stripNameHelpers(source: string): string {
 	return source.replace(NAME_HELPER_RE, "");
 }
 
 /**
- * Scrubbt die tsx-__name-Helper-Aufrufe aus einem Kernel-Quelltext und
- * baut ihn per new Function wieder auf. Läuft auf der Node-Seite (Modul-
- * Ladezeitpunkt) — der wiedergebaute Kernel ist selbstenthaltend und damit
- * page.evaluate-serialisierungsfest.
+ * Scrubs the tsx __name helper calls out of a kernel source text and
+ * rebuilds it via new Function. Runs on the node side (module load
+ * time) — the rebuilt kernel is self-contained and thus
+ * page.evaluate-serialization-safe.
  */
 export function scrubKernel<T>(source: string): T {
-	// Beabsichtigt (Modul-Doc oben): der gescrubte Kernel-Quelltext wird hier
-	// bewusst per new Function wieder aufgebaut, damit er selbstenthaltend und
-	// page.evaluate-serialisierungsfest ist.
-	// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Bewusster Kernel-Rebuild per new Function, Begründung: Kommentar + Modul-Doc oben.
+	// Intentional (module doc above): the scrubbed kernel source text is
+	// deliberately rebuilt here via new Function so it is self-contained
+	// and page.evaluate-serialization-safe.
+	// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Deliberate kernel rebuild via new Function, rationale: comment + module doc above.
 	const factory = new Function(
 		`return (${stripNameHelpers(source)});`,
 	) as () => T;

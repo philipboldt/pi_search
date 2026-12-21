@@ -1,24 +1,24 @@
 /**
- * Google-Prüfaufforderung (Captcha) menschlich lösen.
+ * Solve a Google challenge (captcha) like a human.
  *
- * Google zeigt bei "ungewöhnlichem Datenverkehr" die /sorry-Seite mit
- * einer reCAPTCHA-Prüfung. Ein normaler Mensch klickt hier die
- * "Ich bin kein Roboter"-Checkbox – das kann (jenach nach IP/Verhalten)
- * die Prüfung lösen. Wir versuchen es mit menschlicher Maus-Approach und
- * Pausen; erst wenn es nach mehreren Versuchen nicht geht, brechen wir ab.
+ * Google shows the /sorry page with a reCAPTCHA challenge on
+ * "ungewöhnlichem Datenverkehr". A normal human clicks the
+ * "Ich bin kein Roboter" checkbox here — depending on IP/behavior that
+ * can solve the challenge. We try it with a human mouse approach and
+ * pauses; only when it doesn't work after several attempts do we abort.
  */
 import { type Page } from "playwright";
 import { humanApproachAndClick, humanPause } from "./human.js";
 import { CaptchaError } from "./errors.js";
 
-/** URL ist eine Captcha-/Bot-Prüfaufforderung (/sorry/ oder captcha-Parameter). */
+/** URL is a captcha/bot challenge (/sorry/ or captcha parameter). */
 export function isCaptchaUrl(url: string): boolean {
 	return /google\.[a-z.]+\/(sorry\/|.*captcha)/i.test(url) || /[?&]captcha/i.test(url);
 }
 
 /**
- * Prüfaufforderung erkennen: /sorry-URL, reCAPTCHA-Frame oder
- * "Ich bin kein Roboter"-Text auf der Seite.
+ * Detect a challenge prompt: /sorry URL, reCAPTCHA frame or
+ * "Ich bin kein Roboter" text on the page.
  */
 export async function detectCaptchaPrompt(page: Page): Promise<boolean> {
 	if (isCaptchaUrl(page.url())) return true;
@@ -27,19 +27,19 @@ export async function detectCaptchaPrompt(page: Page): Promise<boolean> {
 }
 
 /**
- * Menschliche Lösung: Auf die "Ich bin kein Roboter"-Checkbox klicken,
- * mit Pause, dann auf URL-Änderung warten. Mehrere Versuche mit Pausen.
- * Bei Erfolg (URL raus aus /sorry/) zurück; sonst CaptchaError.
+ * Human resolution: click the "Ich bin kein Roboter" checkbox,
+ * with a pause, then wait for the URL change. Several attempts with
+ * pauses. On success (URL out of /sorry/) return; otherwise CaptchaError.
  */
 export async function resolveCaptchaPrompt(page: Page): Promise<void> {
-	const attempts = 2 + Math.floor(Math.random() * 2); // 2–3 Versuche
+	const attempts = 2 + Math.floor(Math.random() * 2); // 2–3 attempts
 	for (let i = 0; i < attempts; i++) {
-		await humanPause(1500, 3000); // wie ein Mensch, der die Aufgabe liest
+		await humanPause(1500, 3000); // like a human reading the task
 		const clicked = await clickNotRobotCheckbox(page);
-		if (!clicked) continue; // keine Checkbox gefunden → nächster Versuch
-		// Nach dem Klick: Redirect abwarten (Ergebnisseite statt /sorry/)
+		if (!clicked) continue; // no checkbox found → next attempt
+		// After the click: wait for the redirect (results page instead of /sorry/)
 		await page.waitForTimeout(2_000);
-		if (!isCaptchaUrl(page.url())) return; // Prüfung gelöst
+		if (!isCaptchaUrl(page.url())) return; // challenge solved
 	}
 	throw new CaptchaError(
 		"Captcha nach menschlichen Versuchen nicht gelöst – Abbruch.",
@@ -47,8 +47,8 @@ export async function resolveCaptchaPrompt(page: Page): Promise<void> {
 }
 
 /**
- * Versuche, die "Ich bin kein Roboter"-Checkbox zu klicken:
- * Text-Selector auf der Hauptseite oder Checkbox im reCAPTCHA-Frame.
+ * Try to click the "Ich bin kein Roboter" checkbox: text selector on
+ * the main page or checkbox in the reCAPTCHA frame.
  */
 async function clickNotRobotCheckbox(page: Page): Promise<boolean> {
 	const pageSelectors = [
@@ -63,13 +63,13 @@ async function clickNotRobotCheckbox(page: Page): Promise<boolean> {
 			return true;
 		}
 	}
-	// Checkbox im reCAPTCHA-Frame (iframe mit "recaptcha" im src)
+	// Checkbox in the reCAPTCHA frame (iframe with "recaptcha" in src)
 	const iframe = page.locator('iframe[src*="recaptcha"]');
 	if (await iframe.isVisible().catch(() => false)) {
 		const frame = page.frameLocator('iframe[src*="recaptcha"]');
 		const loc = frame.locator('input[type="checkbox"], label').first();
 		if (await loc.isVisible().catch(() => false)) {
-			// Menschliche Maus-Approach im Frame wie auf der Hauptseite
+			// Human mouse approach in the frame, like on the main page
 			await humanPause();
 			const box = await loc.boundingBox().catch(() => null);
 			if (box) {

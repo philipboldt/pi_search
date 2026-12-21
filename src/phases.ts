@@ -1,28 +1,28 @@
 import type { PhaseTiming } from "./types.js";
 
 /**
- * Latency-Profiling (L1, aus search.ts herausgezogen): Such-Startzeit-
- * punkt + Phasen-Array. Jeder Abschnitt ruft start() und meldet seine
- * Dauer per endPhase(name). `capped` (L4): Phase wurde durch das
- * Deadline-Budget gestutzt oder abgeschnitten — markiert am PhaseTiming.
+ * Latency profiling (L1, extracted from search.ts): search start
+ * time + phases array. Each section calls start() and reports its
+ * duration via endPhase(name). `capped` (L4): phase was clipped or
+ * cut off by the deadline budget — marked on the PhaseTiming.
  *
- * Die timings-Array wird am Response-Objekt mitgeliefert
- * (phaseTimings/wallTimeMs — Messbasis für tools/bench-latency.ts).
+ * The timings array is delivered on the response object
+ * (phaseTimings/wallTimeMs — measurement basis for tools/bench-latency.ts).
  */
 export class PhaseTracker {
-	/** Phasen-Breakdown in Reihenfolge (wird als phaseTimings angehängt). */
+	/** Phase breakdown in order (appended as phaseTimings). */
 	readonly timings: PhaseTiming[] = [];
-	/** Zeitpunkt des letzten start()-Aufrufs. */
+	/** Timestamp of the last start() call. */
 	#startMs = Date.now();
 
-	/** Neuen Phase-Abschnitt beginnen (Dauer-Messung ab jetzt). */
+	/** Begin a new phase section (duration measurement from now on). */
 	start(): void {
 		this.#startMs = Date.now();
 	}
 
 	/**
-	 * Phase beenden: gemessene Dauer seit start() einsammeln.
-	 * `capped` = Phase wurde durch das Deadline-Budget gestutzt.
+	 * End a phase: collect the measured duration since start().
+	 * `capped` = phase was clipped by the deadline budget.
 	 */
 	end(name: string, capped = false): void {
 		this.timings.push({

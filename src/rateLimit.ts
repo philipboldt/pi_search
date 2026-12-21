@@ -1,17 +1,17 @@
 /**
- * Rate-Limit mit zufälligem Abstand zwischen zwei Suchen (8–25 Sekunden).
- * Ein starrer 5-S-Intervall ist ein mechanisches Muster; ein Mensch googelt
- * in unregelmäßigen Abständen.
+ * Rate limit with a random gap between two searches (8–25 seconds).
+ * A rigid 5-s interval is a mechanical pattern; a human googles at
+ * irregular intervals.
  *
- * Seit S3 nur noch bei COLD-START aufgerufen (Broker-Spawn oder Local-
- * Launch-Fallback, gesteuert via brokerWasCold() in state.ts — Re-Export
- * über browser.ts). Seit L9
- * zusätzlich am Profil-Gate (profileHasHistory() in browser.ts): der
- * Throttle greift nur bei Cold-Start UND Frischprofil (keine der
- * Historie-Cookies NID/ENID/SOCS/AEC im Profil) – ein Cold-Broker im
- * selben persistenten Profil mit Historie läuft ohne Throttle.
- * Warme Broker-Suchen laufen ohne Throttle – der Parallel-Runner (S7)
- * ersetzt das Limit dort durch einen ~1,5-s-Stagger.
+ * Since S3 only called on COLD-START (broker spawn or local-launch
+ * fallback, controlled via brokerWasCold() in state.ts — re-exported
+ * via browser.ts). Since L9 also at the profile gate
+ * (profileHasHistory() in browser.ts): the throttle only kicks in on
+ * cold start AND fresh profile (none of the history cookies
+ * NID/ENID/SOCS/AEC in the profile) – a cold broker in the same
+ * persistent profile with history runs without throttle. Warm broker
+ * searches run without throttle – the parallel runner (S7) replaces
+ * the limit there with a ~1.5-s stagger.
  */
 const MIN_INTERVAL_MS = 8_000;
 const MAX_INTERVAL_MS = 25_000;

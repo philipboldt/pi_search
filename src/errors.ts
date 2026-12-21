@@ -1,4 +1,4 @@
-/** Google hat eine Captcha-/Bot-Prüfung ausgelöst. Der Aufrufer soll abbrechen, nicht umgehen. */
+/** Google triggered a captcha/bot check. The caller should abort, not bypass. */
 export class CaptchaError extends Error {
 	constructor(message = "Google hat eine Captcha-Prüfung ausgelöst. Abbruch – kein Bypass.") {
 		super(message);
@@ -6,7 +6,7 @@ export class CaptchaError extends Error {
 	}
 }
 
-/** Allgemeine Fehler bei der Google-Suche. */
+/** General errors during the Google search. */
 export class GoogleSearchError extends Error {
 	constructor(message: string) {
 		super(message);

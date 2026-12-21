@@ -1,28 +1,28 @@
 /**
- * Domain-Dedupe (Q1, plan-search-quality.md): Monokultur-Bremsung der
- * Ergebnisliste — pro Domain maximal MAX_PER_DOMAIN Treffer.
+ * Domain dedupe (Q1, plan-search-quality.md): monoculture brake on the
+ * result list — at most MAX_PER_DOMAIN results per domain.
  *
- * Ort der Anwendung: das MAPPING in src/search.ts (assembleResults),
- * nicht der Browser-Kernel. Begründung:
- *  - die finale Domain ist erst nach der Goto-Phase 1 (resolveGoto.ts)
- *    bekannt — parserDom.ts liefert für /goto-Treffer teils nur die
- *    cite-Brotkrume oder gar nichts (url: "");
- *  - node-seitig gibt es die Kernel-Einschränkungen (keine Imports,
- *    Serialisierungsfestigkeit) nicht → reines, browserfreies Modul,
- *    direkt unit-testbar;
- *  - der Dedupe läuft VOR dem numResults-Slice: Duplicates verdrängen
- *    keine Slots, die overflowing Rest rutscht nach hinten (Reihenfolge
- *    der besten Treffer bleibt stabil).
+ * Place of application: the MAPPING in src/search.ts (assembleResults),
+ * not the browser kernel. Rationale:
+ *  - the final domain is only known after goto phase 1 (resolveGoto.ts)
+ *    — parserDom.ts delivers for /goto results sometimes only the
+ *    cite breadcrumb or nothing at all (url: "");
+ *  - node-side there are no kernel restrictions (no imports,
+ *    serialization safety) → pure, browser-free module, directly
+ *    unit-testable;
+ *  - the dedupe runs BEFORE the numResults slice: duplicates don't
+ *    push out slots, the overflowing rest slides to the back (order of
+ *    the best results stays stable).
  */
 
-/** Maximale Treffer pro Domain in der Ergebnisliste (bester = erster). */
+/** Max results per domain in the result list (best = first). */
 export const MAX_PER_DOMAIN = 2;
 
 /**
- * Registrable Domain einer URL (kleingeschrieben, "www." abgeschnitten).
- * Leere URLs (URL-lose Rettungen, resolvedVia: "title") und
- * nicht parsebare URLs liefern null — sie zählen NICHT in den
- * Domain-Counter und bleiben immer erhalten.
+ * Registrable domain of a URL (lowercased, "www." trimmed).
+ * Empty URLs (URL-less rescues, resolvedVia: "title") and unparseable
+ * URLs return null — they do NOT count toward the domain counter and
+ * are always kept.
  */
 export function domainOf(url: string): string | null {
 	if (!url) return null;
@@ -35,14 +35,14 @@ export function domainOf(url: string): string | null {
 }
 
 /**
- * Domain-Dedupe mit stabiler Reihenfolge: die ersten MAX_PER_DOMAIN
- * Treffer pro Domain bleiben in ihrer Originalposition (bester = erster);
- * weitere Treffer derselben Domain rutschen HINTER die Primärliste
- * (overflow), statt nach vorn verdrängt zu werden. Treffer ohne
- * Domain (url: "") bleiben immer in der Primärliste.
+ * Domain dedupe with stable order: the first MAX_PER_DOMAIN results
+ * per domain stay in their original position (best = first); further
+ * results of the same domain slide BEHIND the primary list (overflow)
+ * instead of being pushed to the front. Results without a domain
+ * (url: "") always stay in the primary list.
  *
- * @param results     Liste mit mindestens `url`-Feld (strukturell).
- * @param maxPerDomain Cap pro Domain (Standard: MAX_PER_DOMAIN).
+ * @param results     List with at least a `url` field (structural).
+ * @param maxPerDomain Cap per domain (default: MAX_PER_DOMAIN).
  */
 export function applyDomainDedupe<T extends { url: string }>(
 	results: T[],

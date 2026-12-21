@@ -5,9 +5,9 @@ import { saveSnapshot } from "./persist.js";
 import type { Page } from "playwright";
 
 /**
- * Such-Diagnose (aus search.ts herausgezogen): Screenshot + URL/Text +
- * rohes HTML-Snapshot bei jedem Suchfehler. Darf den Originalfehler nie
- * verdecken (alles in try/catch).
+ * Search diagnostics (extracted from search.ts): screenshot + URL/text +
+ * raw HTML snapshot on every search failure. Must never mask the
+ * original error (everything in try/catch).
  */
 export async function saveDiagnostics(
 	page: Page,
@@ -22,7 +22,7 @@ export async function saveDiagnostics(
 		const html = await page.content().catch(() => "");
 		if (html) {
 			fs.writeFileSync(path.join(dir, `error-${stamp}.html`), html);
-			// Zusätzlich als Snapshot ablegen, damit debug-dom/offline ihn findet.
+			// Also save as a snapshot so debug-dom/offline can find it.
 			void saveSnapshot(query, html);
 		}
 		await page.screenshot({ path: path.join(dir, `error-${stamp}.png`), fullPage: false });
@@ -32,6 +32,6 @@ export async function saveDiagnostics(
 		);
 		searchLog(`[diagnose] Screenshot + URL in test-artifacts/ gespeichert (error-${stamp}.png)`);
 	} catch {
-		// Diagnose darf den Originalfehler nie verdecken
+		// Diagnostics must never mask the original error
 	}
 }
