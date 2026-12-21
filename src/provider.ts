@@ -151,18 +151,21 @@ export function planProviders(
 // ---------------------------------------------------------------------------
 
 /**
- * Zero-Hit-/Drift-Note-Muster (Spiegel der Erzeuger: status.ts
+ * Zero-Hit-/Drift-/Filler-Note-Muster (Spiegel der Erzeuger: status.ts
  * buildRunNotes, ddgEngineRun/bingEngineRun, assembleResults):
- * „0 Treffer extrahiert…", „…Selector-Drift…". Nutzt
- * classifyFallback() UND outcomeFailureReason() (eine Quelle).
+ * „0 Treffer extrahiert…", „…Selector-Drift…" und (S2,
+ * plan-bing-repair.md C) „Filler-SERP erkannt…" (bingDegradeNotes
+ * search.ts — Bing füllt die b_algo-Slots bei intent-ambiguen Queries
+ * pro Ladung mit fremden Titeln). Nutzt classifyFallback() UND
+ * outcomeFailureReason() (eine Quelle).
  */
-const ZERO_HIT_DRIFT_RE = /(?<!\d)0 Treffer|Selector-Drift/i;
+const ZERO_HIT_DRIFT_RE = /(?<!\d)0 Treffer|Selector-Drift|Filler-SERP/i;
 
 /**
  * Failure-Grund eines fulfilten Outcomes (null = Success):
  *  - 0 Treffer ⇒ Failure („0 Treffer"),
- * - Zero-Hit-/Selector-Drift-Note ⇒ Failure (die Note selbst),
- * - reine Deferred-Notes ⇒ KEIN Failure (Q2-Semantik).
+ *  - Zero-Hit-/Selector-Drift-/Filler-Note ⇒ Failure (die Note selbst),
+ *  - reine Deferred-Notes ⇒ KEIN Failure (Q2-Semantik).
  */
 export function outcomeFailureReason(outcome: EngineRunOutcome): string | null {
 	if (outcome.results.length === 0) return "0 Treffer";

@@ -292,6 +292,65 @@ test("outcomeFailureReason: 0 Treffer / Drift-Note → Grund; deferred-only → 
 	assert.equal(outcomeFailureReason(outcome()), null);
 });
 
+// ---------------------------------------------------------------------------
+// Filler-SERP-Note (S2, plan-bing-repair.md C): dieselbe Regex-Quelle
+// (ZERO_HIT_DRIFT_RE) wie 0-Treffer/Selector-Drift — die Note muss bis in
+// classifyFallback() UND outcomeFailureReason() → Health-Store fließen.
+// ---------------------------------------------------------------------------
+
+test("Filler-SERP-Note: classifyFallback-Trigger + Failure-Grund + Health-Recording", async (t) => {
+	// Wortlaut wie von bingDegradeNotes() (src/search.ts) erzeugt:
+	const fillerNote = "bing: Filler-SERP erkannt (2/3 Top-Titel ohne Query-Bezug)";
+
+	// classifyFallback: degraded-Sektion mit Filler-Note → Trigger:
+	const trigger = classifyFallback({
+		section: {
+			results: [
+				result("Elon Musk – tagesschau.de", "https://x/1"),
+				result("Yahoo Mail", "https://x/2"),
+				result("Google Maps", "https://x/3"),
+			],
+			status: { level: "degraded", notes: [fillerNote] },
+			phaseTimings: [],
+			wallTimeMs: 100,
+		},
+	});
+	assert.deepEqual(trigger, { trigger: true, reason: `degraded: ${fillerNote}` });
+
+	// Negativ: level "ok" + Treffer → kein Trigger (der Level kommt aus
+	// classifyStatus() — die Filler-Note ist nicht-deferred, also degraded;
+	// "ok" wäre nur bei defensiv unverändertem Level denkbar).
+	const okLevel = classifyFallback({
+		section: {
+			results: [result("T", "https://x/1")],
+			status: { level: "ok", notes: [fillerNote] },
+			phaseTimings: [],
+			wallTimeMs: 100,
+		},
+	});
+	assert.deepEqual(okLevel, { trigger: false });
+
+	// outcomeFailureReason: Filler-Note = Failure-Grund (die Note selbst):
+	assert.equal(outcomeFailureReason(outcome({ notes: [fillerNote] })), fillerNote);
+
+	// Health-Store: der Filler zählt als Failure (runProvider-Recording);
+	// Failure-Threshold 2 (generisch) → Cooldown nach dem zweiten Filler:
+	const { health, cleanup } = await tempHealth();
+	t.after(cleanup);
+	const { providers } = stubProviders({ bing: () => outcome({ notes: [fillerNote] }) });
+	const bingP = providers.bing;
+	assert.ok(bingP);
+
+	await runProvider(bingP, health);
+	assert.equal(health.get("bing")?.consecutiveFailures, 1);
+	assert.equal(health.get("bing")?.lastFailureReason, fillerNote);
+	assert.equal(health.get("bing")?.coolDownUntil, undefined, "1 Failure → noch verfügbar");
+
+	await runProvider(bingP, health);
+	assert.equal(health.get("bing")?.consecutiveFailures, 2);
+	assert.notEqual(health.get("bing")?.coolDownUntil, undefined, "Threshold 2 → Cooldown");
+});
+
 test("runProvider: Success/0-Treffer/Wurf/Captcha werden recorded", async (t) => {
 	const { health, cleanup } = await tempHealth();
 	t.after(cleanup);

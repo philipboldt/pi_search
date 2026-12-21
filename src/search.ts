@@ -22,7 +22,8 @@ import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
 import { duckDuckGoSearch } from "./duckduckgo.js";
-import { bingSearch } from "./bing.js";
+import { bingSearch, type BingSearchResponse } from "./bing.js";
+import { serpRelevance } from "./serp-quality.js";
 import {
 	resolveGotoPhase, mapParsedResults,
 	NUM_RESULTS_MAX, GOTO_PHASE1_CAP_MS, type GotoResolution,
@@ -455,11 +456,58 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
 }
 
 /**
+ * Degrade-Notes des Bing-Engine-Laufs (S2, plan-bing-repair.md B/C):
+ * als reine Funktion extrahiert, damit der Filler-Guard offline testbar
+ * ist (test/serp-quality.test.ts) — der Browser-Kernel bleibt bingSearch().
+ *
+ *  1. canary drift (Turnstile-Wall/Selector-Drift) ODER 0 Treffer
+ *    (bisheriger Pfad, unverändert),
+ *  2. NEU: Filler-Guard (src/serp-quality.ts) über die geparsten
+ *    Top-Titel: ≤ 1/3 der Top-3-Titel trifft einen Query-Term →
+ *    Note „bing: Filler-SERP erkannt (n/3 Top-Titel ohne Query-Bezug)".
+ *    Der Wortlaut enthält das Regex-Anker „Filler-SERP" von
+ *    ZERO_HIT_DRIFT_RE (provider.ts) — damit sehen classifyFallback()
+ *    („degraded: <note>" → Fallback-Trigger) UND outcomeFailureReason()
+ *    (→ Health-Store-Failure-Zählung, Threshold 2 → Cooldown) den Filler
+ *    als Failure. Die Sektion wird über classifyStatus() (nicht-deferred
+ *    Note) automatisch auf degraded gehoben — kein eigener Level-Pfad.
+ *  3. dropped-Note unverändert (Zifferngrenze-Lookbehind in
+ *    ZERO_HIT_DRIFT_RE deckt „10 Treffer … verworfen" ab).
+ */
+export function bingDegradeNotes(
+	query: string,
+	res: Pick<BingSearchResponse, "canary" | "results" | "stats">,
+): string[] {
+	const notes: string[] = [];
+	if (res.canary === "drift") {
+		notes.push(
+			"bing: Selector-Drift oder Turnstile-Wall (keine li.b_algo-Blöcke)",
+		);
+	} else if (res.results.length === 0) {
+		notes.push("bing: 0 Treffer extrahiert");
+	} else {
+		// Filler-Guard: nur bei geparsten Treffern interessant (drift/0
+		// Treffer sind schon gemeldet; < FILLER_MIN_TITLES Titel ist der
+		// Guard ohnehin nicht urteilbar → serpRelevance judgeable: false).
+		const rel = serpRelevance(query, res.results.map((r) => r.title));
+		if (rel.judgeable && rel.hits * 3 <= rel.checked) {
+			notes.push(
+				`bing: Filler-SERP erkannt (${rel.checked - rel.hits}/${rel.checked} Top-Titel ohne Query-Bezug)`,
+			);
+		}
+	}
+	if (res.stats.dropped > 0) {
+		notes.push(`bing: ${res.stats.dropped} Treffer ohne auflösbare URL verworfen`);
+	}
+	return notes;
+}
+
+/**
  * Bing-Engine-Lauf (A3): bingSearch() mit GETEILTER Deadline
  * (Rest-Budget) und EIGENEM PhaseTracker (bing-*-Phasen in der Sektion).
  * onProgress ungefiltert durch (Präfix "Bing:" schon im Text).
  * Graceful-Degrade-Notes: canary drift (Turnstile-Wall/Selector-Drift),
- * 0 Treffer, unauflösbare URLs — Spiegel ddgEngineRun().
+ * 0 Treffer, Filler-SERP (s2), unauflösbare URLs — Spiegel ddgEngineRun().
  */
 async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
 	const tracker = new PhaseTracker();
@@ -477,17 +525,7 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
 	});
 
-	const notes: string[] = [];
-	if (res.canary === "drift") {
-		notes.push(
-			"bing: Selector-Drift oder Turnstile-Wall (keine li.b_algo-Blöcke)",
-		);
-	} else if (res.results.length === 0) {
-		notes.push("bing: 0 Treffer extrahiert");
-	}
-	if (res.stats.dropped > 0) {
-		notes.push(`bing: ${res.stats.dropped} Treffer ohne auflösbare URL verworfen`);
-	}
+	const notes = bingDegradeNotes(run.query, res);
 
 	return {
 		// BingResult → SearchResult: strukturell deckungsgleich (position
