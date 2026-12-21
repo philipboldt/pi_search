@@ -1,49 +1,49 @@
 # project.md — Googlesearch
 
-Intensive Projektdokumentation: Architektur, DOM-/Google-Wissen, Problemchronik,
-Wettbewerbsrecherche und Learnings. Stand: Bing + DDG-AI (2026-12-20,
-Bing als dritte Engine A0–A4, DuckDuckGo-AI-Suche B0–B2 — `plan-bing-ddg-ai.md`);
-davor Doku-Triage V7 (2026-12-18, Modul-Tabelle auf V-Stand), Telemetrie-Log-
-Fix (2026-12-14), Headless-Arbeit H1–H4 (2026-12-13), Latency-Arbeit L1–L8,
-Broker-Architektur S1–S10 (`82f6377`).
+Extensive project documentation: architecture, DOM/Google knowledge, issue chronology,
+competitive research and learnings. As of: Bing + DDG-AI (2026-12-20,
+Bing as the third engine A0–A4, DuckDuckGo AI search B0–B2 — `plan-bing-ddg-ai.md`);
+before that doc triage V7 (2026-12-18, module table brought up to the V state), telemetry-log
+fix (2026-12-14), headless work H1–H4 (2026-12-13), latency work L1–L8,
+broker architecture S1–S10 (`82f6377`).
 
 ---
 
-## 1. Was ist Googlesearch?
+## 1. What is Googlesearch?
 
-Eine **Pi-Coding-Agent-Extension**, die Google-Suche und Google-KI-Suche über
-einen **sichtbaren, echten Chrome** (Playwright, persistente Profile, Stealth)
-antreibt — und die SERP im Browser parst. Kein API-Key, kein scrapingBee, kein
-Headless-Fingerprint-Problem.
+A **Pi coding-agent extension** that drives Google search and Google AI search through
+a **visible, real Chrome** (Playwright, persistent profiles, stealth)
+and parses the SERP in the browser. No API key, no scrapingBee, no
+headless-fingerprint problem.
 
-**Kernidee:** Google blockt vor allem *Headless-Browser* und *HTTP-Clients*,
-nicht *Chrome*. Ein vollwertiges Chrome mit eigenem Profil, realistischer
-Viewport-Größe, menschlichen Scroll-/Klick-Mustern und Warmup-Besuch der
-Startseite verhält sich für Googles Bot-Erkennung wie ein normaler Nutzer.
+**Core idea:** Google blocks mostly *headless browsers* and *HTTP clients*,
+not *Chrome*. A full-fledged Chrome with its own profile, a realistic
+viewport size, human scroll/click patterns and a warmup visit of the
+homepage behaves like a normal user for Google's bot detection.
 
-**Zwei Werkzeuge** (Pi-Extension):
+**Two tools** (Pi extension):
 
-| Tool | Zweck |
+| Tool | Purpose |
 |---|---|
-| `pi_search` | Klassische Websuche: Titel, URL, Snippet (≥10 Treffer), optionale AI Overview |
-| `pi_ai_search` | Nur die Google-KI-Zusammenfassung (AI Overview / KI-Übersicht) |
+| `pi_search` | Classic web search: title, URL, snippet (≥10 results), optional AI Overview |
+| `pi_ai_search` | Just the Google AI summary (AI Overview) |
 
-Dazu Slash-Commands `/psearch` (Suche auslösen) und `/cache` (Cache-Status).
+Plus the slash commands `/psearch` (trigger a search) and `/cache` (cache status).
 
 ---
 
-## 2. Architektur
+## 2. Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ .pi/extensions/pi-search.ts       (Pi-Einbindung)           │
-│   pi_search / pi_ai_search / /psearch / /cache      │
+│ .pi/extensions/pi-search.ts       (Pi integration)          │
+│   pi_search / pi_ai_search / /psearch / /cache              │
 └──────────────┬──────────────────────────────────────────────┘
                │
 ┌──────────────▼──────────────────────────────────────────────┐
-│ src/search.ts        orchestriert einen kompletten Suchlauf │
+│ src/search.ts        orchestrates one complete search run   │
 │   Browser → Navigate → Parser → Deferred → Persist          │
-│   (keine globalen Zustände; eine Page pro Suche)            │
+│   (no global state; one page per search)                    │
 └──────┬───────────────┬───────────────┬──────────────────────┘
        │               │               │
 ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────────────────────┐
@@ -51,655 +51,658 @@ Dazu Slash-Commands `/psearch` (Suche auslösen) und `/cache` (Cache-Status).
 │ + parserDom │ │ Cache +     │ │ Broker-first:               │
 │ .ts (DOM)   │ │ Snapshots + │ │  ensureBroker() → Daemon    │
 └─────────────┘ │ upgradeSnp  │ │  → connectOverCDP()         │
-                └─────────────┘ │ + Fallback: lokaler Launch  │
+                └─────────────┘ │ + Fallback: local launch    │
                                 └──────┬──────────────────────┘
-                                       │ connectOverCDP (Page pro Suche)
+                                       │ connectOverCDP (page per search)
 ┌──────────────────────────────────────▼──────────────────────┐
-│ CDP-Broker-Daemon  (tools/broker.ts + src/broker.ts)        │
-│   hält den Chrome (launchPersistentContext + Stealth-Args,  │
-│   Port-File .profile/cdp.json, Health :9333/json/version,   │
-│   Idle-Close 5 min ohne Client-Pages)                       │
-│   18 parallele Suchen = 18 Pages im selben warmen Browser   │
+│ CDP broker daemon  (tools/broker.ts + src/broker.ts)        │
+│   keeps the Chrome alive (launchPersistentContext +          │
+│   stealth args, port file .profile/cdp.json, health         │
+│   :9333/json/version, idle-close 5 min without client       │
+│   pages)                                                    │
+│   18 parallel searches = 18 pages in the same warm browser  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**Broker-first (S1–S3):** `getBrowserContext()` stellt den Broker sicher
-(`ensureBroker()`: alive? → URL : detached Spawn + Poll bis Health-Endpoint)
-und verbindet sich per `connectOverCDP()` heran — jeder Prozess bekommt eine
-eigene Verbindung, jede Suche eine eigene **Page** im selben warmen Browser.
-Ist der Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt), greift
-der alte Pfad: lokaler `launchPersistentContext` als Fallback (identische
-Launch-Optionen via `sharedLaunchOptions()`, eigener Browser = Cold-Start).
-`brokerWasCold()` steuert, ob `throttleSearch()` (8–25 s) überhaupt läuft.
+**Broker-first (S1–S3):** `getBrowserContext()` makes sure the broker is up
+(`ensureBroker()`: alive? → URL : detached spawn + poll until the health endpoint)
+and connects via `connectOverCDP()` — every process gets its
+own connection, every search its own **page** in the same warm browser.
+If the broker is unreachable/unspawnable (Chrome missing, port occupied), the
+old path kicks in: a local `launchPersistentContext` as fallback (identical
+launch options via `sharedLaunchOptions()`, own browser = cold start).
+`brokerWasCold()` controls whether `throttleSearch()` (8–25 s) runs at all.
 
-### Module
+### Modules
 
-| Datei | Aufgabe |
+| File | Responsibility |
 |---|---|
-| `src/search.ts` | Orchestrator: ein kompletter Suchlauf — Broker-Verbindung (Page pro Suche, kein globaler Lock mehr), Navigation (`stealth: "balanced"` = Direkt-URL `/search?q=` als Primärpfad, `"human"` = Home + Tippen; `deadlineMs` = Gesamt-Budget mit Phasen-Caps + Teilergebnis bei Timeout), CAPTCHA-Wall, Parse, Persist, Cold-Start-Throttle, Deferred-Absprung, Diagnose-Artefakte bei Fehlern. Hält die Phasen-Verdrahtung (Timings via `phases.ts`, step/Abbruch via `runtime.ts`); Fachwissen liegt in den Modulen darunter (Status-Semantik → `status.ts`, Goto-Mapping → `goto.ts`, Deferred-Registry → `deferred.ts`, Lifecycle-Einstieg für Runner → `lifecycle.ts`) |
-| `src/status.ts` | SSOT der Status-Semantik (V1): `GOTO_DEFERRED_NOTE_RE` (eine Quelle), `classifyStatus()`, Cache-Hit-Glättung (`smoothStatus`/`smoothEngines`), Note-Builder (deferred/unresolved/dropped/canary/deadline) — browser-frei, von `engines.ts`/`persist.ts`/`search.ts` genutzt |
-| `src/goto.ts` | Goto-/Treffer-Mapping (V3): `mapParsedResults()` (Q1), `phase1CandidateHrefs()` (Q2-Scope), Goto-Phase-1-Orchestrierung (`resolveGotoPhase()`), `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` — browser-frei (Fetches bleiben in `resolveGoto.ts`) |
-| `src/dedupe.ts` | Domain-Dedupe (Q1): max. 2 Treffer pro Domain, node-seitig im Mapping (nach Goto-Phase 1, vor dem numResults-Slice) |
-| `src/lifecycle.ts` | Lifecycle-Einstiegsschicht für CLI-/Tool-Runner (V4): `registerShutdownHooks()`, Re-Export von `waitForDeferredResolutions()`/`getDeferredStats()` (Inhaber: `deferred.ts`) — `search.ts` ist reiner Such-Orchestrator |
-| `src/runtime.ts` | Browser-/playwright-freie Laufzeit-Helfer (V5): `sleep(ms, signal)`, `raceAbort()`, `makeStep()`-Factory, `combinedSignal()` (aus `duckduckgo.ts` herausgezogen, A3) — die dreifach existierenden Rand-Duplikate (broker/resolveGoto/duckduckgo) laufen hier zusammen |
-| `src/domKernel.ts` | DOM-Evaluate-Kernel (V6): gemeinsame Konventionen der page.evaluate-Kernel (erasable-only, **nur Funktions-Declarations** — Arrow-Funktionen bekommen in tsx ≥ 4.21 `__name`-Ausdrücke im Body, die der Scrub nicht trifft) + `__name`-Scrub als SSOT für `parser.ts`/`parserDom.ts`/`ddgDom.ts`/`bingDom.ts`/`ddgAiDom.ts` — selbst nie evaluate-serialisiert |
-| `src/aiSearch.ts` | KI-Suche: Query als Prompt, Warten auf gestreamtes AI-Overview-Textende, >250 Zeichen. Der `engine`-Dispatch (`google` \| `duckduckgo`) sitzt in der Extension-Schicht (B2) |
-| `src/engines.ts` | Parallele Engine-Orchestrierung (D2): `parseEngines()` + `orchestrateEngines()` (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-Regeln); `EngineId` = `google` \| `duckduckgo` \| `bing` (A1) — browser-frei, mit Stub-Runnern testbar |
-| `src/duckduckgo.ts` | DDG-Engine (D1): eigener Page auf `html.duckduckgo.com/html/`, eigener PhaseTracker mit `ddg-`-Präfix |
-| `src/ddgDom.ts` | DDG-DOM-Extraktion (D1, erasable TS): `.result`-Blöcke, Ad-Warenerkennung, uddg-Decode |
-| `src/bing.ts` | Bing-Engine (A3): eigener Page auf `bing.com/search`, **immer `count=30`** im Query-Param (umgeht den Cloudflare-Turnstile-Interstitial deterministisch; steuert NICHT die Trefferzahl — die Seite rendert immer 10 organisch), `mkt`/`setlang` aus `language`, Zeitfilter via `filters=ex1:"ezN"`, eigener PhaseTracker mit `bing-`-Präfix. Seit Bing-Filler-Reparatur: `runBingSerp()`/`loadBingSerpAttempt()`-Split (Page injizierbar), **qs=ns-Retry** bei erkannten Filler-SERPs (`bingQsNsRetryDecision()`, max 1 Retry, Floor `BING_RETRY_MIN_REMAINING_MS` = 12 s), Observable `qsNsRetry` am Response |
-| `src/serp-quality.ts` | Bing-Filler-Guard (browser-frei): Query-Tokenizer (Umlaut-Expansion, Stoppwörter, Substring-Match für Komposita) + `isFillerSerp()` — Filler ⇔ ≤ 1/3 der Top-3-Titel treffen Query-Terme (s1-Daten: korrekte SERPs ≥ 2/3, Filler immer 0/3); Note-Pfad `bingDegradeNotes()` in `search.ts` → `ZERO_HIT_DRIFT_RE` → classifyFallback/Health |
-| `src/bingDom.ts` | Bing-DOM-Extraktion (A2, erasable TS): `li.b_algo`-Blöcke (immer 10), Ad-/Algo-Filter (`data-isalc`, Ad-Badge), ck/a-Redirect-Decode (`u=a1`-Base64 → Ziel-URL; alle `h2 > a`-hrefs sind Redirect-Wrapper), Canary `li.b_algo` |
-| `src/ddgAi.ts` | DuckDuckGo-AI-Suche (B1): DuckAssist-Antwort-Modul im JS-SERP als Primär-Quelle, Duck.ai-Chat als Fallback; Miss (leere Antwort) → ein Retry, dann Teilergebnis `summary: null` statt Wurf (isError mit Grund); 30-s-Deadline |
-| `src/ddgAiDom.ts` | DDG-AI-DOM-Extraktion (B1, erasable TS): `[data-testid="duckassist-answer-content"]` (Busy-Semantik via `aria-busy`) + Assistant-Message-Selektoren für den Chat-Fallback; Poll-Kernel |
-| `src/deadline.ts` | Hard-Deadline-Controller (L4): Rest-Budget, Phase-Caps, cutPhase-Note (Teilergebnis statt Wurf) |
-| `src/phases.ts` | Latency-Profiling (L1): PhaseTracker → `phaseTimings`/`wallTimeMs` |
-| `src/deferred.ts` | Deferred-Job-Registry: Hintergrund-Auflösung gehaltener /goto-Tokens + Stats |
-| `src/navigate.ts` | Navigation zur Ergebnis-Seite (Stealth-Modi: Direkt-URL vs. Startseite+Tippen) + Captcha-Recovery-Ladder |
-| `src/serp.ts` | SERP-Readiness-Poll, Scroll-Fastpath (L2), Renderbarkeits-Check |
-| `src/parser.ts` | Parse-Orchestrierung: Aufruf des DOM-Kernels via `page.evaluate()` + Nachbearbeitung (`__name`-Scrub via `domKernel.ts`) |
-| `src/parserDom.ts` | **Der SERP-Parser** (erasable TS seit R4, läuft *im Browser* via `page.evaluate`; Kernel-Konvention via `domKernel.ts`) |
-| `src/resolveGoto.ts` | Node-seitige `/goto`-Auflösung (`redirect: "manual"` + Location-Header, Chrome-Profil-Cookies): Phase 1 `resolveGotoTargets()` (sofort-Fragen, 4 parallel, < 10 s) + `resolveDeferred()` (Runden-/Slack-/Mop-Up-Logik für gehaltene Tokens) |
-| `src/browser.ts` | Browser-Lifecycle: **Broker-first** (`getBrowserContext()`: `ensureBroker()` → `connectOverCDP`, Connect-Singleton, `brokerWasCold()`-Flag), Fallback `launchPersistentContext`, Warmup (Homepage-Besuch, Scroll, Consent), Idle-Close 5 min (Client = Disconnect); Headless-Härtung (H2) läuft über `sharedLaunchOptions()` |
-| `src/broker.ts` | CDP-Broker-Anbindung: Port-File `.profile/cdp.json`, Health-Check (`/json/version`), `ensureBroker()` (detached Spawn + `cold`-Flag), `connectToBrokerBrowser()` (Stealth-InitScript **pro Client**), `stopBroker()` |
-| `tools/broker.ts` | **Der Daemon** (`npm run broker`): `launchPersistentContext` + `--remote-debugging-port`, Port-Precheck (Spawn-Race-Schutz), Idle-Close 5 min ohne Client-Pages, SIGTERM/Disconnect-Shutdown |
-| `src/stealth.ts` | Launch-Args + Init-Script: `navigator.webdriver`, `window.chrome`-Emulation, plugins, languages, Permissions-API, `--disable-blink-features=AutomationControlled`; **Headless-Härtung (H2):** UA-Override ohne „HeadlessChrome"-Token (Playwright-Context-Option → `sec-ch-ua` zieht per Client-Hint-Metadata nach) + `--window-size` |
-| `src/human.ts` | Viewport-Jitter (1280–1920 × 720–1080), Lesepausen, schrittweises Scrollen, Maus-Approach vor Klicks, Zeichen-für-Zeichen-Tippen |
-| `src/captcha.ts` | `/sorry`-Erkennung + reCAPTCHA-Checkbox mit menschlicher Maus-Approach, Retry-Ladder |
-| `src/rateLimit.ts` | Zufällige Sperrzeit 8–25 s (Anti-Frequency-Signatur) — **nur noch Cold-Start** (S3); den Versatz paralleler Suchen übernimmt der Runner per Stagger |
+| `src/search.ts` | Orchestrator: one complete search run — broker connection (page per search, no global lock anymore), navigation (`stealth: "balanced"` = direct URL `/search?q=` as primary path, `"human"` = home + typing; `deadlineMs` = total budget with phase caps + partial result on timeout), CAPTCHA wall, parse, persist, cold-start throttle, deferred dispatch, diagnostic artifacts on failures. Holds the phase wiring (timings via `phases.ts`, step/abort via `runtime.ts`); domain knowledge lives in the modules below (status semantics → `status.ts`, goto mapping → `goto.ts`, deferred registry → `deferred.ts`, lifecycle entry for runners → `lifecycle.ts`) |
+| `src/status.ts` | SSOT of the status semantics (V1): `GOTO_DEFERRED_NOTE_RE` (single source), `classifyStatus()`, cache-hit smoothing (`smoothStatus`/`smoothEngines`), note builder (deferred/unresolved/dropped/canary/deadline) — browser-free, used by `engines.ts`/`persist.ts`/`search.ts` |
+| `src/goto.ts` | Goto/result mapping (V3): `mapParsedResults()` (Q1), `phase1CandidateHrefs()` (Q2 scope), goto phase-1 orchestration (`resolveGotoPhase()`), `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` — browser-free (fetches stay in `resolveGoto.ts`) |
+| `src/dedupe.ts` | Domain dedupe (Q1): max. 2 results per domain, node-side in the mapping (after goto phase 1, before the numResults slice) |
+| `src/lifecycle.ts` | Lifecycle entry layer for CLI/tool runners (V4): `registerShutdownHooks()`, re-export of `waitForDeferredResolutions()`/`getDeferredStats()` (owner: `deferred.ts`) — `search.ts` is a pure search orchestrator |
+| `src/runtime.ts` | Browser-/playwright-free runtime helpers (V5): `sleep(ms, signal)`, `raceAbort()`, `makeStep()` factory, `combinedSignal()` (extracted from `duckduckgo.ts`, A3) — the three times-existing edge duplicates (broker/resolveGoto/duckduckgo) converge here |
+| `src/domKernel.ts` | DOM-evaluate kernel (V6): shared conventions of the page.evaluate kernels (erasable-only, **function declarations only** — arrow functions get `__name` expressions in the body with tsx ≥ 4.21, which the scrub doesn't hit) + `__name` scrub as SSOT for `parser.ts`/`parserDom.ts`/`ddgDom.ts`/`bingDom.ts`/`ddgAiDom.ts` — never itself evaluate-serialized |
+| `src/aiSearch.ts` | AI search: query as prompt, wait for the streamed AI-Overview text end, >250 chars. The `engine` dispatch (`google` \| `duckduckgo`) sits in the extension layer (B2) |
+| `src/engines.ts` | Parallel engine orchestration (D2): `parseEngines()` + `orchestrateEngines()` (Promise.allSettled, section merge, reference/degrade rules); `EngineId` = `google` \| `duckduckgo` \| `bing` (A1) — browser-free, testable with stub runners |
+| `src/duckduckgo.ts` | DDG engine (D1): own page on `html.duckduckgo.com/html/`, own PhaseTracker with `ddg-` prefix |
+| `src/ddgDom.ts` | DDG DOM extraction (D1, erasable TS): `.result` blocks, ad detection, uddg decode |
+| `src/bing.ts` | Bing engine (A3): own page on `bing.com/search`, **always `count=30`** in the query param (deterministically bypasses the Cloudflare Turnstile interstitial; does NOT control the result count — the page always renders 10 organic), `mkt`/`setlang` from `language`, time filter via `filters=ex1:"ezN"`, own PhaseTracker with `bing-` prefix. Since the Bing filler repair: `runBingSerp()`/`loadBingSerpAttempt()` split (page injectable), **qs=ns retry** on detected filler SERPs (`bingQsNsRetryDecision()`, max 1 retry, floor `BING_RETRY_MIN_REMAINING_MS` = 12 s), observable `qsNsRetry` on the response |
+| `src/serp-quality.ts` | Bing filler guard (browser-free): query tokenizer (umlaut expansion, stop words, substring match for compounds) + `isFillerSerp()` — filler ⇔ ≤ 1/3 of the top-3 titles match query terms (s1 data: correct SERPs ≥ 2/3, filler always 0/3); note path `bingDegradeNotes()` in `search.ts` → `ZERO_HIT_DRIFT_RE` → classifyFallback/health |
+| `src/bingDom.ts` | Bing DOM extraction (A2, erasable TS): `li.b_algo` blocks (always 10), ad/algo filter (`data-isalc`, ad badge), ck/a-redirect decode (`u=a1` base64 → target URL; all `h2 > a` hrefs are redirect wrappers), canary `li.b_algo` |
+| `src/ddgAi.ts` | DuckDuckGo AI search (B1): DuckAssist answer module in the JS SERP as the primary source, Duck.ai chat as fallback; miss (empty answer) → one retry, then partial result `summary: null` instead of a run (isError with reason); 30-s deadline |
+| `src/ddgAiDom.ts` | DDG AI DOM extraction (B1, erasable TS): `[data-testid="duckassist-answer-content"]` (busy semantics via `aria-busy`) + assistant-message selectors for the chat fallback; poll kernel |
+| `src/deadline.ts` | Hard-deadline controller (L4): remaining budget, phase caps, cutPhase note (partial result instead of a run) |
+| `src/phases.ts` | Latency profiling (L1): PhaseTracker → `phaseTimings`/`wallTimeMs` |
+| `src/deferred.ts` | Deferred job registry: background resolution of held /goto tokens + stats |
+| `src/navigate.ts` | Navigation to the results page (stealth modes: direct URL vs. home + typing) + captcha recovery ladder |
+| `src/serp.ts` | SERP readiness poll, scroll fastpath (L2), renderability check |
+| `src/parser.ts` | Parse orchestration: invoke the DOM kernel via `page.evaluate()` + post-processing (`__name` scrub via `domKernel.ts`) |
+| `src/parserDom.ts` | **The SERP parser** (erasable TS since R4, runs *in the browser* via `page.evaluate`; kernel convention via `domKernel.ts`) |
+| `src/resolveGoto.ts` | Node-side `/goto` resolution (`redirect: "manual"` + Location header, Chrome-profile cookies): phase 1 `resolveGotoTargets()` (immediate questions, 4 parallel, < 10 s) + `resolveDeferred()` (round/slack/mop-up logic for held tokens) |
+| `src/browser.ts` | Browser lifecycle: **broker-first** (`getBrowserContext()`: `ensureBroker()` → `connectOverCDP`, connect singleton, `brokerWasCold()` flag), fallback `launchPersistentContext`, warmup (homepage visit, scroll, consent), idle-close 5 min (client = disconnect); headless hardening (H2) runs via `sharedLaunchOptions()` |
+| `src/broker.ts` | CDP broker wiring: port file `.profile/cdp.json`, health check (`/json/version`), `ensureBroker()` (detached spawn + `cold` flag), `connectToBrokerBrowser()` (stealth InitScript **per client**), `stopBroker()` |
+| `tools/broker.ts` | **The daemon** (`npm run broker`): `launchPersistentContext` + `--remote-debugging-port`, port precheck (spawn-race protection), idle-close 5 min without client pages, SIGTERM/disconnect shutdown |
+| `src/stealth.ts` | Launch args + init script: `navigator.webdriver`, `window.chrome` emulation, plugins, languages, Permissions API, `--disable-blink-features=AutomationControlled`; **headless hardening (H2):** UA override without the „HeadlessChrome" token (Playwright context option → `sec-ch-ua` follows via client-hint metadata) + `--window-size` |
+| `src/human.ts` | Viewport jitter (1280–1920 × 720–1080), reading pauses, stepwise scrolling, mouse approach before clicks, character-by-character typing |
+| `src/captcha.ts` | `/sorry` detection + reCAPTCHA checkbox with a human mouse approach, retry ladder |
+| `src/rateLimit.ts` | Random lockout time 8–25 s (anti-frequency signature) — **cold start only** now (S3); the offset between parallel searches is handled by the runner via stagger |
 | `src/errors.ts` | `GoogleSearchError`, `CaptchaError`, `ProfileLockError` |
-| `src/paths.ts` | Pfad-Anker: Paket-Root (nicht CWD!) + `GOOGLESEARCH_HOME`-Override — wichtig, weil die Extension global aus `~/.pi/agent/extensions/` laufen kann |
-| `src/log.ts` | **Telemetrie-Log** `searchLog()` → `.cache/search.log` (Rotation ~1 MB, Fehler werden verschluckt). Ersetzt `console.error()` in `src/`: die Extension läuft **im Pi-TUI-Prozess**, stderr schreibt direkt ins Terminal und übermalt die TUI-Darstellung (u. a. der nach dem Tool-Return weiterlaufende Deferred-Job: `[goto] done 2/9 (+7 pending)`) |
-| `src/persist.ts` | Cache-LRU (100 Queries): Snapshots (`.html` + `.json`) pro Query + Zeitstempel; TTL → identische Queries ohne Google-Besuch; `upgradeSnapshot()` schreibt Deferred-Erfolge (Deep-Links) später in ein Snapshot-JSON |
-| `src/types.ts` | `SearchResponse`, `SearchResult` (+ `gotoHref`), Optionen |
+| `src/paths.ts` | Path anchor: package root (not CWD!) + `GOOGLESEARCH_HOME` override — important because the extension can run globally from `~/.pi/agent/extensions/` |
+| `src/log.ts` | **Telemetry log** `searchLog()` → `.cache/search.log` (rotation ~1 MB, errors are swallowed). Replaces `console.error()` in `src/`: the extension runs **inside the Pi TUI process**, stderr writes straight into the terminal and overpaints the TUI rendering (among others the deferred job that keeps running after the tool return: `[goto] done 2/9 (+7 pending)`) |
+| `src/persist.ts` | Cache LRU (100 queries): snapshots (`.html` + `.json`) per query + timestamp; TTL → identical queries without a Google visit; `upgradeSnapshot()` writes deferred successes (deep links) into a snapshot JSON later |
+| `src/types.ts` | `SearchResponse`, `SearchResult` (+ `gotoHref`), options |
 
-### Zentrale Invarianten (bewusst so gebaut)
+### Central invariants (built this way on purpose)
 
-1. **`parserDom.ts` ist erasable TypeScript ohne externe Referenzen.**
-   `page.evaluate()` serialisiert nur *diese eine Funktion*. Module-Scope-Helfer,
-   TS-Transpilations-Reste (`__name`-Wrapping!) und Importe existieren in der
-   Seite nicht. Die gemeinsame Kernel-Konvention (erasable-only, ein
-   Kernel-Export pro Engine, `__name`-Scrub) ist in `src/domKernel.ts` SSOT.
-   → `normText()`-Definition sitzt **innerhalb** des Kernel.
-   → Der Kernel-Quelltext wird per `fn.toString()` gescrubt, bevor er in die
-   Seite geht (`scrubKernel()`/`stripNameHelpers()` in `domKernel.ts`).
-2. **Ein Browser-Profil = ein Nutzer.** Profil wird nie geteilt; den Aufbau
-   schützt der Connect-Singleton + der Port-Precheck des Daemons (Spawn-Race).
-   Zwei **Local-Launches** gegen dasselbe Profil scheitern weiter am
-   `ProfileLockError` (Fallback-Pfad).
-3. **Pfade verankern am Paket, nicht am CWD** (`paths.ts`), sonst bekommt jedes
-   Projekt ein eigenes Profil + Cache.
-4. **Der Browser bleibt warm** zwischen Suchen (Daemon-Idle-Close erst nach
-   5 min ohne Client-Pages; Client-Idle-Timer = Disconnect, nicht Close),
-   aber wird bei Fehlern explizit beendet — kein verwaister Chrome mit
-   geblocktem Profil.
-5. **Stealth-InitScript pro CDP-Client.** `connectOverCDP()` teilt
-   Init-Scripts nicht zwischen Clients — `connectToBrokerBrowser()` (und der
-   Runner beim Connect) fügt `stealthInitScript` selbst hinzu, sonst läuft
-   das `navigator.webdriver`-Patching pro Verbindung nicht mit.
-6. **Deferred-Resolution ist Best-effort.** Der Hintergrund-Job (Runden-Logik
-   mit 400-s-Budget) stirbt mit dem Prozess — offene Cache-Upgrades gehen
-   verloren. Runner (`validate:bundesliga`, `test/live.ts`) awaiten
-   `waitForDeferredResolutions()`, bevor sie enden.
+1. **`parserDom.ts` is erasable TypeScript without external references.**
+   `page.evaluate()` serializes only *this one function*. Module-scope helpers,
+   TS-transpilation leftovers (`__name` wrapping!) and imports don't exist in
+   the page. The shared kernel convention (erasable-only, one
+   kernel export per engine, `__name` scrub) is SSOT in `src/domKernel.ts`.
+   → The `normText()` definition sits **inside** the kernel.
+   → The kernel source is scrubbed via `fn.toString()` before it goes into
+   the page (`scrubKernel()`/`stripNameHelpers()` in `domKernel.ts`).
+2. **One browser profile = one user.** The profile is never shared; the setup
+   is protected by the connect singleton + the daemon's port precheck (spawn race).
+   Two **local launches** against the same profile still fail on
+   `ProfileLockError` (fallback path).
+3. **Paths anchored to the package, not to the CWD** (`paths.ts`), otherwise every
+   project gets its own profile + cache.
+4. **The browser stays warm** between searches (daemon idle-close only after
+   5 min without client pages; client idle timer = disconnect, not close),
+   but is explicitly terminated on failures — no orphaned Chrome with
+   a blocked profile.
+5. **Stealth InitScript per CDP client.** `connectOverCDP()` doesn't share
+   init scripts between clients — `connectToBrokerBrowser()` (and the
+   runner at connect time) adds `stealthInitScript` itself, otherwise the
+   `navigator.webdriver` patching doesn't run per connection.
+6. **Deferred resolution is best-effort.** The background job (round logic
+   with a 400-s budget) dies with the process — open cache upgrades are
+   lost. Runners (`validate:bundesliga`, `test/live.ts`) await
+   `waitForDeferredResolutions()` before they end.
 
-### Deferred-/goto-Auflösung (S4–S6)
+### Deferred/goto resolution (S4–S6)
 
-Foreground = nur **Phase 1**; gehaltene Tokens wandern non-blocking in einen
-Hintergrund-Job, der beim Erfolg das Cache-Snapshot-JSON upgradet:
+Foreground = **phase 1 only**; held tokens move non-blocking into a
+background job that upgrades the cache snapshot JSON on success:
 
 ```
-Phase 1 (Foreground, < 10 s)              Hintergrund-Job (non-blocking)
+Phase 1 (foreground, < 10 s)               Background job (non-blocking)
 ──────────────────────────────            ────────────────────────────────────
-/goto-Hrefs dedupen                      gehaltene Tokens (dueAt = im
-  ├─ 302 + Location → Ziel                  Interstitial genanntes delay + Margin)
-  ├─ Interstitial (delayMillis) ────►    Runden-Logik (max. 4 parallel, Slack
-  ├─ Refusal (Location → /sorry)          ab Runde 2, Mop-Up, Budget 400 s)
-  │   → cite-Fallback                     └─ onResolved(href, link)
-  └─ sonst → cite-Fallback                upgradeSnapshot(jsonPath, resolutions)
-Antwort SOFORT:                             → nächster Cache-Hit liefert
-  gelöste Ziele (resolvedVia: "goto"),       Deep-Links (resolvedVia: "goto"
-  cite-Fallback + Note „deferred"            im Cache-JSON)
+dedupe /goto hrefs                        held tokens (dueAt = delay named in
+  ├─ 302 + Location → target                 the interstitial + margin)
+  ├─ Interstitial (delayMillis) ────►    round logic (max. 4 parallel, slack
+  ├─ Refusal (Location → /sorry)          from round 2, mop-up, budget 400 s)
+  │   → cite fallback                     └─ onResolved(href, link)
+  └─ else → cite fallback                upgradeSnapshot(jsonPath, resolutions)
+answer IMMEDIATELY:                        → next cache hit delivers
+  resolved targets (resolvedVia: "goto"),    deep links (resolvedVia: "goto"
+  cite fallback + note „deferred"            in the cache JSON)
 
-Best-effort: der Job stirbt mit dem Prozess → offene Cache-Upgrades
-verloren. Runner awaiten waitForDeferredResolutions() vor Exit.
+Best-effort: the job dies with the process → open cache upgrades
+lost. Runners await waitForDeferredResolutions() before exit.
 ```
 
-**Telemetrie:** jeder `/goto`-Ask loggt sein Outcome, Phase 1 und der
-Deferred-Job je eine Summary — seit 2026-12-14 nicht mehr per `console.error`
-(TUI-Übermalung im Pi), sondern per `searchLog()` in `.cache/search.log`.
+**Telemetry:** every `/goto` ask logs its outcome, phase 1 and the
+deferred job each write one summary — since 2026-12-14 no longer via `console.error`
+(TUI overpainting in Pi), but via `searchLog()` into `.cache/search.log`.
 
 ---
 
-## 3. Suchablauf (Schritt für Schritt)
+## 3. Search flow (step by step)
 
-1. **Cache**: identische Query < TTL? → Snapshot aus `.cache/google/` zurück
-   (inkl. ggf. von Deferred-Jobs nachgerüsteter Deep-Links).
-2. **Verbindung**: `getBrowserContext()` — Broker-first (`ensureBroker()` →
-   `connectOverCDP`, Connect-Singleton); Fallback: lokaler Launch.
-3. **Rate-Limit (nur Cold-Start)**: 8–25 s Sperrzeit, wenn der Broker gerade
-   erst gespawned wurde (oder der Fallback lief); Warm = kein Throttle, den
-   Versatz paralleler Suchen übernimmt der Runner per Stagger.
-4. **Page**: frisches Profil → **Warmup** (google.com-Homepage, Scroll, ggf.
-   Consent-Klick, übersprungen wenn NID-Cookie vorhanden); dann neue Page.
-5. **Navigation** zu `google.com/search?q=…&hl=de` (+ `num`-Parameter je nach
-   Modus).
-6. **Bot-Walls**: `isCaptchaUrl` / `/sorry` / reCAPTCHA-Frame → Erkennungs- +
-   Löseversuch mit menschlicher Maus (mehrstufige Ladder).
-7. **Parse**: `page.evaluate(extractResultsFromDom, …)` → rohes JSON
-   (`results[]`, `aiOverview`), rohes HTML + JSON in den Cache.
-8. **Deferred + Cleanup**: gehaltene `/goto`-Tokens wandern in den
-   Hintergrund-Job (s. §2); Page schließen (Client-Disconnect, Daemon bleibt
-   warm), Idle-Timer läuft weiter.
+1. **Cache**: identical query < TTL? → return the snapshot from `.cache/google/`
+   (including deep links possibly back-filled by deferred jobs).
+2. **Connection**: `getBrowserContext()` — broker-first (`ensureBroker()` →
+   `connectOverCDP`, connect singleton); fallback: local launch.
+3. **Rate limit (cold start only)**: 8–25 s lockout if the broker was just
+   spawned (or the fallback ran); warm = no throttle, the offset between
+   parallel searches is handled by the runner via stagger.
+4. **Page**: fresh profile → **warmup** (google.com homepage, scroll, consent
+   click if needed, skipped if the NID cookie is present); then a new page.
+5. **Navigation** to `google.com/search?q=…&hl=de` (+ `num` parameter depending
+   on the mode).
+6. **Bot walls**: `isCaptchaUrl` / `/sorry` / reCAPTCHA frame → detection +
+   solve attempt with a human mouse (multi-stage ladder).
+7. **Parse**: `page.evaluate(extractResultsFromDom, …)` → raw JSON
+   (`results[]`, `aiOverview`), raw HTML + JSON into the cache.
+8. **Deferred + cleanup**: held `/goto` tokens move into the background
+   job (see §2); close the page (client disconnect, daemon stays
+   warm), the idle timer keeps running.
 
 ---
 
-## 4. Parser v2 — das DOM-Wissen im Detail
+## 4. Parser v2 — the DOM knowledge in detail
 
-Der Stand nach dem Rewrite (Commit `8d9e4ff`), ersetzt den Legacy-Parser
-(Anker-Scan + Fetch-Heuristik + cite-Fallback).
+The state after the rewrite (commit `8d9e4ff`), replacing the legacy parser
+(anchor scan + fetch heuristic + cite fallback).
 
-### 4.1 Resultat-Block
+### 4.1 Result block
 
 ```
-div.wHYlTd.Ww4FFb.tF2Cxc[data-hveid]     ← ein Ergebnis-Block
-└── div.yuRUbf                            ← URL/Titel-Gruppe (das Kern-Element)
-    └── a[jsname="UWckNb"]                ← Title-Link
-        ├── href="/goto?url=CAES…"        ← seit Juni 2026 (ggf. direkt)
-        └── <cite>scrapfly.io › blog › …</cite>   ← Breadcrumb INSIDE dem <a>
-└── div[data-sncf]                        ← Nachbarzelle
-    └── div.VwiC3b                        ← Snippet
+div.wHYlTd.Ww4FFb.tF2Cxc[data-hveid]     ← one result block
+└── div.yuRUbf                            ← URL/title group (the core element)
+    └── a[jsname="UWckNb"]                ← title link
+        ├── href="/goto?url=CAES…"        ← since June 2026 (possibly direct)
+        └── <cite>scrapfly.io › blog › …</cite>   ← breadcrumb INSIDE the <a>
+└── div[data-sncf]                        ← neighbor cell
+    └── div.VwiC3b                        ← snippet
 ```
 
-**Warum `yuRUbf`?**
+**Why `yuRUbf`?**
 
-- Lange stabile Google-klasse — identisch in praktisch **allen** Scraper-Ökosystemen
-  (serpapi/google-scraper, crawl4ai, scrapingbypass/google-serp-scraper,
-  web-agent-master). Sie war der eine Anker, an dem sich das gesamte Ökosystem
-  aufgeängt hat.
-- **Sitelinks/Sitelinks-to-sublinks tragen kein eigenes `yuRUbf`-Ergebnis-Icon**
-  mit `data-sncf`-Snippetzelle → sie exclude-n sich *strukturell* statt per
-  Text-Heuristik. Das war sonst früher eine Fehlerquelle
-  ("Diese Seite übersetzen"-Müll im Snippet).
-- `data-sncf` = "search natural/normal content feature"-Zelle: Snippet
-  strukturell von Sitelinks/Translate-Links trennen.
+- Long-lived stable Google class — identical in practically **all** scraper
+  ecosystems (serpapi/google-scraper, crawl4ai, scrapingbypass/google-serp-scraper,
+  web-agent-master). It was the one anchor the entire ecosystem hung onto.
+- **Sitelinks/sitelinks-to-sublinks don't carry their own `yuRUbf` result
+  icon** with a `data-sncf` snippet cell → they exclude themselves *structurally*
+  instead of via a text heuristic. That used to be a source of errors
+  ("Diese Seite übersetzen" junk in the snippet).
+- `data-sncf` = "search natural/normal content feature" cell: separates the
+  snippet structurally from sitelinks/translate links.
 
-### 4.2 URL-Auflösungs-Kette (Pro Ergebnis, in dieser Reihenfolge)
+### 4.2 URL resolution chain (per result, in this order)
 
-1. **Direkt-HREF**: `http(s)://…` → fertig.
-2. **`/url?q=`** (Legacy-Redirect): dekodieren.
-3. **`/goto?url=CAES…`** → **in-page fetch** mit `AbortSignal.timeout(8000)`,
-   1 Retry, **max. 4 parallel** (`mapLimit`): Google löst den Redirect im
-   Browser-Kontext auf (gleiche Cookies/Session wie die SERP — ein HTTP-Client
-   von Node aus bekommt oft 302-Umwege oder Fehler).
-4. **`cite`-Breadcrumb**: Domain-Pfade mit `…`-Mid-Segmenten
-   (`https://scrapfly.io › ... › blocking`) → **nur noch der Origin**, sonst
-   Trümmertreffer (`https://pypi.org/project` für `https://pypi.org/project/playwright`).
+1. **Direct HREF**: `http(s)://…` → done.
+2. **`/url?q=`** (legacy redirect): decode.
+3. **`/goto?url=CAES…`** → **in-page fetch** with `AbortSignal.timeout(8000)`,
+   1 retry, **max. 4 parallel** (`mapLimit`): Google resolves the redirect in
+   the browser context (same cookies/session as the SERP — an HTTP client
+   from Node often gets 302 detours or errors).
+4. **`cite` breadcrumb**: domain paths with `…` mid-segments
+   (`https://scrapfly.io › ... › blocking`) → **origin only now**, otherwise
+   fragment hits (`https://pypi.org/project` for `https://pypi.org/project/playwright`).
 
-### 4.3 Text-Cleanup (Snippets, AI)
+### 4.3 Text cleanup (snippets, AI)
 
-- Noise entfernen: `"PyPI PyPI · Diese Seite übersetzen"`, `"4 Kommentare ·
-  vor 8 Monaten"`, Suffix-Muster like `" · translate"`.
-- AI-Overview-Text beginnt historisch mit `": "` (Label-Leak) → trimmen.
-- `normText()` normalisiert Whitespace/`&nbsp;`/Zwischenräume.
+- Remove noise: `"PyPI PyPI · Diese Seite übersetzen"`, `"4 Kommentare ·
+  vor 8 Monaten"`, suffix patterns like `" · translate"`.
+- AI Overview text historically starts with `": "` (label leak) → trim.
+- `normText()` normalizes whitespace/`&nbsp;`/gaps.
 
-### 4.4 Pass 2 — Legacy-Fallback
+### 4.4 Pass 2 — legacy fallback
 
-Anker-Scan über die alte Heuristik, **nur wenn** Pass 1 nichts liefert.
-Begründung: Wenn Google das Layout wieder ändert, verlieren wir nicht alles,
-sondern fallen wenigstens sauber zurück (statt auf 0 Treffer).
+Anchor scan over the old heuristic, **only if** pass 1 delivers nothing.
+Rationale: if Google changes the layout again, we don't lose everything,
+we at least fall back cleanly (instead of 0 results).
 
 ### 4.5 AI Overview
 
-- Label-Erkennung (DE + EN): `Antwort des KI-Modus`, `Übersicht mit KI`,
+- Label detection (DE + EN): `Antwort des KI-Modus`, `Übersicht mit KI`,
   `AI Overview`, `KI-Übersicht`, `AI-Übersicht`, `KI-Zusammenfassung`.
-- **Streaming-Gate**: Text muss >250 Zeichen sichtbar sein, bevor ausgewertet
-  wird (die Antwort streamt in den ersten ~2–8 s herein; früher hat man
-  halbe Sätze mitgenommen).
-- Label-Bereinigung (`": "`-Prefix).
+- **Streaming gate**: text must be >250 chars visible before it's evaluated
+  (the answer streams in over the first ~2–8 s; earlier you'd pick up half
+  sentences).
+- Label cleanup (`": "` prefix).
 
 ---
 
-## 5. Problemchronik (Diagnosen → Fixes)
+## 5. Issue chronology (diagnoses → fixes)
 
-| # | Symptom | Diagnose | Fix |
+| # | Symptom | Diagnosis | Fix |
 |---|---|---|---|
-| 1 | 2 von 9 Treffern lost, URL-Wehwehchen | Legacy-Parser: unguarded in-page fetch für `/goto` ohne Timeout/Retry; stille Fehler | Timeout 8 s, 1 Retry, Parallels-Cap 4 |
-| 2 | Snippet-Sniffer: `"PyPI · Diese Seite übersetzen"`, `"4 Kommentare · vor 8 Monaten"` | Heuristik schnappte Translate-Links/Sitelinks-Zellen mit | Struktur-Parse über `yuRUbf` + `VwiC3b` statt Text-Heuristik |
-| 3 | URL aus `<cite>`: `https://scrapfly.io › ... › blocking`, `https://pypi.org › project › playw…` | Google kürzt Breadcrumbs; `…` = unbekannte Mid-Segmente | Mid-`…` → nur Origin; cite nur noch letzte Instanz |
-| 4 | AI Overview startet mit `": "` | Label-Node als Text mitgeredet | Trim/Label-Bereinigung |
-| 5 | AI Overview sometimes leer/halb | Streaming nicht abgewartet | >250-Zeichen-Gate + Warten |
-| 6 | `isGotoHref`False-Positive auf fremden Pfaden | Roher String-Vergleich | `new URL(raw, location.href).pathname === "/goto"` |
-| 7 | Fixture lag nicht am echten DOM an | `<cite>` außerhalb des `<a>` geschrieben | Fix: `<cite>` muss **im Title-Anker** liegen (wie echtes Google-DOM) |
-| 8 | Neue Bot-Wall: **"Verifying your request"** + Refresher | Google-Interstitial seit ~2025/26 (searchapi-Analyse): "ungewöhnlicher Datenverkehr", Lade-Animation + Reload | *Diagnostiziert + recherchiert* — Code-Handling s. Backlog §11 |
-| 9 | Parser-DOM nur im Browser lauffähig | `page.evaluate` serialisiert nur die Funktion; TS-`__name`-Helper + Modül-Helfer fehlen in der Seite | `parserDom.js` plain, Helfer inline |
-| 10 | **Zu langsam** (2026-12-13): 10–30 s+ pro Suche; 18 parallele Team-News-Suchen praktisch unmöglich | 3 Bottlenecks: ① `throttleSearch()` 8–25 s **pro** Suche + Browser-Launch pro Prozess, ② `resolveGoto` Phase 2 als Hold-Runden bis 400 s Budget, ③ `withBrowserLock` serialisiert **alle** Suchen global (×18) | **S1–S10**: CDP-Broker-Daemon (warm, Port-File `.profile/cdp.json`, Page pro Suche) + broker-first mit Local-Launch-Fallback + Throttle nur Cold-Start + Deferred `/goto` (Phase 1 foreground, Hintergrund-Job, `upgradeSnapshot`) + Parallel-Runner mit 1,5-s-Stagger → **~13–22 s/Search, 18/18 in ~40–50 s** |
-| 11 | **`[goto] done 2/9…`-Zeilen übermalen die Pi-TUI** (2026-12-14) | Die Extension läuft **im Pi-TUI-Prozess**: `console.error()` aus `src/` schreibt direkt ins Terminal — auch der Deferred-Job, der nach Return des Tool-Calls weiterläuft | `src/log.ts`: `searchLog()` appendet Telemetrie (`[goto]`-Outcomes, Summaries, Rate-Limit, Diagnose) nach `.cache/search.log` (Rotation ~1 MB); alle `console.error`-Aufrufe in `src/` ersetzt |
-| 12 | Bing-`?q=`-Navigationen landen **manchmal im Cloudflare-Turnstile-Interstitial** („Noch ein letzter Schritt"), der auch nach 40 s Warten nicht verschwindet (2026-12-20) | A0-Probe: Hürde ist URL-Shape-abhängig — der **`count=`-Param umgeht sie deterministisch** (0,2–0,4 s); `count` steuert übrigens NICHT die Trefferzahl (immer 10 organisch, egal `count=10`/`count=30`) | A3-Runner fährt jede Bing-Navigation mit `count=30` (`src/bing.ts`, Fixture + Unit-Tests) |
-| 13 | DuckAssist-Antwort bleibt aus: 5/9 Proben-Fragen ohne Inhalt innerhalb 12 s; nach Retry ~1,1 s Antwort (2026-12-20) | B0-Probe: Miss ist **transitiv je Navigation** (A/B-Bucketing), nicht query-deterministisch — Retry traf 5/5 | B1: Pflicht-Retry bei Miss, dann Duck.ai-Chat-Fallback; bleibender Miss = Teilergebnis `summary: null` (isError mit Grund, kein Wurf) |
-| 14 | **Bing-Filler-SERPs**: korrekter `doc.title`/`input[q]`, aber `li.b_algo`-Treffer ohne jeden Query-Bezug — Filler variiert **pro Ladung** (Adam & Eva Moden, Yahoo Mail, Maps, Porsche, Porn-Games …), status `ok` (2026-12-21) | Query-Klassifikationszustand serverseitig (Roulette über Query-Formen: `"Elon Musk News"` ✗ / `"Elon Musk news"` ✓); nicht filters/count/profil-abhängig; einziger belegter Kipp: **`qs=ns`** (Q2/Q3: 5/5 Filler → 3/3 relevant) | Quality-Guard `src/serp-quality.ts` (Filler ⇔ ≤ 1/3 Top-3) + `qs=ns`-Retry mit 12-s-Deadline-Floor; Filler-Note trägt den `ZERO_HIT_DRIFT_RE`-Anker → degraded + Health-Failure (`docs/archive/plan-bing-repair.md`) |
+| 1 | 2 of 9 results lost, URL woes | Legacy parser: unguarded in-page fetch for `/goto` without timeout/retry; silent errors | Timeout 8 s, 1 retry, parallelism cap 4 |
+| 2 | Snippet sniffer: `"PyPI · Diese Seite übersetzen"`, `"4 Kommentare · vor 8 Monaten"` | Heuristic caught translate links/sitelinks cells | Structural parse over `yuRUbf` + `VwiC3b` instead of text heuristic |
+| 3 | URL from `<cite>`: `https://scrapfly.io › ... › blocking`, `https://pypi.org › project › playw…` | Google truncates breadcrumbs; `…` = unknown mid-segments | Mid-`…` → origin only; cite as last resort only |
+| 4 | AI Overview starts with `": "` | Label node read along as text | Trim/label cleanup |
+| 5 | AI Overview sometimes empty/half | Streaming not awaited | >250-char gate + waiting |
+| 6 | `isGotoHref` false positives on foreign paths | Raw string comparison | `new URL(raw, location.href).pathname === "/goto"` |
+| 7 | Fixture didn't match the real DOM | `<cite>` written outside the `<a>` | Fix: `<cite>` must sit **inside the title anchor** (like the real Google DOM) |
+| 8 | New bot wall: **"Verifying your request"** + refresher | Google interstitial since ~2025/26 (searchapi analysis): "ungewöhnlicher Datenverkehr", loading animation + reload | *Diagnosed + researched* — code handling see backlog §11 |
+| 9 | Parser DOM only runnable in the browser | `page.evaluate` serializes only the function; TS `__name` helpers + module helpers missing in the page | `parserDom.js` plain, helpers inline |
+| 10 | **Too slow** (2026-12-13): 10–30 s+ per search; 18 parallel team-news searches practically impossible | 3 bottlenecks: ① `throttleSearch()` 8–25 s **per** search + browser launch per process, ② `resolveGoto` phase 2 as hold rounds up to a 400 s budget, ③ `withBrowserLock` serializes **all** searches globally (×18) | **S1–S10**: CDP broker daemon (warm, port file `.profile/cdp.json`, page per search) + broker-first with local-launch fallback + throttle cold-start only + deferred `/goto` (phase 1 foreground, background job, `upgradeSnapshot`) + parallel runner with 1.5-s stagger → **~13–22 s/search, 18/18 in ~40–50 s** |
+| 11 | **`[goto] done 2/9…` lines overpaint the Pi TUI** (2026-12-14) | The extension runs **inside the Pi TUI process**: `console.error()` from `src/` writes straight into the terminal — including the deferred job that keeps running after the tool call returned | `src/log.ts`: `searchLog()` appends telemetry (`[goto]` outcomes, summaries, rate limit, diagnostics) to `.cache/search.log` (rotation ~1 MB); all `console.error` calls in `src/` replaced |
+| 12 | Bing `?q=` navigations land **sometimes in the Cloudflare Turnstile interstitial** („Noch ein letzter Schritt"), which doesn't disappear even after 40 s of waiting (2026-12-20) | A0 probe: the hurdle is URL-shape-dependent — the **`count=` param bypasses it deterministically** (0.2–0.4 s); `count` by the way does NOT control the result count (always 10 organic, regardless of `count=10`/`count=30`) | A3 runner drives every Bing navigation with `count=30` (`src/bing.ts`, fixture + unit tests) |
+| 13 | DuckAssist answer never arrives: 5/9 probe questions without content within 12 s; after retry ~1.1 s to answer (2026-12-20) | B0 probe: the miss is **transitive per navigation** (A/B bucketing), not query-deterministic — retry hit 5/5 | B1: mandatory retry on miss, then Duck.ai chat fallback; persistent miss = partial result `summary: null` (isError with reason, no run) |
+| 14 | **Bing filler SERPs**: correct `doc.title`/`input[q]`, but `li.b_algo` results with no query relevance at all — filler varies **per load** (Adam & Eva Moden, Yahoo Mail, Maps, Porsche, porn games …), status `ok` (2026-12-21) | Query-classification state server-side (roulette over query shapes: `"Elon Musk News"` ✗ / `"Elon Musk news"` ✓); not filters/count/profile-dependent; the one proven switch: **`qs=ns`** (Q2/Q3: 5/5 filler → 3/3 relevant) | Quality guard `src/serp-quality.ts` (filler ⇔ ≤ 1/3 of top 3) + `qs=ns` retry with a 12-s deadline floor; the filler note carries the `ZERO_HIT_DRIFT_RE` anchor → degraded + health failure (`docs/archive/plan-bing-repair.md`) |
 
-### Der große Auslöser: der `/goto`-Rollout (Sommer 2026)
+### The big trigger: the `/goto` rollout (summer 2026)
 
-- Google hat seit **Ende Juni 2026** SERP-Ergebnis-Links auf `google.com/goto?url=CAES…`
-  umgestellt; binnen ~8 Wochen ~100 % der SERP (searchapi.io-Analyse, Ahrefs/SISTRIX
-  warnten vorher).
-- Token sind **AES-GCM-/Tink-verschlüsselt**, lokal nicht dekodierbar →
-  man muss den Redirect **auflösen** (ein Request pro Token).
-- 2025 hatte Google bereits **suche ohne JS verweigert** → HTTP-only-Scraping
-  (serpapi-style Request+Parse) ist strukturell tot.
-- **Konsequenz für uns:** genau der Grund, warum die Architektur "echter Chrome"
-  richtig war — wir haben die Session-Cookies der SERP-Page beim `/goto`-Fetch
-  mitbenutzt, und Google rendert für uns ohnehin.
+- Since **late June 2026** Google has switched SERP result links to
+  `google.com/goto?url=CAES…`; within ~8 weeks ~100 % of the SERP
+  (searchapi.io analysis, Ahrefs/SISTRIX had warned beforehand).
+- Tokens are **AES-GCM-/Tink-encrypted**, not decodable locally →
+  you have to **resolve** the redirect (one request per token).
+- In 2025 Google had already **refused search without JS** → HTTP-only scraping
+  (serpapi-style request+parse) is structurally dead.
+- **Consequence for us:** exactly the reason why the "real Chrome"
+  architecture was right — we reuse the SERP page's session cookies on the
+  `/goto` fetch, and Google renders for us anyway.
 
 ---
 
-## 6. Validierung
+## 6. Validation
 
-### 6.1 Live-Smoke
+### 6.1 Live smoke
 
-`"1. Bundesliga Mannschaften Saison 2026/27"` → 10 saubere Ergebnisse,
-AI Overview listete **alle 18 Teams** (Aufsteiger Elversberg, Paderborn, Schalke).
+`"1. Bundesliga Mannschaften Saison 2026/27"` → 10 clean results,
+AI Overview listed **all 18 teams** (promoted teams Elversberg, Paderborn, Schalke).
 
-### 6.2 `validate:bundesliga` (echtes Regressionstool)
+### 6.2 `validate:bundesliga` (real regression tool)
 
-`tools/validate-bundesliga.ts` fährt **18 echte News-Suchen** (1 pro Team der
-Bundesliga 2026/27) gegen Live-Google und prüft: gültiger Top-Treffer,
-auflösbare URL, echter News-Snippet. Report: `test-artifacts/bundesliga-validation.json`.
+`tools/validate-bundesliga.ts` drives **18 real news searches** (1 per team of
+the Bundesliga 2026/27) against live Google and checks: valid top result,
+resolvable URL, real news snippet. Report: `test-artifacts/bundesliga-validation.json`.
 
-- Modus seit S7: **parallel** (18 Suchen, 1,5-s-Stagger statt 8–25-s-Throttle)
-  → Gesamtwall < ~60 s; `--serial` = Legacy-Modus.
-- Ergebnis: **18/18 Teams mit gültigem Top-Treffer, 0 kaputte URLs.**
-- Report enthält Wall-Time (gesamt + Einzelzeit) und via-Verteilung
+- Mode since S7: **parallel** (18 searches, 1.5-s stagger instead of 8–25-s throttle)
+  → total wall < ~60 s; `--serial` = legacy mode.
+- Result: **18/18 teams with a valid top result, 0 broken URLs.**
+- Report includes wall time (total + individual time) and via distribution
   (first-pass vs. post-deferred).
 
-### 6.3 Offline-Kette
+### 6.3 Offline chain
 
-- `npm test` — 13 Parser-Tests inkl. Fixtures `serp.html` (Legacy) + `serp2.html` (neues Layout)
+- `npm test` — 13 parser tests incl. fixtures `serp.html` (legacy) + `serp2.html` (new layout)
 - `npx eslint .`, `npx tsc --noEmit`
-- `npm run test:offline` — parses gegen **Cache-Snapshots** (echte Google-Seiten, kein zweiter Besuch)
-- `npm run test:parallel` — Parallel-Regression (Lock-Verhalten)
-- `npm run debug:dom` — DOM-Inspektor gegen eine Live-SERP
+- `npm run test:offline` — parses against **cache snapshots** (real Google pages, no second visit)
+- `npm run test:parallel` — parallel regression (lock behavior)
+- `npm run debug:dom` — DOM inspector against a live SERP
 
-**Alle Prüfungen müssen grün bleiben** vor Commit; Arbeit wird committed
-(`8d9e4ff` = Parser v2 + Validierung).
-
----
-
-## 7. Wettbewerbsrecherche — was andere machen
-
-Recherche via Google + GitHub (Raw-Dateien, nicht HTML-Navigation) + Blogs.
-
-### 7.1 Open-Source-Scrapper
-
-| Projekt | Stack | Relevanteste Learnings |
-|---|---|---|
-| **serpapi/google-scraper** (Python) | HTTP + BeautifulSoup | Kannonische Selectoren (`yuRUbf`, `VwiC3b`, `TbwUpd`/cite) als Referenz-Matrix; aber: HTTP-only → **seit `/goto`-Rollout + No-JS-Wall strukturell angegriffen** |
-| **crawl4ai-skill / crawl4ai** (`google_search.py`) | Crawl4AI-Fetcher | Selector-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` — Mehrklassen-Fallback ist billig und fängt Layout-A/B-Tests ab |
-| **scrapingbypass/google-serp-scraper** | Selenium | Bestätigt `yuRUbf` als Langlebigkeits-Anker; Selenium-Ära-Vorbild |
-| **web-agent-master/google-search** | Playwright + Node | Fingerprint-Config **vom Host abgeleitet** (User-Agent/Viewport/Platform = echter Rechner statt generischer Chrome-Werte); MCP-Einbindung — gleiche Grundidee wie unser "echter Chrome" |
-| **apmantza/pi-webaio** | Pi-Extension, 8 Tools | **CDP-Broker-Architektur** (ein geteilter Browser-Daemon statt Browser-Start pro Suche) → schneller Cold-Start; Pagination via `?start=10` mit URL-Dedupe; **3-s-Hard-Cap pro Google-Lane** gegen ein Gesamt-Deadline; Graceful Degrade (`googleStatus`-Annotation statt Error); Multi-Provider parallel (DuckDuckGo/Brave/Yahoo/Bing + FireCrawl keyless); **`wreq-js` TLS-Fingerprinting** im HTTP-Static-Fetch; Benchmark-Disziplin (`bench:google-cdp`) — **Deep-Dive s. §7.4** |
-| **Sebux/pi-webaio fork** (`sebaxzero/pi-browser-search`, `SamuelLHuber/pi-playwright-extension`) | Pi + Playwright | Bestätigung: "sichtbarer Chrome + Profil" ist im Pi-Ökosystem der etablierte Weg |
-| **xgke5047 / omkarcloud AI-Overview-Scrapper** | Diverse | AI-Overview ist der neue Konflikt-Schwerpunkt (streaming, citation-pills, keine Anchors) |
-| **uij3798 — "Struggling to scrape Google's AI Overview"** | Erfahrungsbericht | AI-Overview bricht regelmäßig, weil Quellen als **Buttons + HTML-Kommentare** kodiert sind, nicht als `<a>`; Antwort streamt über separaten Call |
-| **cloro-dev/google-ai-mode-scraper** | Kommerzielle API | Dokumentiert die AI-Mode-Mechanik: Quellen = Button + UUID → HTML-Kommentar; `citationPills[]` mit `label/url/domain/position`; Server-seitig gelöst: Captcha, Proxy, Session, **Selector-Drift als Dauerbetriebsthema** |
-
-### 7.2 Blogs / Analysen
-
-- **searchapi.io/blog/google-goto-redirects** (2026-09-07): `/goto`-Rollout-Chronologie
-  (Juni → August 2026, ~100 %), AES-GCM/Tink-Token, 1 Request/Token,
-  "Verifying your request"-Interstitial, No-JS-Wall seit 2025, Ahrefs+SISTRIX-Warnungen.
-- **Scrapfly** (`/blog/google-goto-redirect/`, Blocking-Guides): Blocking-Kategorien
-  (IP/JS/TLS/Fingerprint), Resolve-Kosten bei Scale.
-- **autom.dev** (`google-com-goto-read-location-head`): billige Variante —
-  `HEAD`-Request, `Location`-Header lesen, **ohne** Redirect-Follow. (Für uns nur
-  relevant, wenn wir je out-of-browser auflösen; in-page fetch ist robust(er),
-  weil Session-Mitbenutzung.)
-
-### 7.3 Synthese: Wo stehen wir?
-
-**Stärker als fast alle Vergleichsprojekte:**
-- Echter sichtbarer Chrome + persistentes Profil (steht quasi nur bei
-  web-agent-master + den Pi-Browser-Extensions; alle Python/Selenium-Scrapper
-  sind HTTP oder Selenium-FP-Schwachstellen).
-- Struktur-Parser (`yuRUbf`/`VwiC3b`) statt Text-Heuristik.
-- `/goto`-Auflösung **mitbenutzender Session** (Cookies der SERP-Page) statt
-  kaltem HTTP-Client.
-- Offline-Parser-Tests gegen **echte** Cache-Snapshots (Doppel-Nutzen: Cache + Regression).
-- **Live-Regressionstool** (Bundesliga-Validierung) statt nur Fixture-Tests.
-
-**Schwächer als die Konkurrenz:**
-- ~~**Kein CDP-Broker / Daemon**~~ → **inzwischen erledigt** (R7 ✅, S1–S2:
-  geteilter Broker-Daemon, s. §2/§9).
-- **Kein Multi-Provider-Fallback**: bei Google-Wall (Captcha/Interstitial) gibt es
-  keinen Ausweich-Provider (DuckDuckGo/Bing/Brave) — pi-webaio betreibt 7 parallel.
-- **Kein Pagination** (`?start=10`): nur Seite 1.
-- **Selector-Drift = reaktiv**: wir merken es, wenn die Validierung fehlschlägt;
-  cloro nennt Selector-Drift ein *Dauerbetriebsthema* (Monitoring + Canary).
-- **AI Overview nur als Text**, keine strukturierten `sources[]`/citation-pills.
-- ~~**Kein Benchmark-Setup**~~ → **erledigt** (`npm run bench:latency`, L1/L7 — s. §9).
-
-### 7.4 Deep-Dive: pi-webaio v1.1.2 (Clone-Analyse, 2026-12)
-
-Der direkteste Wettbewerber — gleiches Kernproblem (Google-Suche in Pi
-ohne API-Key via echtem Chrome + CDP-Broker), gleiche Grundarchitektur,
-verschiedene Achsen. Quelle: Clone nach `test-artifacts/pi-webaio`
-(gitignored), Stand v1.1.2.
-
-**Skala:** ~44.800 Zeilen Code (`src/` + `bin/` + `extractors/`) + **129
-Test-Dateien** + TLA⁺-Modelle (`tla/`: CdpDaemon, BrowserPool,
-RequestQueue, StrategyMemory, CookieCache) — ~10× Codebasis, ~6× Tests
-gegenüber uns (~4.100 Z., 22 Tests). 8 Tools (`aio-websearch/-webfetch/-
-webcontent/-webresult/-webmap/-webpull/-webquery/-webresearch`), dazu
-**MCP-Server** und **CLI** (identische Tools für Claude Code/Desktop).
-
-**Such-Lane (ihr `src/search.ts` + `bin/google-cdp-broker.mjs`):**
-- **Multi-Provider parallel**: DDG/Brave/Yahoo/Bing (HTTP) + TinyFish/
-  FireCrawl/Parallel (API) + Google via CDP-Broker + opt-in Reddit-CDP.
-- **Hard-7s-Response-Deadline** mit deterministischen Teilergebnissen
-  (`collectProviderResults`): späte Provider-Werte werden bewusst verworfen.
-- **Engine-Health-Cooldowns**: 2 Failures → 10 min Cooldown; Google
-  bekommt bewusst eigene, laxere Threshold (6 vs. 2 — „life-depends
-  leniency") → das genaue Design-Muster für unser R8.
-- **Consensus-Ranking** über Engines + Goggles-Rerank-Presets.
-- `?start=`-Pagination im Broker mit URL-Dedupe (R6!) und Deadline-
-  Budget-Regel („2. Seite nur attempted, wenn Restbudget reicht");
-  `/sorry`-Erkennung im Broker; Consent-Dismissal; Readiness-Probe
-  (h3-Zählung) statt vollem DOM-Scan jedem 150-ms-Poll.
-
-**Broker-Vergleich (Kernstück beider Projekte):**
-
-| Aspekt | pi-webaio (`bin/google-cdp-broker.mjs`, 2.672 Z.) | pi_search (`tools/broker.ts`) |
-|---|---|---|
-| Modell | Lease-Protocol über geteilte CDP-Connection; **serielle** Leases pro Key (bis Provider-Cap), TTL 30 s, MAX_IN_FLIGHT 32 | Warm-Browser; N Clients verbinden parallel, je eigene Page |
-| Parallelität | Broker **serialisiert** die Google-Lane | **18 parallele Pages** (51,6 s Wall-Time, S7) — unser Throughput-Vorteil |
-| Crash-Recovery | Orphan-Target-Recovery via Marker-URL (Profil-Hash + Start-Nonce), Tombstones, Restart-Erkennung | Broker-Alive-Precheck, Port-File mit pid-Check, Idle-Close |
-| Betrieb | Launch-Manager mit Single-Flight-Lock (`O_EXCL`), Fremd-Profil-Kill, 45-s-Repair-Window (Changelog 1.1.2) | `ensureBroker()` Cold/Warm (~1 s / ~9 ms), `GOOGLESEARCH_CDP_PORT` |
-| Härtungsnachweis | Formale TLA⁺-Modelle + 129 Tests | 4 Unit-Tests |
-
-**Fetch-/Content-Stack (Kategorie-Gewinn webaio, bei uns bewusst nicht
-vorhanden):** `wreq-js`-TLS-Fingerprinting (4 Browser-Profile × 5 OS),
-21 API-first Extractors (GitHub/PyPI/arXiv/HN/… in 14 Backends),
-Paywall-Strategie-Chain (archive.org → Bot-UA → block_js → cookies),
-RAG-Chunking, Token-Budget-Pruning, Content-Diff, `aio-webpull` +
-BM25-Offline-Suche, `aio-webresearch`-Evidence-Bundles.
-
-**Winners pro Dimension:**
-
-| Dimension | Winner | Warum |
-|---|---|---|
-| SERP-Tiefe (goto/CAES, `resolvedVia`, AI Overview) | **pi_search** | 2-Phasen-Token-Resolver mit Reife-Diagnose; webaio: Titel/URL/Snippet |
-| Parallel-Throughput | **pi_search** | 18 parallele Suchen; webaio-Broker serialisiert pro Lease-Key |
-| Latenz Einzel-Suche | **pi-webaio** | ~2,9 s (4 HTTP-Engines + Broker parallel, 7-s-Deadline) vs. 23–32 s |
-| Betriebs-Robustheit | **pi-webaio** | Lease-TTL, Orphan-Recovery, Engine-Cooldowns, TLA⁺, 129 Tests |
-| Content-Fetch/RAG | **pi-webaio** | Kategorie-Gewinn (siehe oben) |
-| Interoperabilität | **pi-webaio** | Pi + MCP + CLI, npm-Package |
-| Keys/Setup/Schlichtheit | **pi_search** | 0 Keys, 0 Config, 4k Zeilen, ein Owner versteht alles |
-
-**Übernahme-Kandidaten (spiegeln §11):**
-1. **R6 Pagination** — webaio's broker-seitige Deadline-Budget-Regel ist
-die produktive Lösung von „Google ignoriert `num`".
-2. **P4 Benchmark/CI** — Vorbild `bench:google-cdp` +
-`perf-search-deadline.test.mjs` → Benchmark erledigt (L1/L7:
-`npm run bench:latency`); nur die CI-Kette bleibt offen.
-3. **R8 Fallback-Provider** — Engine-Health-Cooldown-Muster mit eigenen
-Thresholds pro Provider-Klasse (Runner-Kandidaten existieren: DDG D1,
-Bing A3; offen bleiben Auto-Switch + Consensus + Cooldowns).
-4. **Broker-Härtung** — Lease-TTL/Orphan-Recovery, falls der Daemon
-länger als ein Session-Tag lebt.
-
-Umgekehrt fehlt pi-webaio unser **18-Page-Parallelbetrieb** (Broker
-serialisiert pro Lease-Key) und die dokumentierte **CAES-Token-Reife-
-Diagnose** — wer dort die Leasing-Semantik lockert, holt unseren
-Throughput-Vorteil ein.
-
-**Nachzug (L1–L8, 2026-12-13):** Plan `docs/archive/plan-latency.md` hat vier webaio-
-Hebel in den Einzel-Such-Pfad geholt: Readiness-Poll (h3-Zählung) statt
-Fix-Waits + Early-Exit beim Scroll (L2), **Direkt-URL** `/search?q=` als
-Primärpfad mit `stealth: "balanced"|"human"` als Schalter (L3), globales
-**Deadline-Budget** `deadlineMs` (Default 15 s) mit Phasen-Caps und
-Teilergebnis + Status-Note bei Timeout (L4), Goto-Phase 1 mit eigenem Cap
-und sofort Deferred-Absprung gehaltener Tokens (L6). Messergebnis (L7):
-**Warm p50 4,2 s / p95 9,3 s** (Ziel ≤ 10/15 s, Stretch < 8 s erreicht;
-Restkosten dominiert `scroll`, alle anderen Phasen ≤ 0,6 s), 18 parallele
-Suchen 32,2 s (S7-Baseline 51,6 s), Validator 18/18 — Bericht + Logs in
-`test-artifacts/bench-l7-*`. Bewusst offen bleibt: der **Fallback-
-Auto-Switch** (DDG + Bing sind seit `plan-bing-ddg-ai.md` als parallele
-Engines live — nur Brave fehlt noch als Runner) samt **Consensus-Ranking**
-und Engine-Health-Cooldowns → gehören zum Fallback-Provider und bleiben
-damit **R8**; die `?start=`-Pagination bleibt **R6**.
-
-**Headless (H1–H4):** webaio fährt seinen Broker **Default-headless**
-(sichtbar nur per `GREEDY_SEARCH_VISIBLE=1`-Opt-in); bei uns bleibt der
-Headless-Modus bewusst **Option** (`GOOGLESEARCH_HEADLESS=1` / `npm run
-broker -- --headless`) — H3-Judgment „Headless produktivreif", aber headed
-ist auf diesem Host der konservativere Default — Analyse + H2-/H3-Nachzug:
-`docs/headless-analysis.md` §7.
+**All checks must stay green** before commit; work gets committed
+(`8d9e4ff` = parser v2 + validation).
 
 ---
 
-## 8. Learnings (die eigentlichen Merkpunkte)
+## 7. Competitive research — what others do
 
-### Google-/DOM-Learnings
+Research via Google + GitHub (raw files, not HTML navigation) + blogs.
 
-1. **`yuRUbf` ist der langlebigste Anker im Google-SERP-Ökosystem.** Über Jahre,
-   über Scrapper-Generationen hinweg identisch. Struktur-Anchor > CSS-Kette > Text-Heuristik.
-2. **`/goto`-Tokens sind kryptografisch** (AES-GCM/Tink) → lokales Decodieren
-   fällt weg; Auflösung erfordert einen Redirect-Run, idealerweise **in der
-   SERP-Session** (Cookie-Mitbenutzung).
-3. **`<cite>` ist ein Breadcrumb, keine URL.** Mid-`…` = unbekannte Segmente;
-   ohne collapsing bekommt man Trümmertreffer (`pypi.org/project` ≠
+### 7.1 Open-source scrapers
+
+| Project | Stack | Most relevant learnings |
+|---|---|---|
+| **serpapi/google-scraper** (Python) | HTTP + BeautifulSoup | Canonical selectors (`yuRUbf`, `VwiC3b`, `TbwUpd`/cite) as a reference matrix; but: HTTP-only → **structurally attacked since the `/goto` rollout + no-JS wall** |
+| **crawl4ai-skill / crawl4ai** (`google_search.py`) | Crawl4AI fetcher | Selector fallback list `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` — a multi-class fallback is cheap and catches layout A/B tests |
+| **scrapingbypass/google-serp-scraper** | Selenium | Confirms `yuRUbf` as the longevity anchor; Selenium-era role model |
+| **web-agent-master/google-search** | Playwright + Node | Fingerprint config **derived from the host** (User-Agent/Viewport/Platform = a real machine instead of generic Chrome values); MCP integration — same basic idea as our "real Chrome" |
+| **apmantza/pi-webaio** | Pi extension, 8 tools | **CDP broker architecture** (one shared browser daemon instead of a browser start per search) → faster cold start; pagination via `?start=10` with URL dedupe; **3-s hard cap per Google lane** against a total deadline; graceful degrade (`googleStatus` annotation instead of error); multi-provider in parallel (DuckDuckGo/Brave/Yahoo/Bing + FireCrawl keyless); **`wreq-js` TLS fingerprinting** in the HTTP static fetch; benchmark discipline (`bench:google-cdp`) — **deep dive see §7.4** |
+| **Sebux/pi-webaio fork** (`sebaxzero/pi-browser-search`, `SamuelLHuber/pi-playwright-extension`) | Pi + Playwright | Confirmation: "visible Chrome + profile" is the established path in the Pi ecosystem |
+| **xgke5047 / omkarcloud AI-Overview scrapers** | Various | AI Overview is the new point of contention (streaming, citation pills, no anchors) |
+| **uij3798 — "Struggling to scrape Google's AI Overview"** | Experience report | AI Overview breaks regularly because sources are encoded as **buttons + HTML comments**, not as `<a>`; the answer streams over a separate call |
+| **cloro-dev/google-ai-mode-scraper** | Commercial API | Documents the AI-mode mechanics: sources = button + UUID → HTML comment; `citationPills[]` with `label/url/domain/position`; solved server-side: captcha, proxy, session, **selector drift as an ongoing operations topic** |
+
+### 7.2 Blogs / analyses
+
+- **searchapi.io/blog/google-goto-redirects** (2026-09-07): `/goto` rollout chronology
+  (June → August 2026, ~100 %), AES-GCM/Tink tokens, 1 request/token,
+  "Verifying your request" interstitial, no-JS wall since 2025, Ahrefs+SISTRIX warnings.
+- **Scrapfly** (`/blog/google-goto-redirect/`, blocking guides): blocking categories
+  (IP/JS/TLS/fingerprint), resolve cost at scale.
+- **autom.dev** (`google-com-goto-read-location-head`): cheap variant —
+  `HEAD` request, read the `Location` header, **without** following the
+  redirect. (Relevant for us only if we ever resolve out-of-browser; in-page
+  fetch is more robust(er), because of session reuse.)
+
+### 7.3 Synthesis: where do we stand?
+
+**Stronger than almost all comparison projects:**
+- Real visible Chrome + persistent profile (virtually only web-agent-master +
+  the Pi browser extensions have it; all Python/Selenium scrapers
+  are HTTP or have Selenium fingerprint weak spots).
+- Structural parser (`yuRUbf`/`VwiC3b`) instead of a text heuristic.
+- `/goto` resolution **reusing the session** (cookies of the SERP page) instead
+  of a cold HTTP client.
+- Offline parser tests against **real** cache snapshots (double benefit: cache + regression).
+- **Live regression tool** (Bundesliga validation) instead of just fixture tests.
+
+**Weaker than the competition:**
+- ~~**No CDP broker / daemon**~~ → **done in the meantime** (R7 ✅, S1–S2:
+  shared broker daemon, see §2/§9).
+- **No multi-provider fallback**: on a Google wall (captcha/interstitial) there's
+  no alternative provider (DuckDuckGo/Bing/Brave) — pi-webaio runs 7 in parallel.
+- **No pagination** (`?start=10`): page 1 only.
+- **Selector drift = reactive**: we notice it when validation fails;
+  cloro calls selector drift an *ongoing operations topic* (monitoring + canary).
+- **AI Overview as text only**, no structured `sources[]`/citation pills.
+- ~~**No benchmark setup**~~ → **done** (`npm run bench:latency`, L1/L7 — see §9).
+
+### 7.4 Deep dive: pi-webaio v1.1.2 (clone analysis, 2026-12)
+
+The most direct competitor — same core problem (Google search in Pi
+without an API key via a real Chrome + CDP broker), same basic architecture,
+different axes. Source: clone into `test-artifacts/pi-webaio`
+(gitignored), state v1.1.2.
+
+**Scale:** ~44,800 lines of code (`src/` + `bin/` + `extractors/`) + **129
+test files** + TLA⁺ models (`tla/`: CdpDaemon, BrowserPool,
+RequestQueue, StrategyMemory, CookieCache) — ~10× the codebase, ~6× the tests
+compared to us (~4,100 lines, 22 tests). 8 tools (`aio-websearch/-webfetch/-
+webcontent/-webresult/-webmap/-webpull/-webquery/-webresearch`), plus an
+**MCP server** and **CLI** (identical tools for Claude Code/Desktop).
+
+**Search lane (their `src/search.ts` + `bin/google-cdp-broker.mjs`):**
+- **Multi-provider in parallel**: DDG/Brave/Yahoo/Bing (HTTP) + TinyFish/
+  FireCrawl/Parallel (API) + Google via CDP broker + opt-in Reddit CDP.
+- **Hard 7-s response deadline** with deterministic partial results
+  (`collectProviderResults`): late provider values are deliberately discarded.
+- **Engine-health cooldowns**: 2 failures → 10 min cooldown; Google
+  deliberately gets its own, laxer threshold (6 vs. 2 — „life-depends
+  leniency") → the exact design pattern for our R8.
+- **Consensus ranking** across engines + Goggles rerank presets.
+- `?start=`-pagination in the broker with URL dedupe (R6!) and a deadline-
+  budget rule („2. Seite nur attempted, wenn Restbudget reicht");
+  `/sorry` detection in the broker; consent dismissal; readiness probe
+  (h3 counting) instead of a full DOM scan on every 150-ms poll.
+
+**Broker comparison (the core piece of both projects):**
+
+| Aspect | pi-webaio (`bin/google-cdp-broker.mjs`, 2,672 lines) | pi_search (`tools/broker.ts`) |
+|---|---|---|
+| Model | Lease protocol over a shared CDP connection; **serial** leases per key (up to the provider cap), TTL 30 s, MAX_IN_FLIGHT 32 | Warm browser; N clients connect in parallel, each with its own page |
+| Parallelism | Broker **serializes** the Google lane | **18 parallel pages** (51.6 s wall time, S7) — our throughput advantage |
+| Crash recovery | Orphan-target recovery via marker URL (profile hash + start nonce), tombstones, restart detection | Broker-alive precheck, port file with pid check, idle-close |
+| Operations | Launch manager with single-flight lock (`O_EXCL`), foreign-profile kill, 45-s repair window (changelog 1.1.2) | `ensureBroker()` cold/warm (~1 s / ~9 ms), `GOOGLESEARCH_CDP_PORT` |
+| Hardening evidence | Formal TLA⁺ models + 129 tests | 4 unit tests |
+
+**Fetch/content stack (category win for webaio, deliberately absent in ours):**
+`wreq-js` TLS fingerprinting (4 browser profiles × 5 OS),
+21 API-first extractors (GitHub/PyPI/arXiv/HN/… in 14 backends),
+paywall strategy chain (archive.org → bot UA → block_js → cookies),
+RAG chunking, token-budget pruning, content diff, `aio-webpull` +
+BM25 offline search, `aio-webresearch` evidence bundles.
+
+**Winners per dimension:**
+
+| Dimension | Winner | Why |
+|---|---|---|
+| SERP depth (goto/CAES, `resolvedVia`, AI Overview) | **pi_search** | 2-phase token resolver with maturity diagnosis; webaio: title/URL/snippet |
+| Parallel throughput | **pi_search** | 18 parallel searches; webaio broker serializes per lease key |
+| Single-search latency | **pi-webaio** | ~2.9 s (4 HTTP engines + broker in parallel, 7-s deadline) vs. 23–32 s |
+| Operational robustness | **pi-webaio** | Lease TTL, orphan recovery, engine cooldowns, TLA⁺, 129 tests |
+| Content fetch/RAG | **pi-webaio** | Category win (see above) |
+| Interoperability | **pi-webaio** | Pi + MCP + CLI, npm package |
+| Keys/setup/simplicity | **pi_search** | 0 keys, 0 config, 4k lines, one owner understands everything |
+
+**Adoption candidates (mirroring §11):**
+1. **R6 Pagination** — webaio's broker-side deadline-budget rule is
+the productive answer to "Google ignores `num`".
+2. **P4 Benchmark/CI** — role model `bench:google-cdp` +
+`perf-search-deadline.test.mjs` → benchmark done (L1/L7:
+`npm run bench:latency`); only the CI chain remains open.
+3. **R8 Fallback provider** — engine-health cooldown pattern with own
+thresholds per provider class (runner candidates exist: DDG D1,
+Bing A3; auto-switch + consensus + cooldowns still open).
+4. **Broker hardening** — lease TTL/orphan recovery, in case the daemon
+lives longer than one session day.
+
+Conversely, pi-webaio lacks our **18-page parallel operation** (the broker
+serializes per lease key) and the documented **CAES-token maturity
+diagnosis** — whoever loosens the leasing semantics there catches up with
+our throughput advantage.
+
+**Follow-up work (L1–L8, 2026-12-13):** the plan `docs/archive/plan-latency.md`
+brought four webaio levers into the single-search path: readiness poll
+(h3 counting) instead of fixed waits + early exit on scroll (L2), **direct
+URL** `/search?q=` as the primary path with `stealth: "balanced"|"human"` as
+a switch (L3), global **deadline budget** `deadlineMs` (default 15 s) with
+phase caps and partial result + status note on timeout (L4), goto phase 1
+with its own cap and immediate deferred dispatch of held tokens (L6).
+Measurement result (L7): **warm p50 4.2 s / p95 9.3 s** (target ≤ 10/15 s,
+stretch < 8 s achieved; remaining cost dominated by `scroll`, all other
+phases ≤ 0.6 s), 18 parallel searches 32.2 s (S7 baseline 51.6 s),
+validator 18/18 — report + logs in `test-artifacts/bench-l7-*`.
+Deliberately left open: the **fallback auto-switch** (DDG + Bing have been
+live as parallel engines since `plan-bing-ddg-ai.md` — only Brave is still
+missing as a runner) plus **consensus ranking**
+and engine-health cooldowns → they belong to the fallback provider and stay
+**R8**; the `?start=`-pagination stays **R6**.
+
+**Headless (H1–H4):** webaio runs its broker **headless by default**
+(visible only via the `GREEDY_SEARCH_VISIBLE=1` opt-in); in ours the
+headless mode deliberately stays an **option** (`GOOGLESEARCH_HEADLESS=1` /
+`npm run broker -- --headless`) — H3 judgment "headless production-ready",
+but headed is the more conservative default on this host — analysis +
+H2/H3 follow-up: `docs/headless-analysis.md` §7.
+
+---
+
+## 8. Learnings (the real takeaways)
+
+### Google/DOM learnings
+
+1. **`yuRUbf` is the most long-lived anchor in the Google SERP ecosystem.**
+   Identical across years and scraper generations. Structural anchor > CSS
+   chain > text heuristic.
+2. **`/goto` tokens are cryptographic** (AES-GCM/Tink) → local decoding
+   is out; resolution requires a redirect run, ideally **inside the
+   SERP session** (cookie reuse).
+3. **`<cite>` is a breadcrumb, not a URL.** Mid-`…` = unknown segments;
+   without collapsing you get fragment hits (`pypi.org/project` ≠
    `pypi.org/project/playwright`).
-4. **Sitelinks/Translate-Links exclude-n sich strukturell**, wenn man von
-   `yuRUbf`+`data-sncf` aus arbeitet statt von Anker-Texten.
-5. **AI Overview streamt.** Ohne Gate (>250 Zeichen) nimmt man halbe Antworten.
-   AI *Mode* kodiert Quellen als Buttons + HTML-Kommentare (UUID-Referenz) —
-   kein `<a>` zum Auslesen.
-6. **Google blockt auf mehreren Schichten**: URL-Wall (`/sorry`), reCAPTCHA-Frame,
-   "Verifying your request"-Interstitial mit Auto-Reload, No-JS-Wall, und
-   (out-of-browser) TLS-/Fingerprint-Ebene. Ein Layer-Defense-Ansatz muss alle
-   vier erkennen können.
-7. **`page.evaluate()` serialisiert eine Funktion.** Alles, was der Parser braucht,
-   muss in dieser Funktion definiert sein — kein Import, kein Modül-Helfer,
-   kein TS-Transpilations-Rest (`__name`).
+4. **Sitelinks/translate links exclude themselves structurally**, if you work
+   from `yuRUbf`+`data-sncf` instead of anchor texts.
+5. **AI Overview streams.** Without a gate (>250 chars) you pick up half
+   answers. AI *mode* encodes sources as buttons + HTML comments (UUID
+   reference) — no `<a>` to read out.
+6. **Google blocks on several layers**: URL wall (`/sorry`), reCAPTCHA frame,
+   "Verifying your request" interstitial with auto-reload, no-JS wall, and
+   (out-of-browser) the TLS/fingerprint layer. A layer-defense approach has
+   to be able to detect all of them.
+7. **`page.evaluate()` serializes one function.** Everything the parser
+   needs must be defined inside that function — no import, no module helper,
+   no TS-transpilation leftover (`__name`).
 
-### Architektur-Learnings
+### Architecture learnings
 
-8. **Echter Chrome schlägt Stealth-Spoofing-Konkurrenz**, wo immer er geht:
-   der günstigste Fingerprint-Effekt ist, *echter* Chrome zu sein.
-9. **Warmup vor dem ersten `/search`** (Homepage-Besuch im frischen Profil)
-   ist billiger als jeder nachgereichte Unblock.
-10. **Profil-Pfade am Paket verankern**, nicht am CWD (globale Extension!).
-11. **Lock + Rate-Limit gehören in den Kern, nicht in die Extension** — sonst
-    trauen sich zwei Aufrufer nicht parallel auf dasselbe Profil.
-12. **Cache = dritter Nutzen**: nicht nur TTL-Vermeidung, sondern auch
-    *Offline-Parser-Regression* gegen echte Seiten.
-13. **Fallback-Pass im Parser** (Pass 2 Legacy) kostet nichts und rettet den
-    nächsten Layout-Change.
-14. **Live-Validierung mit echtem Use-Case** (18 Teams × 1 News-Suche) fängt,
-    was Fixtures nicht sehen: Rate-Limit-Interaktion, Browser-Drift,
-    AI-Overview-Verhalten, Tagesserie-Variabilität.
+8. **A real Chrome beats stealth-spoofing competition** wherever it goes:
+   the cheapest fingerprint effect is to *be* a real Chrome.
+9. **Warmup before the first `/search`** (homepage visit in a fresh profile)
+   is cheaper than any after-the-fact unblock.
+10. **Anchor profile paths to the package**, not to the CWD (global extension!).
+11. **Lock + rate limit belong in the core, not in the extension** — otherwise
+    two callers don't dare to run in parallel on the same profile.
+12. **Cache = third benefit**: not just TTL avoidance, but also
+    *offline parser regression* against real pages.
+13. **A fallback pass in the parser** (pass 2 legacy) costs nothing and saves
+    the next layout change.
+14. **Live validation with a real use case** (18 teams × 1 news search) catches
+    what fixtures don't see: rate-limit interaction, browser drift,
+    AI-Overview behavior, day-of-week series variability.
 
-### Prozess-Learnings
+### Process learnings
 
-15. **Research-Tipp:** `raw.githubusercontent.com` statt `github.com`-HTML
-    (Navigation-Boilerplate); GitHub-README-Seiten sind für Code-Analyse
-    oft dünner als erwartet.
-16. **Alles grün vor Commit**: `npm test` + `eslint` + `tsc --noEmit` +
-    `test:offline` — die Kette hat schon Fixtures/Bugs gefangen, bevor sie
-    live aufflogen.
+15. **Research tip:** `raw.githubusercontent.com` instead of `github.com` HTML
+    (navigation boilerplate); GitHub README pages are often thinner than
+    expected for code analysis.
+16. **Everything green before commit**: `npm test` + `eslint` + `tsc --noEmit` +
+    `test:offline` — the chain has already caught fixtures/bugs before they
+    flew live.
 
 ---
 
-## 9. Betrieb
+## 9. Operations
 
 ```bash
-# Qualitätskette (muss vor jedem Commit grün sein)
-npm test                 # 13 Parser-Tests (Fixture-basiert)
+# Quality chain (must be green before every commit)
+npm test                 # 13 parser tests (fixture-based)
 npx eslint .
 npx tsc --noEmit
-npm run test:offline     # Parser gegen Cache-Snapshots
+npm run test:offline     # parser against cache snapshots
 
-# CDP-Broker (S1–S3)
-npm run broker                          # Daemon manuell starten (Default-Port 9333)
-npm run broker -- --headless            # Daemon headless (setzt GOOGLESEARCH_HEADLESS=1)
-curl http://127.0.0.1:9333/json/version # Health-Endpoint des Daemons
+# CDP broker (S1–S3)
+npm run broker                          # start the daemon manually (default port 9333)
+npm run broker -- --headless            # daemon headless (sets GOOGLESEARCH_HEADLESS=1)
+curl http://127.0.0.1:9333/json/version # daemon health endpoint
 
 # Live
-npm run test:live                        # Smoke-Suche (+ Deferred-Count, Wall-Time)
-npm run validate:bundesliga              # 18-Team-News-Validierung, parallel + Stagger
+npm run test:live                        # smoke search (+ deferred count, wall time)
+npm run validate:bundesliga              # 18-team news validation, parallel + stagger
 npm run validate:bundesliga -- --stagger 2000
-npm run validate:bundesliga -- --serial  # Legacy-Modus (eine Suche nach der anderen)
-npm run debug:dom                        # Live-DOM-Inspektion
-npm run test:parallel                    # Lock/Parallel-Regression
+npm run validate:bundesliga -- --serial  # legacy mode (one search after another)
+npm run debug:dom                        # live DOM inspection
+npm run test:parallel                    # lock/parallel regression
 
-# Latenz-Bench (L1/L7 — docs/archive/plan-latency.md)
-npm run bench:latency                     # 5 Samples warm, Phasen-Breakdown
-npm run bench:latency -- --samples 10     # 10 Samples (L7-Abschlussmessung)
-npm run bench:latency -- --cold           # Broker killen → Cold-Start messen
-npm run bench:latency -- --parallel       # Samples gestaggert parallel (1,5 s)
-npm run bench:latency -- --deadline 3000  # Teilergebnis-Cap erzwingen
+# Latency bench (L1/L7 — docs/archive/plan-latency.md)
+npm run bench:latency                     # 5 samples warm, phase breakdown
+npm run bench:latency -- --samples 10     # 10 samples (L7 final measurement)
+npm run bench:latency -- --cold           # kill the broker → measure cold start
+npm run bench:latency -- --parallel       # samples staggered in parallel (1.5 s)
+npm run bench:latency -- --deadline 3000  # force the partial-result cap
 
 # Cache
 npm run cache:list
 npm run cache:clear
 
-# Extension global installieren
+# Install the extension globally
 npm run install:extension         # → ~/.pi/agent/extensions/
 ```
 
-Umgebungsvariablen:
+Environment variables:
 
-| Variable | Wirkung |
+| Variable | Effect |
 |---|---|
-| `GOOGLESEARCH_HEADLESS=1` | Headless-Modus (Default: sichtbar; **Option, nicht Default** — s. Headless-Block unten) |
-| `GOOGLESEARCH_HOME` | Pfad-Anker überschreiben (Profil/Cache/Artefakte) |
-| `GOOGLESEARCH_CDP_PORT` | Broker-Port überschreiben (Default 9333) |
+| `GOOGLESEARCH_HEADLESS=1` | Headless mode (default: visible; **an option, not the default** — see the headless block below) |
+| `GOOGLESEARCH_HOME` | Override the path anchor (profile/cache/artifacts) |
+| `GOOGLESEARCH_CDP_PORT` | Override the broker port (default 9333) |
 
-Broker im Detail:
-- **Port-File** `.profile/cdp.json` (`{port, pid, startedAt}`); Daemon-Log:
+Broker in detail:
+- **Port file** `.profile/cdp.json` (`{port, pid, startedAt}`); daemon log:
   `.profile/broker.log`.
-- **Telemetrie-Log** `.cache/search.log` (Rotation ~1 MB): `[goto]`-Outcomes,
-  Deferred-Summaries, Rate-Limit- und Diagnose-Meldungen — läuft im TUI-Prozess,
-  daher nicht per stderr (TUI-Übermalung), sondern per `searchLog()` (`src/log.ts`).
-- **Idle-Close**: der Daemon geht 5 min **ohne offene Client-Pages** →
-  Close + Exit (Chrome-Startseiten zählen nicht); Stop auch per SIGTERM.
-- **Spawn-Race-Schutz**: Port-Precheck im Daemon (Port belegt + alive → Exit)
-  + Port-File mit pid-Check.
-- **Fallback ohne Broker**: nicht erreichbar/spawnbar (Chrome fehlt, Port
-  belegt) → lokaler `launchPersistentContext` in diesem Prozess (alter
-  Codepfad) — dann wieder mit 8–25-s-Throttle (Cold-Start).
+- **Telemetry log** `.cache/search.log` (rotation ~1 MB): `[goto]` outcomes,
+  deferred summaries, rate-limit and diagnostic messages — runs in the TUI
+  process, hence not via stderr (TUI overpainting) but via `searchLog()`
+  (`src/log.ts`).
+- **Idle-close**: the daemon exits after 5 min **without open client pages** →
+  close + exit (Chrome homepages don't count); stop also via SIGTERM.
+- **Spawn-race protection**: port precheck in the daemon (port occupied + alive → exit)
+  + port file with pid check.
+- **Fallback without broker**: unreachable/unspawnable (Chrome missing, port
+  occupied) → local `launchPersistentContext` in this process (old
+  code path) — then again with the 8–25-s throttle (cold start).
 
-Headless-Modus (H1–H4, `docs/archive/plan-headless.md`) im Detail:
-- **Schalter**: `GOOGLESEARCH_HEADLESS=1` (liest `sharedLaunchOptions()`,
-  gilt für Daemon UND Local-Launch-Fallback) bzw. `npm run broker -- --headless`
-  (Flag setzt die Env im Daemon; Log-Zeile nennt `Modus headless=new`/`headed`).
-- **Was er härtet** (H2, Arbeitsliste aus H1 §4): UA-Override ohne
-  „HeadlessChrome"-Token als Playwright-**Context-Option** (Playwright leitet
-  die Client-Hint-Metadata ab → `sec-ch-ua` zieht automatisch nach; Major via
-  `getChromeMajor()` aus dem versionierten Chrome-Installationsordner),
-  `--window-size=1920,1080` (nur headless), `--disable-features=DevToolsPrivacyUI`,
-  `--force-color-profile=srgb` (beide Modi). WebGL bleibt ungespoofed —
-  echtes GPU-Rendering auch headless; Betriebs-Notiz für GPU-lose Server:
+Headless mode (H1–H4, `docs/archive/plan-headless.md`) in detail:
+- **Switch**: `GOOGLESEARCH_HEADLESS=1` (read by `sharedLaunchOptions()`,
+  applies to the daemon AND the local-launch fallback) or `npm run broker -- --headless`
+  (flag sets the env in the daemon; log line names `Modus headless=new`/`headed`).
+- **What it hardens** (H2, work list from H1 §4): UA override without the
+  „HeadlessChrome" token as a Playwright **context option** (Playwright derives
+  the client-hint metadata from it → `sec-ch-ua` follows automatically; major via
+  `getChromeMajor()` from the versioned Chrome installation folder),
+  `--window-size=1920,1080` (headless only), `--disable-features=DevToolsPrivacyUI`,
+  `--force-color-profile=srgb` (both modes). WebGL stays unspoofed —
+  real GPU rendering even in headless; operations note for GPU-less servers:
   `docs/headless-analysis.md` §4.
-- **H3-Validierung**: Validator ×2 headless = **36/36 ok**, Wall 31,9/32,3 s
-  (headed: 32,2 s), **0 sorry/captcha** über 55 headless-Suchen der H3-Sitzung,
-  Fingerprint headless ≙ headed; einziger Messdifferenz: scroll-p50 im
-  Einzelbench (+2,8 s, Timing-Charakter, nicht Zuverlässigkeit). Bericht:
-  `test-artifacts/headless-h3-bericht.md`.
-- **Entscheidung (H3-Judgment „Headless produktivreif")**: **Option, nicht
-  Default** — headed bleibt der Default auf diesem Host (konservativerer,
-  „menschlicher" Zustand); headless ist der Wechsel für Fenster-lieblose/
-  server-seitige Betriebe. Analyse komplett: `docs/headless-analysis.md`.
+- **H3 validation**: validator ×2 headless = **36/36 ok**, wall 31.9/32.3 s
+  (headed: 32.2 s), **0 sorry/captcha** across 55 headless searches of the H3
+  session, fingerprint headless ≙ headed; the only measurement difference:
+  scroll-p50 in the single bench (+2.8 s, timing character, not reliability).
+  Report: `test-artifacts/headless-h3-bericht.md`.
+- **Decision (H3 judgment "headless production-ready")**: **an option, not
+  the default** — headed stays the default on this host (more conservative,
+  "more human" state); headless is the switch for windowless/
+  server-side operations. Full analysis: `docs/headless-analysis.md`.
 
-`bench:latency` im Detail: alle Samples laufen mit `cacheTtlMs: 0`
-(immer frisch), rotierende Bundesliga-Test-Queries (`--query <q>` für
-feste); Ausgabe = eine Zeile pro Sample (total + je Phase), dann Aggregat
-min/p50/p95 für total und je Phase (connect/navigate/serp-wait/scroll/
-extract/goto-phase1/snapshot) und zum Schluss eine maschinenlesbare Zeile
-`RESULT p50=…s p95=…s`. L7-Abschluss: p50 4,2 s / p95 9,3 s warm,
-Cold p50 17,3 s.
+`bench:latency` in detail: all samples run with `cacheTtlMs: 0`
+(always fresh), rotating Bundesliga test queries (`--query <q>` for
+fixed ones); output = one line per sample (total + per phase), then an aggregate
+min/p50/p95 for total and per phase (connect/navigate/serp-wait/scroll/
+extract/goto-phase1/snapshot) and finally one machine-readable line
+`RESULT p50=…s p95=…s`. L7 final: p50 4.2 s / p95 9.3 s warm,
+cold p50 17.3 s.
 
-Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
+Artifacts: `.cache/google/<query-slug>/<ts>.{html,json}`,
 `test-artifacts/bundesliga-validation.json`,
-`test-artifacts/bench-l7-*` (L7-Bericht + Logs).
+`test-artifacts/bench-l7-*` (L7 report + logs).
 
 ---
 
-## 10. Git-Historie (Auszug)
+## 10. Git history (excerpt)
 
-| Commit | Inhalt |
+| Commit | Content |
 |---|---|
-| `e84dda1` | Frühere Stage (Parser v1-Ära) |
-| `3136139` | Bot-Wall-Diagnose / Härtung |
-| `3ebed5c` | Zwischenstand Recherche |
-| `8d9e4ff` | **Parser v2**: yuRUbf/VwiC3b-Extraktion, gehärtete `/goto`-Auflösung, Live-Validierung |
-| `fa82865`…`82f6377` | **Broker-Architektur S1–S9**: goto-Auflösung node-seitig, resolveGoto v3–v3.5, resolveGoto-Split (Phase 1/Deferred), Broker-Daemon, broker-first, Cold-Start-Throttle, Deferred-Job-Registry, Parallel-Runner |
-| `64e7b57`…`61f88f9` | **Latency-Arbeit L1–L7**: Phasen-Profiling + `bench:latency`, Fix-Waits→Readiness-Poll, Direkt-URL + stealth-Modi, Deadline-Architektur, AI-Overview einrundig, Goto-Phase-1-Tuning, Benchmark-Abschluss (p50 4,2 s / p95 9,3 s warm) |
-| `09d25fe`…`f4290e3` | **Headless-Arbeit H1–H4**: H1 Analyse + Detection-Matrix (`docs/headless-analysis.md`), H2 Härtung (UA-Override, window-size, DevToolsPrivacyUI, srgb, `broker --headless`), H3 Validierung (36/36 Validator, 0 Captcha, Fingerprint ≙ headed — Judgment: produktivreif, bleibt Option) |
+| `e84dda1` | Earlier stage (parser v1 era) |
+| `3136139` | Bot-wall diagnosis / hardening |
+| `3ebed5c` | Intermediate research state |
+| `8d9e4ff` | **Parser v2**: yuRUbf/VwiC3b extraction, hardened `/goto` resolution, live validation |
+| `fa82865`…`82f6377` | **Broker architecture S1–S9**: goto resolution node-side, resolveGoto v3–v3.5, resolveGoto split (phase 1/deferred), broker daemon, broker-first, cold-start throttle, deferred job registry, parallel runner |
+| `64e7b57`…`61f88f9` | **Latency work L1–L7**: phase profiling + `bench:latency`, fixed waits→readiness poll, direct URL + stealth modes, deadline architecture, single-pass AI Overview, goto phase-1 tuning, benchmark finalization (p50 4.2 s / p95 9.3 s warm) |
+| `09d25fe`…`f4290e3` | **Headless work H1–H4**: H1 analysis + detection matrix (`docs/headless-analysis.md`), H2 hardening (UA override, window-size, DevToolsPrivacyUI, srgb, `broker --headless`), H3 validation (36/36 validator, 0 captcha, fingerprint ≙ headed — judgment: production-ready, stays an option) |
 
 ---
 
-## 11. Backlog / Nächste Schritte
+## 11. Backlog / next steps
 
-> **Aktueller Stand (Branch `improve/robustness-v2.1`):** Die Recherche-Punkte
-> R1–R3 (siehe unten) sind umgesetzt: Graceful Degrade, `/goto`-Dedupe +
-> `resolvedVia`-Diagnostik, Selector-Canary + Fallback-Liste.
+> **Current state (branch `improve/robustness-v2.1`):** the research items
+> R1–R3 (see below) are implemented: graceful degrade, `/goto` dedupe +
+> `resolvedVia` diagnostics, selector canary + fallback list.
 
-### R — Aus der Wettbewerbsrecherche (2026-12, PRIORISIERT)
+### R — From the competitive research (2026-12, PRIORITIZED)
 
-| # | Was | Quelle | Status |
+| # | What | Source | Status |
 |---|---|---|---|
-| R1 | **Graceful Degrade**: Teilerfolg + `status`-Annotation (`{level, notes[]}`) statt hartem Error, wenn SERP existiert aber Teil-Ausfälle hat (0 extrahierte Treffer bei vorhandenem `#rso`, unverlösbare `/goto`-Tokens) — seit S6 deferred-bewusst: Note „N /goto-Token deferred (Hintergrund-Job)" statt pauschal „nicht auflösbar" | pi-webaio (`googleStatus`) | ✅ |
-| R2 | **`/goto`-Token-Dedupe** pro SERP (gleicher CAES-Blob nur einmal aufgelöst) + **`resolvedVia`-Feld** je Ergebnis (`direct`/`url-q`/`goto`/`cite`) → Diagnose, wie jede URL zustande kam — seit S5/S6 wird `goto` per `upgradeSnapshot()` nachträglich ins Cache-JSON upgrade-navigiert (Deep-Link beim nächsten Cache-Hit) | searchapi + eigen | ✅ |
-| R3 | **Selector-Canary**: `div.yuRUbf`/`a[jsname=UWckNb]`-Vorhandensein als Drift-Assertion (Live-Test + Validator) + Snippet-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` | cloro + crawl4ai | ✅ |
-| R4 | **Host-abgeleiteter Fingerprint**: echte System-UA/Platform statt generischer Chrome-Werte (Viewport-Jitter gibt's schon) | web-agent-master | ☐ |
-| R5 | **AI-Overview-Quellen strukturiert**: Quellen = Button + UUID → HTML-Kommentar; `sources[]` mit label/url/domain extrahieren | cloro + uij3798 | ☐ |
-| R6 | **Pagination** via `?start=10` mit URL-Dedupe (Google ignoriert `num` und rendert ~10/Seite) — erledigt (`src/pagination.ts` + `src/urls.ts`; `options.pages` 1–3, Budget-Regel 2 s Floor, Page-2+-Degrade statt Wurf; DDG/Bing bleiben Seite-1-only) | pi-webaio | ✅ |
-| R7 | **CDP-Broker-Daemon**: geteilter Browser-Prozess statt Start-pro-Lauf; Cold-Start messbar machen — erledigt in S1–S2 (`src/broker.ts` + `tools/broker.ts`, broker-first mit Fallback; Betrieb s. §9) | pi-webaio | ✅ |
-| R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag automatisch degradieren — erledigt (`src/provider.ts` + `src/health.ts` + `src/consensus.ts`): Auto-Switch (bing → ddg, `options.fallback`, Default an wenn google konfiguriert), Engine-Health-Cooldowns mit Persistenz (`.cache/engine-health.json`, generisch 2 Failures / google 6 → 10 min), Consensus-Ranking (`options.ranking: 'consensus'`, Score = Gewichtssumme + Consensus-Bonus, `foundIn` je Treffer) | pi-webaio | ✅ |
-| R9 | **Bing-Filler-Quality-Guard + qs=ns-Retry** — erledigt (`src/serp-quality.ts` + `src/bing.ts`): Filler-SERP-Erkennung über Query-Term-Overlap der Top-3-Titel (≤ 1/3 → Note `bing: Filler-SERP erkannt (n/3 …)` → degraded + classifyFallback/Health), max 1 Retry mit `&qs=ns` (einziger belegter Kipp, Floor 12 s Rest-Deadline), News-Vertical (`div.news-card`) bewusst verworfen (v1) — Re-Open-Bedingung in `docs/archive/plan-bing-repair.md` §6 | eigen + s1-Probe | ✅ |
-| R10 | **News-Intent → Bing-`news/search`-Vertical**: DDG-/Bing-Sektionen liefern bei News-Queries (Beobachtung 2026-12-21, „Elon Musk News") THEMENSEITEN-Hubs (`handelsblatt.com/themen/…`, `spiegel.de/thema/…`) statt datierter Einzelartikel — Google bringt die Artikel. Für News-Intent die Bing-News-Vertical `bing.com/news/search` fahren (Markup s1-Befund §1f: `div.news-card` mit `data-title`/`data-url`/`data-author`, kein `li.b_algo` → eigener Kernel nötig); ist die in R9/s3 verworfene Route E — Re-Open-Bedingung notiert in `docs/archive/plan-bing-repair.md` §6. Denkbar analog für DDG (News-Tab) oder als Engine-Option `intent: 'news'` | eigen (Live-Beobachtung nach R9) | ☐ |
+| R1 | **Graceful degrade**: partial success + `status` annotation (`{level, notes[]}`) instead of a hard error, when the SERP exists but has partial failures (0 extracted results despite a present `#rso`, unresolvable `/goto` tokens) — deferred-aware since S6: note „N /goto-Token deferred (Hintergrund-Job)" instead of a blanket "unresolvable" | pi-webaio (`googleStatus`) | ✅ |
+| R2 | **`/goto` token dedupe** per SERP (same CAES blob resolved only once) + **`resolvedVia` field** per result (`direct`/`url-q`/`goto`/`cite`) → diagnosis of how each URL came about — since S5/S6, `goto` is upgrade-navigated into the cache JSON retroactively via `upgradeSnapshot()` (deep link on the next cache hit) | searchapi + own | ✅ |
+| R3 | **Selector canary**: `div.yuRUbf`/`a[jsname=UWckNb]` presence as a drift assertion (live test + validator) + snippet fallback list `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` | cloro + crawl4ai | ✅ |
+| R4 | **Host-derived fingerprint**: real system UA/platform instead of generic Chrome values (viewport jitter already exists) | web-agent-master | ☐ |
+| R5 | **AI-Overview sources structured**: sources = button + UUID → HTML comment; extract `sources[]` with label/url/domain | cloro + uij3798 | ☐ |
+| R6 | **Pagination** via `?start=10` with URL dedupe (Google ignores `num` and renders ~10/page) — done (`src/pagination.ts` + `src/urls.ts`; `options.pages` 1–3, 2-s floor budget rule, page-2+ degrade instead of a run; DDG/Bing stay page-1-only) | pi-webaio | ✅ |
+| R7 | **CDP broker daemon**: shared browser process instead of start-per-run; make the cold start measurable — done in S1–S2 (`src/broker.ts` + `tools/broker.ts`, broker-first with fallback; operations see §9) | pi-webaio | ✅ |
+| R8 | **Fallback provider** behind a `SearchProvider` interface: degrade automatically on a wall/captcha failure — done (`src/provider.ts` + `src/health.ts` + `src/consensus.ts`): auto-switch (bing → ddg, `options.fallback`, on by default when google is configured), engine-health cooldowns with persistence (`.cache/engine-health.json`, generically 2 failures / google 6 → 10 min), consensus ranking (`options.ranking: 'consensus'`, score = weight sum + consensus bonus, `foundIn` per result) | pi-webaio | ✅ |
+| R9 | **Bing filler quality guard + qs=ns retry** — done (`src/serp-quality.ts` + `src/bing.ts`): filler-SERP detection via query-term overlap of the top-3 titles (≤ 1/3 → note `bing: Filler-SERP erkannt (n/3 …)` → degraded + classifyFallback/health), max 1 retry with `&qs=ns` (the one proven switch, floor 12 s remaining deadline), news vertical (`div.news-card`) deliberately dropped (v1) — re-open condition in `docs/archive/plan-bing-repair.md` §6 | own + s1 probe | ✅ |
+| R10 | **News intent → Bing `news/search` vertical**: DDG/Bing sections deliver topic-page hubs (`handelsblatt.com/themen/…`, `spiegel.de/thema/…`) instead of dated individual articles for news queries (observation 2026-12-21, „Elon Musk News") — Google brings the articles. Drive the Bing news vertical `bing.com/news/search` for news intent (markup per s1 finding §1f: `div.news-card` with `data-title`/`data-url`/`data-author`, no `li.b_algo` → own kernel needed); this is route E, dropped in R9/s3 — re-open condition noted in `docs/archive/plan-bing-repair.md` §6. Plausibly analogous for DDG (news tab) or as an engine option `intent: 'news'` | own (live observation after R9) | ☐ |
 
-### P1 — Robustheit gegen Googles Walls
-- [x] Graceful Degrade (=R1)
-- [ ] **"Verifying your request"-Interstitial** als eigener Wall-Typ
-  erkennen (Text + Refresher-Verhalten) und behandeln: kurz warten, Reload
-  abwarten, dann ggf. Warmup-Re-Run — analog zur bestehenden `/sorry`-Ladder
+### P1 — Robustness against Google's walls
+- [x] Graceful degrade (=R1)
+- [ ] **"Verifying your request" interstitial** detected as its own wall type
+  (text + refresher behavior) and handled: wait briefly, await the reload,
+  then a warmup re-run if needed — analogous to the existing `/sorry` ladder
   in `captcha.ts`/`browser.ts`.
-- [ ] **Wall-Metriken**: pro Lauf protokollieren, welcher WallTyp getroffen
-  wurde (`captcha` / `interstitial` / `none`) → Trend in `test-artifacts/`.
-- [x] `/goto`-Dedupe + `resolvedVia`-Diagnostik (=R2)
+- [x] `/goto` dedupe + `resolvedVia` diagnostics (=R2)
+- [ ] **Wall metrics**: log per run which wall type was hit
+  (`captcha` / `interstitial` / `none`) → trend in `test-artifacts/`.
 
-### P2 — Ausfallsicherheit
-- [x] Selector-Canary + Fallback-Liste (=R3)
-- [x] Fallback-Provider (=R8 — Auto-Switch, Consensus-Ranking + Engine-Health-Cooldowns erledigt, `docs/archive/plan-r6-r8.md`)
+### P2 — Fault tolerance
+- [x] Selector canary + fallback list (=R3)
+- [x] Fallback provider (=R8 — auto-switch, consensus ranking + engine-health cooldowns done, `docs/archive/plan-r6-r8.md`)
 
-### P3 — Tiefe
-- [ ] AI-Overview-`sources[]` (=R5)
+### P3 — Depth
+- [ ] AI-Overview `sources[]` (=R5)
 - [x] Pagination (=R6, `options.pages`/`+page2`/`+page3`)
-- [x] CDP-Broker (=R7, erledigt in S1–S2 — Latenz tat weh: Sub-30s-Ziel)
+- [x] CDP broker (=R7, done in S1–S2 — latency hurt: sub-30s target)
 
-### P4 — Betrieb
-- [x] `npm run check` — eine Kette für lint + typecheck + test + offline
-- [x] **Benchmark-Disziplin**: `npm run bench:latency` (p50/p95, Cold vs.
-  Warm via `--cold`, `--samples N`, `--deadline MS`; L1/L7 — Betrieb s. §9,
-  Messergebnis s. §7.4 „Nachzug") (Vorbild `bench:google-cdp`).
-- [x] **CI-Kette**: `npm run check` als GitHub Action (`.github/workflows/
-  check.yml`, Push/PR auf master, Node 22, ohne Browser-Lane);
-  `validate:bundesliga` als manuell ausgelöster Workflow
-  (`.github/workflows/validate-bundesliga.yml`, `workflow_dispatch` mit
-  `stagger`/`serial`-Inputs, Report als Artifact).
+### P4 — Operations
+- [x] `npm run check` — one chain for lint + typecheck + test + offline
+- [x] **Benchmark discipline**: `npm run bench:latency` (p50/p95, cold vs.
+  warm via `--cold`, `--samples N`, `--deadline MS`; L1/L7 — operations see §9,
+  measurement result see §7.4 "Follow-up work") (role model `bench:google-cdp`).
+- [x] **CI chain**: `npm run check` as a GitHub Action (`.github/workflows/
+  check.yml`, push/PR on master, Node 22, without a browser lane);
+  `validate:bundesliga` as a manually triggered workflow
+  (`.github/workflows/validate-bundesliga.yml`, `workflow_dispatch` with
+  `stagger`/`serial` inputs, report as artifact).
 
 ---
 
-*Stand: R6 + R8 + CI (2026-12-21, `master`: Pagination, SearchProvider/
-Fallback/Consensus/Engine-Health-Cooldowns und CI-Kette erledigt — §11 R6/R8
-✅, P2/P3/P4-Zahlen angekreuzt; `docs/archive/plan-r6-r8.md`);
-davor V8-Abschluss + Merge (2026-12-18, `master`: Refactoring v2 V1–V8
-erledigt — `status.ts`/`goto.ts`/`lifecycle.ts`/`runtime.ts`/`domKernel.ts`,
-Abschluss-Smoke grün); davor Doku-Triage V7 (Architektur auf den V-Stand
-gezogen, erledigte Pläne → `docs/archive/`);
-davor Telemetrie-Log-Fix (2026-12-14) + Headless-Arbeit H1–H4 + Latency-Arbeit
-L1–L8 + pi-webaio-Deep-Dive (§7.4). Diese Datei ist die Referenz für "Warum ist
-es so gebaut wie es ist" — bei Änderungen an Parser, Browser, Broker oder Walls
-hier mit nachziehen.*
+*State: R6 + R8 + CI (2026-12-21, `master`: pagination, SearchProvider/
+fallback/consensus/engine-health cooldowns and the CI chain done — §11 R6/R8
+✅, P2/P3/P4 boxes ticked; `docs/archive/plan-r6-r8.md`);
+before that V8 finalization + merge (2026-12-18, `master`: refactoring v2
+V1–V8 done — `status.ts`/`goto.ts`/`lifecycle.ts`/`runtime.ts`/`domKernel.ts`,
+finalization smoke green); before that doc triage V7 (architecture brought up
+to the V state, done plans → `docs/archive/`);
+before that the telemetry-log fix (2026-12-14) + headless work H1–H4 + latency
+work L1–L8 + pi-webaio deep dive (§7.4). This file is the reference for "why
+is it built the way it is" — when changing the parser, browser, broker or
+walls, update it here as well.*
