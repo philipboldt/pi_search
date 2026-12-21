@@ -1,0 +1,314 @@
+/**
+ * Stats reader CLI: aggregates the per-search statistics (JSONL) written by
+ * the search pipeline (src/stats.ts) — one SearchStatsEntry per search.
+ *
+ *   npm run stats [--json] [--since YYYY-MM-DD]
+ *
+ * Options:
+ *   (keine)        human-readable report: totals, cache-hit rate,
+ *                  per-engine outcomes (ok rate, result counts, AI-summary
+ *                  rate, captcha count, p50/p95 wall time), top domains,
+ *                  top queries
+ *   --json         the raw aggregated object (JSON, machine-readable)
+ *   --since <date> only entries with ts >= date (e.g. 2026-12-01);
+ *                  files are scanned regardless, entries filtered by ts
+ *
+ * Scans .cache/stats/stats-*.jsonl (monthly rotation, statsFileFor in
+ * src/stats.ts). Robust against a missing directory (report: "no stats")
+ * and against malformed lines (skipped + counted, never aborts).
+ */
+import * as fs from "node:fs/promises";
+import { STATS_DIR } from "../src/stats.js";
+import type { EngineId, SearchStatsEntry } from "../src/types.js";
+
+// ── CLI arguments ─────────────────────────────────────────────────────
+let asJson = false;
+let sinceIso: string | undefined;
+for (let i = 2; i < process.argv.length; i++) {
+	const arg = process.argv[i];
+	// noUncheckedIndexedAccess: the loop guard does not secure the range.
+	if (arg === undefined) continue;
+	if (arg === "--json") {
+		asJson = true;
+	} else if (arg === "--since") {
+		sinceIso = parseSince(process.argv[++i] ?? "");
+	} else if (arg.startsWith("--since=")) {
+		sinceIso = parseSince(arg.slice("--since=".length));
+	} else if (!arg.startsWith("-")) {
+		// Positional fallback: bare date.
+		sinceIso = parseSince(arg);
+	}
+}
+
+/** Date string → ISO ts (only the filter is kept); undefined + warning on garbage. */
+function parseSince(raw: string): string | undefined {
+	if (raw === "") {
+		console.error("[stats] --since erwartet ein Datum (z. B. 2026-12-01).");
+		process.exit(1);
+	}
+	if (Number.isNaN(Date.parse(raw))) {
+		console.error(`[stats] --since: ungültiges Datum „${raw}".`);
+		process.exit(1);
+	}
+	return new Date(raw).toISOString();
+}
+
+// ── Entry reading ─────────────────────────────────────────────────────
+
+/** All stats files present in STATS_DIR (sorted by name = chronological). */
+async function statsFiles(): Promise<string[]> {
+	try {
+		const names = await fs.readdir(STATS_DIR);
+		return names.filter((n) => /^stats-\d{4}-\d{2}\.jsonl$/.test(n)).sort();
+	} catch {
+		return []; // Missing directory (or unreadable) → no stats, no crash.
+	}
+}
+
+/** Read result of all files: valid entries + skipped malformed lines. */
+interface ReadResult {
+	entries: SearchStatsEntry[];
+	/** Lines that failed JSON parsing or shape validation. */
+	malformed: number;
+}
+
+/** Read + validate every line of every file (malformed lines skipped). */
+async function readAll(files: string[]): Promise<ReadResult> {
+	const entries: SearchStatsEntry[] = [];
+	let malformed = 0;
+	for (const name of files) {
+		let text: string;
+		try {
+			text = await fs.readFile(`${STATS_DIR}/${name}`, "utf8");
+		} catch {
+			continue; // Vanished mid-scan — treat like no data.
+		}
+		for (const line of text.split("\n")) {
+			if (line.trim() === "") continue; // Trailing newline etc.
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(line);
+			} catch {
+				malformed++;
+				continue;
+			}
+			if (isEntry(parsed)) entries.push(parsed);
+			else malformed++;
+		}
+	}
+	return { entries, malformed };
+}
+
+/** Shape guard: good enough for hand-corrupted/hand-truncated lines. */
+function isEntry(value: unknown): value is SearchStatsEntry {
+	if (typeof value !== "object" || value === null) return false;
+	const e = value as Record<string, unknown>;
+	return (
+		typeof e["ts"] === "string" &&
+		typeof e["id"] === "string" &&
+		typeof e["query"] === "string" &&
+		typeof e["cacheHit"] === "boolean" &&
+		typeof e["wallTimeMs"] === "number" &&
+		typeof e["perEngine"] === "object" &&
+		e["perEngine"] !== null &&
+		Array.isArray(e["topResults"])
+	);
+}
+
+// ── Aggregation ───────────────────────────────────────────────────────
+
+/** Per-engine accumulator of the report. */
+interface EngineAgg {
+	runs: number;
+	ok: number;
+	resultCounts: number[];
+	/** AI summary: "yes"/"no" runs; null (engine has no slot) stays out. */
+	aiYes: number;
+	aiNo: number;
+	captcha: number;
+	wallTimes: number[];
+}
+
+/** The whole aggregated report (--json prints exactly this). */
+interface StatsReport {
+	/** Stats files scanned (basename) + the since filter in force. */
+	files: string[];
+	since: string | undefined;
+	/** Entries counted (after the since filter). */
+	total: number;
+	cacheHits: number;
+	/** Error-path entries (failed: true). */
+	failed: number;
+	malformedLines: number;
+	engines: Record<string, EngineAgg>;
+	/** [domain, count] pairs, sorted by count desc. */
+	topDomains: [string, number][];
+	/** [query, count] pairs, sorted by count desc. */
+	topQueries: [string, number][];
+}
+
+/** Entries + malformed count → the report object. */
+function aggregate(entries: SearchStatsEntry[], malformed: number, files: string[]): StatsReport {
+	const report: StatsReport = {
+		files,
+		since: sinceIso,
+		total: entries.length,
+		cacheHits: 0,
+		failed: 0,
+		malformedLines: malformed,
+		engines: {},
+		topDomains: [],
+		topQueries: [],
+	};
+
+	// Domains/queries tallies.
+	const domains = new Map<string, number>();
+	const queries = new Map<string, number>();
+
+	for (const entry of entries) {
+		if (entry.cacheHit) report.cacheHits++;
+		if (entry.failed === true) report.failed++;
+		for (const r of entry.topResults) {
+			if (r.domain !== "") domains.set(r.domain, (domains.get(r.domain) ?? 0) + 1);
+		}
+		queries.set(entry.query, (queries.get(entry.query) ?? 0) + 1);
+
+		for (const [id, eng] of Object.entries(entry.perEngine) as [EngineId, NonNullable<(typeof entry.perEngine)[EngineId]>][]) {
+			const agg = (report.engines[id] ??= {
+				runs: 0, ok: 0, resultCounts: [], aiYes: 0, aiNo: 0, captcha: 0, wallTimes: [],
+			});
+			agg.runs++;
+			if (eng.ok) agg.ok++;
+			agg.resultCounts.push(eng.resultCount);
+			if (eng.aiSummary === "yes") agg.aiYes++;
+			else if (eng.aiSummary === "no") agg.aiNo++;
+			if (eng.captcha) agg.captcha++;
+			if (eng.wallTimeMs > 0) agg.wallTimes.push(eng.wallTimeMs);
+		}
+	}
+
+	report.topDomains = topN(domains, 10);
+	report.topQueries = topN(queries, 5);
+	return report;
+}
+
+/** Map → [key, count][] sorted by count desc, key asc as tie-break. */
+function topN(m: Map<string, number>, n: number): [string, number][] {
+	return [...m.entries()]
+		.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+		.slice(0, n);
+}
+
+// ── Human-readable report ─────────────────────────────────────────────
+
+/** Render the report for the console (German, style of tools/cache.ts). */
+function render(r: StatsReport): string {
+	const out: string[] = [];
+	out.push("pi_search – Suchstatistiken");
+	out.push(
+		`  Dateien: ${r.files.length > 0 ? r.files.join(", ") : "keine"}  ·  ` +
+			`${r.since !== undefined ? `seit ${r.since.slice(0, 10)}` : "ohne Filter"}`,
+	);
+	out.push(
+		`  ${String(r.total).padStart(5)} Suchen  ·  ` +
+			`Cache-Hits: ${r.cacheHits} (${pct(r.cacheHits, r.total)})  ·  ` +
+			`fehlgeschlagen: ${r.failed}  ·  ` +
+			`malformed Zeilen übersprungen: ${r.malformedLines}`,
+	);
+
+	if (r.total === 0) {
+		out.push("", "Noch keine Einträge (Suchen ausführen, dann erneut aufrufen).");
+		return out.join("\n");
+	}
+
+	// Per engine: only engines that actually ran.
+	const engineIds = Object.keys(r.engines).sort();
+	if (engineIds.length > 0) {
+		out.push("", "Engine-Auswertungen:");
+		out.push(
+			`  ${"engine".padEnd(11)} ${"runs".padStart(5)}  ${"ok".padStart(6)}  ` +
+				`${"Ø Treffer".padStart(9)}  ${"median".padStart(6)}  ${"p50".padStart(7)}  ${"p95".padStart(7)}  ` +
+				`${"captcha".padStart(7)}  AI yes/no`,
+		);
+		for (const id of engineIds) {
+			const a = r.engines[id]!; // id came from Object.keys.
+			const avg = mean(a.resultCounts);
+			const med = median(a.resultCounts);
+			const p50 = percentile(a.wallTimes, 0.5);
+			const p95 = percentile(a.wallTimes, 0.95);
+			const ai =
+				a.aiYes + a.aiNo > 0 ? `${pct(a.aiYes, a.aiYes + a.aiNo)} yes (${a.aiYes}/${a.aiNo})` : "–";
+			out.push(
+				`  ${id.padEnd(11)} ${String(a.runs).padStart(5)}  ${pct(a.ok, a.runs).padStart(6)}  ` +
+					`${avg.toFixed(1).padStart(9)}  ${String(med).padStart(6)}  ` +
+					`${fmt(p50).padStart(7)}  ${fmt(p95).padStart(7)}  ` +
+					`${String(a.captcha).padStart(7)}  ${ai}`,
+			);
+		}
+	}
+
+	if (r.topDomains.length > 0) {
+		out.push("", "Top 10 Domains (über alle topResults):");
+		r.topDomains.forEach(([domain, count], i) => {
+			out.push(`  ${String(i + 1).padStart(2)}. ${domain.padEnd(40)} ${String(count).padStart(4)}×`);
+		});
+	}
+
+	if (r.topQueries.length > 0) {
+		out.push("", "Top 5 Queries:");
+		r.topQueries.forEach(([query, count], i) => {
+			out.push(`  ${String(i + 1).padStart(2)}. ${query.padEnd(40)} ${String(count).padStart(4)}×`);
+		});
+	}
+
+	return out.join("\n");
+}
+
+// ── Stats helpers ─────────────────────────────────────────────────────
+
+/** Arithmetic mean (0 on empty). */
+function mean(values: number[]): number {
+	if (values.length === 0) return 0;
+	return values.reduce((a, b) => a + b, 0) / values.length;
+}
+
+/** Median: middle value (odd) / mean of the two middles (even); 0 on empty. */
+function median(values: number[]): number {
+	if (values.length === 0) return 0;
+	const sorted = [...values].sort((a, b) => a - b);
+	const mid = Math.floor(sorted.length / 2);
+	return sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
+}
+
+/** Nearest-rank percentile on a (unsorted) values array; 0 on empty. */
+function percentile(values: number[], q: number): number {
+	if (values.length === 0) return 0;
+	const sorted = [...values].sort((a, b) => a - b);
+	const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1));
+	// idx is always in range via the length guard + clamp.
+	return sorted[idx]!;
+}
+
+/** ms → „6,2 s" (German, one decimal). */
+function fmt(ms: number): string {
+	return `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Percentage as German string („16,7 %"; "–" when no denominator). */
+function pct(part: number, whole: number): string {
+	if (whole === 0) return "–";
+	return `${((part / whole) * 100).toFixed(1).replace(".", ",")} %`;
+}
+
+// ── Main ──────────────────────────────────────────────────────────────
+const files = (await statsFiles()).map((n) => n);
+const { entries, malformed } = await readAll(files);
+
+const filtered = sinceIso !== undefined ? entries.filter((e) => e.ts >= sinceIso) : entries;
+const report = aggregate(filtered, malformed, files);
+
+if (asJson) {
+	console.log(JSON.stringify(report, null, 2));
+} else {
+	console.log(render(report));
+}
