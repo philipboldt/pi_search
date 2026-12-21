@@ -22,7 +22,10 @@ import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
 import { duckDuckGoSearch } from "./duckduckgo.js";
-import { bingSearch, type BingSearchResponse } from "./bing.js";
+import {
+	bingSearch, BING_RETRY_MIN_REMAINING_MS,
+	type BingSearchResponse, type BingQsNsRetry,
+} from "./bing.js";
 import { serpRelevance } from "./serp-quality.js";
 import {
 	resolveGotoPhase, mapParsedResults,
@@ -471,12 +474,26 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
  *    (→ Health-Store-Failure-Zählung, Threshold 2 → Cooldown) den Filler
  *    als Failure. Die Sektion wird über classifyStatus() (nicht-deferred
  *    Note) automatisch auf degraded gehoben — kein eigener Level-Pfad.
+ *
+ *  2b. NEU (s3, qs=ns-Retry): das dritte Argument `qsNsRetry` (von
+ *    bingSearch()/runBingSerp()) steuert die Retry-Notizen — nur wenn
+ *    der (ggf. zweite) Wurf weiterhin filler ist:
+ *    - "attempted": Retry-Note VOR der Filler-Note (die Ratio stammt
+ *      aus dem ZWEITEN Wurf); sauberer zweiter Wurf → keine Note,
+ *      gute Treffer;
+ *    - "skipped": Budget-Note + Filler-Note (Rest-Deadline unter
+ *      BING_RETRY_MIN_REMAINING_MS, kein zweiter Wurf erlaubt).
+ *    Beide Retry-Wortlaute tragen den Regex-Anker „Filler-SERP" von
+ *    ZERO_HIT_DRIFT_RE (provider.ts) — dieselbe Failure-Semantik wie
+ *    die Plain-Filler-Note. Bei canary=drift/0-Treffern nach dem Retry
+ *    behalten Drift/0-Treffer den Vorrang (keine Retry-Note).
  *  3. dropped-Note unverändert (Zifferngrenze-Lookbehind in
  *    ZERO_HIT_DRIFT_RE deckt „10 Treffer … verworfen" ab).
  */
 export function bingDegradeNotes(
 	query: string,
 	res: Pick<BingSearchResponse, "canary" | "results" | "stats">,
+	qsNsRetry: BingQsNsRetry = "none",
 ): string[] {
 	const notes: string[] = [];
 	if (res.canary === "drift") {
@@ -490,7 +507,19 @@ export function bingDegradeNotes(
 		// Treffer sind schon gemeldet; < FILLER_MIN_TITLES Titel ist der
 		// Guard ohnehin nicht urteilbar → serpRelevance judgeable: false).
 		const rel = serpRelevance(query, res.results.map((r) => r.title));
-		if (rel.judgeable && rel.hits * 3 <= rel.checked) {
+		const filler = rel.judgeable && rel.hits * 3 <= rel.checked;
+		// Retry-Notizen (s3): nur wenn der (ggf. zweite) Wurf weiterhin
+		// filler ist — sauberer zweiter Wurf → keine Note (gute Treffer).
+		// „skipped" ist per Konstruktion nur bei Filler gesetzt; die
+		// filler-Abfrage absichert auch den attempted-Fall.
+		if (filler) {
+			if (qsNsRetry === "attempted") {
+				notes.push("bing: Filler-SERP → Retry mit &qs=ns gefahren (max. 1 Wurf)");
+			} else if (qsNsRetry === "skipped") {
+				notes.push(
+					`bing: Filler-SERP → qs=ns-Retry übersprungen (Restbudget < ${BING_RETRY_MIN_REMAINING_MS} ms)`,
+				);
+			}
 			notes.push(
 				`bing: Filler-SERP erkannt (${rel.checked - rel.hits}/${rel.checked} Top-Titel ohne Query-Bezug)`,
 			);
@@ -525,7 +554,7 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
 	});
 
-	const notes = bingDegradeNotes(run.query, res);
+	const notes = bingDegradeNotes(run.query, res, res.qsNsRetry);
 
 	return {
 		// BingResult → SearchResult: strukturell deckungsgleich (position

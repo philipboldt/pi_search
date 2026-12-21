@@ -15,6 +15,7 @@
 | Datei | Inhalt |
 |---|---|
 | [`PLAN-pi-integration.md`](PLAN-pi-integration.md) | Recherche-Doku: Pi-Extension-Integration (SERP + extensions.md-Auswertung) |
+| [`plan-bing-repair.md`](plan-bing-repair.md) | Bing-Filler-Reparatur: s1-Diagnose (Probe-Matrix) → s2-Guard (serp-quality.ts) → s3-qs=ns-Retry → s4-Review (§6 = Implementierungsstand) |
 | [`index.md`](index.md) | Dieses Verzeichnis |
 
 ## Archiv (`docs/archive/`,historie — nicht mehr pflegen)

@@ -1,6 +1,7 @@
 # Plan: Bing-Filler-Reparatur (s1 Diagnose → s2 Guard → s3 Retry → s4 Review)
 
-Stand: 2026-12-21, Diagnose-Step s1. Repo `C:/Users/phili/pi_search`.
+Stand: 2026-12-21, Diagnose-Step s1 — **s2/s3 implementiert (s. §6)**.
+Repo `C:/Users/phili/pi_search`.
 
 ## 0. Symptom (Befund-Legende)
 
@@ -249,3 +250,83 @@ Export: `tokenizeTerms(text): string[]`, `fillerRatio(query, titles): number`,
   fourth/fifth; warmup/recovery/throttle-aware).
 - Logs: /tmp/probe-bing-filler{3..13}.log (Diagnose-Runden).
 - Commit: Plan-Doku + Probe-Skript (s1).
+## 6. Implementierungsstand s3 (2026-12-21)
+
+### s2 — Quality-Guard (Commit 283b223)
+
+- Modul **`src/serp-quality.ts`** (nicht §B-Name `bingQuality.ts` —
+  Browser-/playwright-frei wie urls.ts/consensus.ts): `tokenizeTerms()`
+  (Umlaut-Expansion BEIDE Seiten, Einzeichen-Raus, 28 Stoppwörter DE+EN
+  in expandierter Form, Dedupe), `serpRelevance()` (`{hits, checked,
+  ratio, judgeable}`), `isFillerSerp()`. Schwellwert ganzzahlig:
+  `hits × 3 ≤ checked` — 0/3 UND 1/3 → Filler (s1-Daten: korrekte SERPs
+  ≥ 2/3 in 15/15 Loads, alle 12+ Filler-Loads 0/3).
+- **Kein `filler`-Feld im BingSearchResponse** (Offene Frage 2): die
+  Note baut die extrahierte Pure-Funktion `bingDegradeNotes(query, res)`
+  in src/search.ts (exported) aus `serpRelevance` über die Top-Titel.
+  Note-Wortlaut (Offene Frage 3): `bing: Filler-SERP erkannt (n/3
+  Top-Titel ohne Query-Bezug)` — n = checked − hits.
+- `ZERO_HIT_DRIFT_RE` (provider.ts) um `|Filler-SERP` erweitert →
+  classifyFallback() + outcomeFailureReason() sehen den Filler als
+  Failure; Health-Store ohne Code-Änderung (generischer Threshold 2).
+- Tests: test/serp-quality.test.ts (12, inkl. echter s1-Fixture-Titel)
+  + 1 in test/provider.test.ts.
+
+### s3 — qs=ns-Retry (zweiter Wurf)
+
+- **Ort/Variante wie §D**: Retry in src/bing.ts — `runBingSerp()`
+  (exportiert, Page injizierbar: Verdrahtungstests mit route-
+  Interception; `bingSearch()` bleibt die newPage()/close()-Schale).
+  Ein Wurf = `loadBingSerpAttempt()` (goto → Consent → Wait → Kernel);
+  nach dem ersten Wurf entscheidet `bingQsNsRetryDecision()` (pure,
+  exportiert): Filler (serpRelevance) UND Rest-Deadline ≥
+  `BING_RETRY_MIN_REMAINING_MS` (12 s, §D-Vorschlag; Muster
+  PAGE_BUDGET_FLOOR_MS/ASSIST_RETRY_MIN_REMAINING_MS) → zweiter Wurf
+  auf DERSELBEN Page mit `buildBingUrl(…, { qsNs: true })` (`&qs=ns`).
+  Max 1 Retry; ohne Deadline (Direct-Call) → festes Budget, Retry
+  erlaubt; zweiter Wurf deadline-abgeschnitten → erster Wurf bleibt.
+- **Response-Feld `qsNsRetry: "none" | "attempted" | "skipped"`** —
+  Treffer/Canary/HTML stammen bei "attempted" aus dem zweiten Wurf.
+  Health-Store sieht nur das Endergebnis (§D: ein Run = eine
+  Lane-Bewertung).
+- **Notes** (bingDegradeNotes(), drittes Argument `qsNsRetry`): nur wenn
+  der (ggf. zweite) Wurf weiterhin filler ist — `attempted` → Retry-Note
+  `bing: Filler-SERP → Retry mit &qs=ns gefahren (max. 1 Wurf)` VOR der
+  Filler-Note (Ratio des ZWEITEN Wurfs); `skipped` → Budget-Note
+  `… qs=ns-Retry übersprungen (Restbudget < 12000 ms)` + Filler-Note.
+  Beide Wortlaute tragen den Anker „Filler-SERP" → dieselbe
+  Failure-Semantik. Sauberer zweiter Wurf → keine Note (gute Treffer,
+  Level ok). Drift/0-Treffer nach Retry behalten ihren Vorrang.
+- **Tests**: test/bing-retry.test.ts (8): URL-Bau, Entscheidungs-
+  matrix (filler/clean × Deadline drüber/drunter/ohne), Notizketten,
+  classifyFallback/outcomeFailureReason-Verdrahtung, 4 browserseitige
+  runBingSerp()-Tests mit route-Interception (Filler→Retry→sauber,
+  Budget-Gate skipped, Erstwurf sauber, Filler bleibt).
+
+### News-Vertical (§E): bewusst verworfen (v1)
+
+- s1-Freigabe war konditional („falls der Retry in Live-Tests weiter
+  Filler durchlässt"). Der s3-Live-Smoke (test/debug-bing-smoke.ts,
+  Wegwerf-Skript; Q1 „Elon Musk News" week ×2, Q2 „elon musk spacex
+  fusion" week, Q3 „Elon Musk Tesla Aktie" week, jeweils Broker-Path)
+  lieferte **jeweils korrekte SERPs ohne Retry** (qsNsRetry "none",
+  keine Notes; Q2/Q3 sogar mit Wikipedia/GALA-Treffern unter base —
+  der Fill ist load-abhängig, das Produkt-Regime 1 Nav/Suche sieht
+  ihn selten). Die Bedingung für den Re-Open („Retry lässt Filler
+  durch") ist damit **nicht eingetreten** → §E-Verdict steht:
+  KEINE News-Vertical in v1. Re-Open nur, falls künftige Smokes
+  Filler trotz Retry durchlassen (dann: div.news-card-Kernel, ~30
+  Zeilen, eigener Canary/Degradepfad — s1-Markup-Befund §1f).
+
+### Live-Smoke s3 (Bing-only, kein Google-Budget)
+
+- Direkt-Skript (runBingSerp, Broker-Path): 4 Läufe, alle qsNsRetry
+  "none", notes [] — Q1: Handelsblatt/tagesschau/ZEIT/RND/Google
+  News; Q2+Q3: de-/en-Wikipedia + GALA.
+- pi_search-Tool-Form (`engines: ["bing"]`, timeRange week,
+  cacheTtlMs 0): Bing-Sektion **10/10 relevante Titel**, status ok,
+  keine Notes, ein bing-navigate-Wurf (291 ms Engine-Wall-Time).
+- Der Retry-Pfad selbst ist live nicht über einen Filler-Trigger
+  gelaufen (Filler-Ladung traf in diesen Smokes nicht ein) — er ist
+  browserseitig über route-Interception (test/bing-retry.test.ts)
+  belegt: Filler-Erstwurf → qs=ns-Zweitwurf → korrekte Treffer.
