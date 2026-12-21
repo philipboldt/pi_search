@@ -66,8 +66,17 @@ export function glFromHl(hl: string): string {
  * (Default aus hl abgeleitet) und optional `tbs` aus timeRange.
  * Bewusst google.com + Parameter statt Domain-Umbau auf google.de
  * (Consent-/Redirect-Risiko) — Begründung am SearchOptions.gl.
+ *
+ * R6-Pagination: `start > 0` trägt den Google-`?start=`-Parameter
+ * (Stride 10: start ∈ {10, 20} — src/pagination.ts PAGE_STRIDE).
+ * start 0/fehlend = Seite 1 (Default-Verhalten unverändert).
  */
-export function buildSearchUrl(query: string, hl: string, filters: SearchFilters = {}): string {
+export function buildSearchUrl(
+	query: string,
+	hl: string,
+	filters: SearchFilters = {},
+	start = 0,
+): string {
 	const params = new URLSearchParams({
 		q: query,
 		hl,
@@ -76,6 +85,7 @@ export function buildSearchUrl(query: string, hl: string, filters: SearchFilters
 	});
 	const tbs = timeRangeToTbs(filters.timeRange);
 	if (tbs !== undefined) params.set("tbs", tbs);
+	if (start > 0) params.set("start", String(start));
 	return `https://www.google.com/search?${params.toString()}`;
 }
 

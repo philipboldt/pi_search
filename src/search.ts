@@ -1,7 +1,7 @@
 import { searchLog } from "./log.js";
 import {
 	newPage, warmUpProfile, scheduleIdleClose,
-	getBrowserContext, brokerWasCold, profileHasHistory,
+	getBrowserContext, brokerWasCold, profileHasHistory, handleConsentPage,
 } from "./browser.js";
 import { saveDiagnostics } from "./diagnostics.js";
 import { extractSerpFromDom } from "./parser.js";
@@ -14,7 +14,10 @@ import { startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
 import { PhaseTracker } from "./phases.js";
 import { makeStep } from "./runtime.js";
-import { assertNoCaptchaPage, goToResultsPage, type SearchFilters } from "./navigate.js";
+import { assertNoCaptchaPage, buildSearchUrl, goToResultsPage, type SearchFilters } from "./navigate.js";
+import {
+	clampPages, runPaginationPages, PAGE_EXTRACT_BUDGET_MS,
+} from "./pagination.js";
 import {
 	SERP_READY_CAP_MS, scrollUntilResultsStabilize, waitForSerpReadiness,
 } from "./serp.js";
@@ -270,10 +273,19 @@ async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
 		await navigatePhase(run, page);
 		await serpPhase(run, page);
 		const parsed = await extractPhase(run, page);
-		const goto = await gotoPhase(run, parsed);
+		// R6-Pagination (plan-r6-r8.md Teil 2): options.pages > 1 →
+		// weitere SERP-Seiten per ?start=10/20 (Stride 10) auf
+		// DERSelben Page; Budget-Regel, URL-Dedupe und Page-2+-Degrade
+		// liegen in src/pagination.ts (src/paginatePhase).
+		const paginated = await paginatePhase(run, page, parsed);
+		const goto = await gotoPhase(run, paginated.parsed);
 		// Kombi-Extraktion (L5): die KI-Zusammenfassung kam schon im
 		// selben page.evaluate wie die Treffer (Phase "ai" entfällt).
-		const assembled = await assembleResults(run, page, parsed, goto);
+		// R6: Pagination-Notes (Page-2+-Degrade/Budget-Skip) wandern
+		// vor die buildRunNotes (Reihenfolge = Laufreihenfolge).
+		const assembled = await assembleResults(
+			run, page, paginated.parsed, goto, paginated.notes,
+		);
 		return {
 			results: assembled.results,
 			aiSummary: parsed.aiSummary,
@@ -491,6 +503,70 @@ async function extractPhase(run: SearchRun, page: Page): Promise<ParsedSerp> {
 }
 
 /**
+ * R6-Pagination (plan-r6-r8.md Teil 2): options.pages > 1 → Folge-Seiten
+ * per ?start=10/20 auf DERSelben Page (SERP identischer Query, kein
+ * zweiter Page nötig). Der Loop (Budget-Regel, URL-Dedupe, Page-2+-
+ * Degrade, Early-Stop) lives browserfrei in src/pagination.ts —
+ * hier bleibt die Orchestrierung: loadSerpPage() als echtes
+ * loadPage()-Callback, Tracker/Deadline/step durchgereicht. Die
+ * AI-Overview kommt von Seite 1 (die KI-Antwort ist seiten-unabhängig);
+ * die Degrade-/Budget-Notes kommen als notes-Flanke zurück und
+ * wandern in assembleResults() (vor die buildRunNotes — Reihenfolge
+ * = Laufreihenfolge).
+ */
+async function paginatePhase(
+	run: SearchRun,
+	page: Page,
+	parsed: ParsedSerp,
+): Promise<{ parsed: ParsedSerp; notes: string[] }> {
+	const pages = clampPages(run.options.pages);
+	if (pages < 2) return { parsed, notes: [] };
+	const outcome = await runPaginationPages({
+		pages,
+		numResults: run.numResults,
+		page1: parsed,
+		remainingMs: () => run.deadline.remainingMs(),
+		loadPage: (start) => loadSerpPage(run, page, start),
+		step: run.step,
+		tracker: run.tracker,
+		notePhase: (name) => { run.deadline.notePhase(name); },
+	});
+	return {
+		parsed: {
+			results: outcome.results,
+			aiSummary: parsed.aiSummary,
+			stats: outcome.stats,
+		},
+		notes: outcome.notes,
+	};
+}
+
+/**
+ * Eine Folge-Seite laden + extrahieren (R6): Direkt-Navigation auf die
+ * ?start=…-URL (gleiche Page, Consent ggf. erneut), SERP-Wait mit
+ * Extract-Cap (PAGE_EXTRACT_BUDGET_MS oder Rest-Budget — eine sparse
+ * Seite soll die Suche nicht verbrennen), danach ein Extraction-
+ * Rundlauf. Leere Seite (Wall/Captcha/keine weiteren Treffer) → Wurf:
+ * der Loop in pagination.ts degradiert ihn zur Status-Note.
+ */
+async function loadSerpPage(run: SearchRun, page: Page, start: number): Promise<ParsedSerp> {
+	const url = buildSearchUrl(run.query, run.hl, searchFiltersOf(run.options), start);
+	await page.goto(url, { waitUntil: "domcontentloaded" });
+	await handleConsentPage(page);
+	const waitCap = run.deadline.phaseCap(PAGE_EXTRACT_BUDGET_MS);
+	try {
+		await page.waitForSelector("#search, #rso", { timeout: Math.max(1, waitCap) });
+	} catch {
+		// Wall/Captcha/slow: der Extract gibt der Seite letzte Chance.
+	}
+	const parsed = await page.evaluate(extractSerpFromDom);
+	if (parsed.results.length === 0) {
+		throw new GoogleSearchError("0 Treffer extrahiert (Wall oder keine weiteren Treffer)");
+	}
+	return parsed;
+}
+
+/**
  * Phase "goto-phase1": /goto-Auflösung node-seitig (resolveGoto.ts,
  * L6: reines Sofort-Fragen). 302er werden gefangen, alles andere wandert
  * non-blocking in den Deferred-Job. Phase-1-Cap (L4): min.
@@ -531,22 +607,29 @@ async function assembleResults(
 	page: Page,
 	parsed: ParsedSerp,
 	goto: GotoResolution,
+	/** R6: Pagination-Notes (Page-2+-Degrade/Budget-Skip) — voran. */
+	extraNotes: string[] = [],
 ): Promise<{ results: SearchResult[]; notes: string[] }> {
 	const results = mapParsedResults(parsed.results, run.numResults, goto.map);
 
 	// Note-Rechnung (S2/V2): die reine Liste lives in status.ts
 	// buildRunNotes() (Fachlogik, browserfrei — reine Verschiebung).
+	// R6: Pagination-Notes stehen vorn (Laufreihenfolge: Pagination
+	// läuft vor Goto/Extraktions-Notes).
 	// Die 0-Treffer-Diagnose BLEIBT hier: der SERP-Präsenz-Check ist
 	// browserhaltig (page.locator) — SERP da → Zero-Hit-Note als letzte
 	// Note anhängen; kein SERP → Wurf.
-	const notes = buildRunNotes({
+	const notes = [
+		...extraNotes,
+		...buildRunNotes({
 		cutPhase: run.deadline.cutPhase,
 		gotoHrefs: goto.hrefs,
 		gotoResolved: goto.map.size,
 		gotoPending: goto.resolved.pending.length,
 		dropped: parsed.stats.dropped,
 		canaryDrift: parsed.stats.canary === "drift",
-	});
+		}),
+	];
 	if (results.length === 0) {
 		const serpPresent =
 			(await page.locator("#search, #rso").count()) > 0 ||

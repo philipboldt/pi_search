@@ -56,7 +56,7 @@ interface RawResult {
  * wie viele Einträge gesammelt/verworfen wurden und wie die
  * /goto-Auflösung lief.
  */
-interface ParseStats {
+export interface ParseStats {
 	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
 	entries: number;
 	/**
@@ -534,4 +534,16 @@ export interface SearchOptions {
 	 * Fallback ["google"] mit Status-Note (src/engines.ts parseEngines).
 	 */
 	engines?: EngineId[];
+	/**
+	 * Seiten, die gefahren werden (R6, plan-r6-r8.md Teil 2): 1–3,
+	 * Default 1 (Opt-in — kein Auto-Upgrade bei numResults > 10,
+	 * Deadline-Risiko). pages > 1 lädt weitere SERP-Seiten per
+	 * `?start=`10/20…` (Stride 10) auf DERSelben Page; URL-Dedupe über
+	 * Seiten (src/urls.ts canonicalUrl); Budget-Regel: nächste Seite nur
+	 * attempted, wenn Rest-Budget >= 2 s (PAGE_BUDGET_FLOOR_MS) — sonst
+	 * Teilergebnis mit Status-Note; Page-2+-Fehler degradiert (Note
+	 * statt Wurf). Google-only (src/pagination.ts; DDG/Bing bleiben
+	 * Seite-1-only). Vorschlag: pages: 2, wenn numResults > 10.
+	 */
+	pages?: number;
 }

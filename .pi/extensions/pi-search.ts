@@ -107,6 +107,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			"Pass timeRange: 'day' for fresh news (last 24 h, Google tbs=qdr:d), also 'week'/'month'/'year' for a wider time window; without it, legacy articles can dominate news queries.",
 			"Pass engines: ['google', 'duckduckgo'] to pi_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
 			"Pass engines: ['google', 'bing'] (or any combination of 'google'/'duckduckgo'/'bing') to add Bing as a further parallel source; like DuckDuckGo, Bing provides no AI Overview — only the google section has aiSummary.",
+			"Pass pages: 2 when numResults > 10 (R6-Pagination): loads the second SERP page via ?start=10 on the same page with cross-page URL dedupe; the next page is only attempted if the deadline budget allows (≥2 s remaining), otherwise a partial result with a status note is returned. Google-only — DDG/Bing stay single-page.",
 		],
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
