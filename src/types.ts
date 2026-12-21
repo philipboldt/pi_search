@@ -542,10 +542,12 @@ export interface SearchOptions {
 	gl?: string;
 	/**
 	  * Engines to run in parallel (D2, plan-ddg-parallel.md; Bing added:
-	  * plan-bing-ddg-ai.md):
-	  *  - Default / missing: ["google"] (backward compatibility),
-	  *  - ["google", "duckduckgo"] resp. ["google", "bing"]: both runs in
-	  *    parallel via Promise.allSettled (src/engines.ts), each with its
+	  * plan-bing-ddg-ai.md; engine-switch change):
+	  *  - Default / missing: ["google", "duckduckgo", "bing"] — all three
+	  *    run in parallel (src/engines.ts DEFAULT_ENGINES); this option is
+	  *    the SWITCH to narrow down to one or more engines, e.g.
+	  *    ["google"] for Google alone.
+	  *  - Runs go in parallel via Promise.allSettled, each with its
 	  *    own page; Google remains the reference engine (top-level + throw
 	  *    on failure), DDG/Bing failure only degrades (status note).
 	  *  - Without google the reference rule applies: first element of the
@@ -553,7 +555,8 @@ export interface SearchOptions {
 	  *  - The Bing section can (like Google) carry the aiSummary slot, but
 	  *    provides null/omitted for now.
 	  * Duplicates and unknown values are filtered; empty after filtering →
-	  * fallback ["google"] with status note (src/engines.ts parseEngines).
+	  * fallback DEFAULT_ENGINES with status note (src/engines.ts
+	  * parseEngines).
 	 */
 	engines?: EngineId[];
 	/**
@@ -593,4 +596,101 @@ export interface SearchOptions {
 	  *    carries foundIn (the delivering engines).
 	 */
 	ranking?: RankingMode;
+}
+
+// ---------------------------------------------------------------------------
+// Search statistics (per-search stats, JSONL): one SearchStatsEntry per
+// search run — written by the tool/command path (src/stats.ts, appended to
+// the stats JSONL under the cache dir), read back by the reader tool. The
+// `id` links the entry to the cache/snapshot directory of the same search.
+// ---------------------------------------------------------------------------
+
+/**
+  * One measured entry per search run (JSONL append). Records the query +
+  * the effective parameters, the cache-hit decision, the per-engine
+  * outcomes and the top results — basis for per-engine success rates,
+  * latency and captcha/wall statistics.
+  */
+export interface SearchStatsEntry {
+	/** ISO-8601 timestamp of the search START (before the cache check). */
+	ts: string;
+	/** Short random id (8 hex chars) — links the entry to the cache/snapshot dir of the same search. */
+	id: string;
+	/** Origin of the search: "tool" = pi_search tool call, "command" = /psearch. */
+	source: "tool" | "command";
+	/** The raw query as asked (untrimmed of engine-side decorations). */
+	query: string;
+	/** Effective parameters of the search (after option normalization). */
+	params: {
+		/** Maximum number of results (default 5). */
+		numResults: number;
+		/** Engines configured for the run (after parseEngines filtering). */
+		engines: EngineId[];
+		/** Ranking mode of the top-level results (R8). */
+		ranking: RankingMode;
+		/** Time filter of the run (absent when no filter was set). */
+		timeRange?: TimeRange;
+		/** Stealth/navigation mode (L3). */
+		stealth: StealthMode;
+	};
+	/** True when a stored response was served from the cache (no live search). */
+	cacheHit: boolean;
+	/**
+	  * Per-engine outcome (Partial<Record<…>>: only the engines that ACTUALLY
+	  * ran carry an entry — e.g. google-only runs, engine-health cooldown
+	  * skips, fallback chain misses).
+	  */
+	perEngine: Partial<
+		Record<
+			EngineId,
+			{
+				/** Engine was launched (run started; false = skipped, e.g. cooldown). */
+				ran: boolean;
+				/** ≥1 result parsed in the run. */
+				ok: boolean;
+				/** Number of results parsed by this engine. */
+				resultCount: number;
+				/**
+				  * AI summary outcome: "yes" = summary delivered, "no" = none
+				  * (query had no AI Overview); null ONLY for engines that
+				  * cannot provide one at all (DDG SERP, Bing).
+				  */
+				aiSummary: "yes" | "no" | null;
+				/**
+				  * Quality level of the engine run — same spelling as
+				  * SearchStatus.level (classifyStatus(), src/status.ts is SSOT:
+				  * "ok" | "degraded"), extended by "error" for the throw paths
+				  * (engine runner threw — captcha/wall, navigation failure).
+				  */
+				status: "ok" | "degraded" | "error";
+				/** Wall time of this engine run in milliseconds. */
+				wallTimeMs: number;
+				/** True when a captcha/anomaly wall (or Turnstile) was detected. */
+				captcha: boolean;
+				/**
+				  * Phase breakdown of the engine run (PhaseTiming.name → ms),
+				  * capped at the TOP-5 phases by duration.
+				  */
+				phaseMs?: Record<string, number>;
+			}
+		>
+	>;
+	/**
+	  * Top results of the final (reference/consensus) list — capped at
+	  * MAX: 10 entries. `foundIn` only set in consensus ranking mode.
+	  */
+	topResults: {
+		/** Position in the result list, starting at 1. */
+		position: number;
+		/** Target URL of the result. */
+		url: string;
+		/** Domain of the URL (e.g. "www.example.com"). */
+		domain: string;
+		/** Delivering engines (consensus mode only; see SearchResult.foundIn). */
+		foundIn?: EngineId[];
+	}[];
+	/** Wall time of the whole search (cache check → response) in milliseconds. */
+	wallTimeMs: number;
+	/** True when the search ended on an error path (throw instead of partial result). */
+	failed?: boolean;
 }
