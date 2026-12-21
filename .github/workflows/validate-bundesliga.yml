@@ -1,25 +1,25 @@
 name: Validate Bundesliga
 
-# Manuell ausgelöste Live-Validierung: 1 News-Suche pro Team der 1.
-# Bundesliga (18 Suchen, gestaggert parallel), Parser-Checks + Wall-Time-
-# Report, Artefakt test-artifacts/bundesliga-validation.json.
+# Manually triggered live validation: 1 news search per 1. Bundesliga
+# team (18 searches, staggered in parallel), parser checks + wall-time
+# report, artifact test-artifacts/bundesliga-validation.json.
 #
-# Braucht echten Chrome: der Code startet zuerst channel: "chrome"
-# (Playwright-Broker-Pfad) und fällt auf Playwright-Chromium zurück —
-# `playwright install --with-deps chrome` liefert beides (Chromium als
-# Abhängigkeit + System-Libs). Headless: CI hat keinen sichtbaren
-# Browser, GOOGLESEARCH_HEADLESS=1 ist explizit gesetzt ( Headless ist
-# im Code ohnehin der Default; =0 schaltet auf headed zurück).
+# Needs real Chrome: the code first tries channel: "chrome"
+# (Playwright broker path) and falls back to Playwright Chromium —
+# `playwright install --with-deps chrome` delivers both (Chromium as a
+# dependency + system libs). Headless: CI has no visible browser,
+# GOOGLESEARCH_HEADLESS=1 is set explicitly (headless is the code's
+# default anyway; =0 switches back to headed).
 
 on:
   workflow_dispatch:
     inputs:
       stagger:
-        description: "Stagger pro Suche in ms (0 = alles gleichzeitig)"
+        description: "Stagger per search in ms (0 = everything at once)"
         required: false
         default: "1500"
       serial:
-        description: "Serial-Modus (Legacy: ein Team nach dem anderen)"
+        description: "Serial mode (legacy: one team after the other)"
         type: boolean
         required: false
         default: false
@@ -31,10 +31,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -42,8 +42,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Echter Chrome + System-Abhängigkeiten (Headless-Lane braucht
-      # dieselben Libs wie headed; --with-deps holt sie mit).
+      # Real Chrome + system dependencies (the headless lane needs the
+      # same libs as headed; --with-deps pulls them along).
       - name: Install Chrome (Playwright)
         run: npx playwright install --with-deps chrome
 
@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload validation artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: bundesliga-validation
           path: test-artifacts/bundesliga-validation.json

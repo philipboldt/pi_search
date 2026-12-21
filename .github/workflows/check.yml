@@ -1,9 +1,10 @@
 name: Check
 
-# Quality Gate für jeden Push/PR auf master: lint + typecheck (beide
-# Tsconfigs) + Unit-Tests + Offline-Tests (Parser gegen gespeicherten
-# Snapshot). Braucht KEINEN Browser — die Live-/Browser-Lane ist der
-# manuelle validate-bundesliga-Workflow.
+# Quality gate for every push/PR on master: lint + typecheck (both
+# tsconfigs) + unit tests + offline tests (parser against a stored
+# snapshot). The unit tests DO launch a browser (stealth/broker lanes),
+# so the runner needs Playwright's Chromium installed; live Google is
+# only hit by the final test:offline smoke (tolerant by design).
 
 on:
   push:
@@ -18,18 +19,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      # Node 22+: tsx 4.x/Node ≥22 im Projekt-Umfeld; npm-Cache aus
-      # package-lock.json (npm ci setzt es voraus).
+      # Node 22+: tsx 4.x/Node ≥22 in the project environment; npm cache
+      # from package-lock.json (npm ci requires it).
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      # Playwright browser binaries (the unit tests launch Chromium via
+      # the broker path; headless shell included). --with-deps pulls the
+      # system libraries too.
+      - name: Install Chromium (Playwright)
+        run: npx playwright install --with-deps chromium
 
       - name: Lint + Typecheck + Tests
         run: npm run check
