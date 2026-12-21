@@ -100,6 +100,18 @@ src/
                    (Default ["google"], Dedupe/Filter) + orchestrateEngines()
                    (Promise.allSettled, Sektions-Merge, Referenz-/Degrade-
                    Regeln — browser-frei, mit Stub-Runnern testbar)
+  provider.ts      SearchProvider-Interface + Provider-Plan (Cooldown-Skips)
+                   + Fallback-Kette (R8): classifyFallback()/runFallbackChain()
+                   (bing → duckduckgo), Gewichte — browser-frei
+  health.ts        Engine-Health-Cooldowns (R8): Failure-Zählung pro Engine
+                   (generisch 2 / google 6 → 10 min Cooldown), Persistenz
+                   `.cache/engine-health.json` — browser-frei
+  consensus.ts     Consensus-Ranking (R8): Engine-Sektionen per canonicalUrl
+                   mergen, Score = Gewichtssumme + Consensus-Bonus,
+                   foundIn je Treffer — browser-frei
+  pagination.ts    SERP-Pagination (R6): ?start=10/20-Loop mit Budget-Regel,
+                   URL-Dedupe und Page-2+-Degrade — browser-frei
+  urls.ts          URL-Normalisierung (canonicalUrl) für Dedupe (R6/R8)
   duckduckgo.ts    DDG-Engine: duckDuckGoSearch() — eigener Page auf
                    html.duckduckgo.com/html/, Klartext-Ziel-URLs (uddg-Decode
                    im Parser), eigener PhaseTracker mit `ddg-`-Präfix
@@ -314,6 +326,70 @@ npm run test:triple-parallel   # google + duckduckgo + bing parallel
 npx tsx tools/test-triple-parallel.ts "Deine Anfrage" [--cache <ms>]
 ```
 
+## Pagination, Fallback & Consensus (R6/R8)
+
+Drei additiv geschaltete Bausteine (Plan:
+[`docs/archive/plan-r6-r8.md`](docs/archive/plan-r6-r8.md)), Defaults bleiben
+rückwärtskompatibel:
+
+**Pagination (R6)** — Google rendert ~10 Treffer/Seite und ignoriert `num`;
+`pages: 2` lädt die Folge-Seite per `?start=10` auf derselben Page (Stride 10,
+`pages` 1–3, Default 1 = Opt-in):
+
+```ts
+pages?: number   // 1–3; >1 = ?start=10/20-Folge-Seiten (Google-only)
+```
+
+- **URL-Dedupe über Seiten** via `canonicalUrl()` (`src/urls.ts`; www-/
+  Trailing-Slash-Varianten zählen einmal; URL-lose Treffer bleiben erhalten)
+- **Budget-Regel**: nächste Seite nur attempted, wenn Rest-Budget ≥ 2 s
+  (`PAGE_BUDGET_FLOOR_MS`) — sonst Teilergebnis mit Status-Note
+- **Degrade statt Wurf**: Page-2+-Fehler (Wall/Captcha/leere Seite) wird zur
+  Status-Note `pagination: Seite <n> fehlgeschlagen (<Grund>)`; DDG/Bing
+  bleiben Seite-1-only
+- Empfehlung im Tool-Guideline: `pages: 2`, wenn `numResults > 10`
+
+**Fallback-Auto-Switch + Engine-Health-Cooldowns (R8)** — fällt die
+Referenz-Engine aus (google wirft — Captcha/Wall — oder liefert 0 Treffer/
+Selector-Drift), läuft die Fallback-Kette **bing → duckduckgo** im Rest-Budget;
+der erste Nachlauf mit ≥1 Treffer wird neue Referenz (Status-Note
+`fallback: <ref> → <new> (<Grund>)` statt Wurf; eine Sektion mit Treffern
+wird ohne zweiten Lauf promoted):
+
+```ts
+fallback?: boolean   // Default: true, wenn google konfiguriert;
+                     // false = bisheriger harter Wurf-Pfad (Vergleichsläufe)
+```
+
+Jede Engine-Fahrt (Parallellauf UND Nachlauf) wird per `runProvider()`
+health-recorded: Wurf oder 0 Treffer/Drift → Failure (reine Deferred-Notes
+zählen nicht); Threshold erreicht (generisch 2, google 6) → 10-min-Cooldown,
+Cooldown-übersprungene Engines werden vor dem Lauf geskippt (Status-Note
+`engine-health: <id> im Cooldown übersprungen`). Persistenz:
+`.cache/engine-health.json` überlebt Pi-Neustarts (`.cache/` ist gitignored).
+
+**Consensus-Ranking (R8)** — `ranking: 'consensus'` merged die
+Engine-Sektionen zu einer konsensus-gewichteten Top-Level-Liste:
+
+```ts
+ranking?: "reference" | "consensus"   // Default "reference"
+```
+
+- Bucket per `canonicalUrl()`; Score = Gewichtssumme (google 10 / bing 3 /
+  ddg 2) + Consensus-Bonus `(n−1)×2` — multi-engine-Treffer rutschen nach vorn
+- Domain-Cap (max. 2/Domain) als Reorder-Pass NACH dem Scoring
+- Jeder Treffer trägt `foundIn: EngineId[]`; stabilster Tiebreak
+  google > bing > duckduckgo; die Per-Engine-Sektionen bleiben unverändert
+
+**`/psearch`-Flags** (ergänzend zur Engine-Syntax):
+
+```
+/psearch <query> +page2        # SERP-Seite 2 (?start=10), URL-Dedupe (R6)
+/psearch <query> +page3        # SERP-Seite 3 (R6)
+/psearch <query> +all +consensus   # konsensus-gewichtetes Top-Level-Ranking (R8)
+/psearch <query> +all +nofallback  # Fallback-Auto-Switch aus — harter Wurf-Pfad (R8)
+```
+
 ## DuckDuckGo-AI-Suche (`pi_ai_search`, engine: duckduckgo)
 
 `pi_ai_search` hat einen `engine`-Parameter (`"google"` Standard |
@@ -370,7 +446,10 @@ gesamt – LRU nach letztem Zugriff/Speichern). Dadurch:
 - **Response-Cache (Standard an, 24 h TTL)**: `googleSearch(query)` liefert
   eine gespeicherte Response ≤ 24 h alt direkt aus, **ohne Google-Besuch**.
   Überschreibbar per `cacheTtlMs` (ms); `0` = immer frisch suchen.
-  Das Tool `pi_search` nimmt `cacheTtlMs` ebenfalls direkt an.
+  Das Tool `pi_search` nimmt `cacheTtlMs` ebenfalls direkt an. Caveat: ein
+  Consensus-Lauf (`ranking: 'consensus'`) speichert die gerankte Liste als
+  Snapshot — der Cache-Hit liefert sie auch an spätere Referenz-Aufrufe
+  derselben Query (Vergleichsläufe mit `cacheTtlMs: 0` fahren frisch).
 - **Deferred-Upgrade**: waren bei einer Suche /goto-Tokens „gehalten“
   (Reifezeit ~60 s), löst ein Hintergrund-Job sie nach und schreibt die
   Deep-Links per `upgradeSnapshot()` ins Cache-JSON – der nächste Cache-Hit

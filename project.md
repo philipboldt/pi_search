@@ -652,9 +652,9 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 | R3 | **Selector-Canary**: `div.yuRUbf`/`a[jsname=UWckNb]`-Vorhandensein als Drift-Assertion (Live-Test + Validator) + Snippet-Fallback-Liste `VwiC3b, div.s, div.ITZIwc, span.aCOpRe` | cloro + crawl4ai | ✅ |
 | R4 | **Host-abgeleiteter Fingerprint**: echte System-UA/Platform statt generischer Chrome-Werte (Viewport-Jitter gibt's schon) | web-agent-master | ☐ |
 | R5 | **AI-Overview-Quellen strukturiert**: Quellen = Button + UUID → HTML-Kommentar; `sources[]` mit label/url/domain extrahieren | cloro + uij3798 | ☐ |
-| R6 | **Pagination** via `?start=10` mit URL-Dedupe (Google ignoriert `num` und rendert ~10/Seite) | pi-webaio | ☐ |
+| R6 | **Pagination** via `?start=10` mit URL-Dedupe (Google ignoriert `num` und rendert ~10/Seite) — erledigt (`src/pagination.ts` + `src/urls.ts`; `options.pages` 1–3, Budget-Regel 2 s Floor, Page-2+-Degrade statt Wurf; DDG/Bing bleiben Seite-1-only) | pi-webaio | ✅ |
 | R7 | **CDP-Broker-Daemon**: geteilter Browser-Prozess statt Start-pro-Lauf; Cold-Start messbar machen — erledigt in S1–S2 (`src/broker.ts` + `tools/broker.ts`, broker-first mit Fallback; Betrieb s. §9) | pi-webaio | ✅ |
-| R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag automatisch degradieren — die Runner-Kandidaten existieren (DDG D1, Bing A3; beide als parallele Engines live), offen bleiben Auto-Switch, Consensus-Ranking + Engine-Health-Cooldowns | pi-webaio | ☐ |
+| R8 | **Fallback-Provider** hinter `SearchProvider`-Interface: bei Wall/Captcha-Fehlschlag automatisch degradieren — erledigt (`src/provider.ts` + `src/health.ts` + `src/consensus.ts`): Auto-Switch (bing → ddg, `options.fallback`, Default an wenn google konfiguriert), Engine-Health-Cooldowns mit Persistenz (`.cache/engine-health.json`, generisch 2 Failures / google 6 → 10 min), Consensus-Ranking (`options.ranking: 'consensus'`, Score = Gewichtssumme + Consensus-Bonus, `foundIn` je Treffer) | pi-webaio | ✅ |
 
 ### P1 — Robustheit gegen Googles Walls
 - [x] Graceful Degrade (=R1)
@@ -668,11 +668,11 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 
 ### P2 — Ausfallsicherheit
 - [x] Selector-Canary + Fallback-Liste (=R3)
-- [ ] Fallback-Provider (=R8, groß — Runner DDG/Bing existieren; Auto-Switch/Consensus/Cooldowns offen)
+- [x] Fallback-Provider (=R8 — Auto-Switch, Consensus-Ranking + Engine-Health-Cooldowns erledigt, `docs/archive/plan-r6-r8.md`)
 
 ### P3 — Tiefe
 - [ ] AI-Overview-`sources[]` (=R5)
-- [ ] Pagination (=R6)
+- [x] Pagination (=R6, `options.pages`/`+page2`/`+page3`)
 - [x] CDP-Broker (=R7, erledigt in S1–S2 — Latenz tat weh: Sub-30s-Ziel)
 
 ### P4 — Betrieb
@@ -680,12 +680,18 @@ Artefakte: `.cache/google/<query-slug>/<ts>.{html,json}`,
 - [x] **Benchmark-Disziplin**: `npm run bench:latency` (p50/p95, Cold vs.
   Warm via `--cold`, `--samples N`, `--deadline MS`; L1/L7 — Betrieb s. §9,
   Messergebnis s. §7.4 „Nachzug") (Vorbild `bench:google-cdp`).
-- [ ] **CI-Kette**: `npm run check` als Pre-Commit-Hook oder GitHub Action;
-  `validate:bundesliga` als manuell ausgelöster Workflow.
+- [x] **CI-Kette**: `npm run check` als GitHub Action (`.github/workflows/
+  check.yml`, Push/PR auf master, Node 22, ohne Browser-Lane);
+  `validate:bundesliga` als manuell ausgelöster Workflow
+  (`.github/workflows/validate-bundesliga.yml`, `workflow_dispatch` mit
+  `stagger`/`serial`-Inputs, Report als Artifact).
 
 ---
 
-*Stand: V8-Abschluss + Merge (2026-12-18, `master`: Refactoring v2 V1–V8
+*Stand: R6 + R8 + CI (2026-12-21, `master`: Pagination, SearchProvider/
+Fallback/Consensus/Engine-Health-Cooldowns und CI-Kette erledigt — §11 R6/R8
+✅, P2/P3/P4-Zahlen angekreuzt; `docs/archive/plan-r6-r8.md`);
+davor V8-Abschluss + Merge (2026-12-18, `master`: Refactoring v2 V1–V8
 erledigt — `status.ts`/`goto.ts`/`lifecycle.ts`/`runtime.ts`/`domKernel.ts`,
 Abschluss-Smoke grün); davor Doku-Triage V7 (Architektur auf den V-Stand
 gezogen, erledigte Pläne → `docs/archive/`);
