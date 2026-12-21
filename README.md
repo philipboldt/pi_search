@@ -27,12 +27,20 @@ Two tools are available for the agent:
 ## Install
 
 ```bash
+git clone https://github.com/philipboldt/pi_search.git
+cd pi_search
 npm install
 npm run install:extension
 ```
 
-That registers the extension globally in `~/.pi/agent/settings.json`. Chrome is
-managed automatically — a warm broker keeps searches fast (p50 ≈ 4 s).
+The installer doesn't copy anything — it registers the extension in
+`~/.pi/agent/settings.json`, so Pi runs it straight from the clone (no drift:
+edit the repo, restart Pi, done). Chrome is managed automatically — a warm
+broker keeps searches fast (p50 ≈ 4 s).
+
+> Moving or deleting the clone later? Remove the entry from
+> `~/.pi/agent/settings.json` ("extensions") and re-register, or just re-run
+> `npm run install:extension` from the new location.
 
 ## Usage
 
