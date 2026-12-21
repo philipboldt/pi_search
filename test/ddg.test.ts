@@ -1,16 +1,16 @@
 /**
- * DDG-Parser-Tests (Schritt D1, plan-ddg-parallel.md): der page.evaluate-
- * Kernel extractDdgSerp gegen gespeicherte DDG-SERP-Fixtures — headless
- * Chromium + setContent, kein DDG-Besuch (Muster wie test/parser.test.ts).
+ * DDG parser tests (step D1, plan-ddg-parallel.md): the page.evaluate
+ * kernel extractDdgSerp against stored DDG SERP fixtures — headless
+ * Chromium + setContent, no DDG visit (pattern like test/parser.test.ts).
  *
  * Fixtures:
- *  - ddg-serp.html:         ECHTES html.duckduckgo.com/html/-SERP (Query
- *                           „titanic cast", live gesichert, 10 Treffer).
- *  - ddg-serp-ads.html:     synthetisch (nachgebaut nach dem verifizierten
- *                           Live-Markup): 2 organisch + 2 Ad-Blöcke
- *                           (result--ad-Klasse bzw. nur Badge-Text).
- *  - drift-Canary:          leeres/zerstörtes HTML inline (Anomaly-
- *                           Challenge-Variante: keine .result-Blöcke).
+ *  - ddg-serp.html:         REAL html.duckduckgo.com/html/ SERP (query
+ *                           „titanic cast", saved live, 10 results).
+ *  - ddg-serp-ads.html:     synthetic (rebuilt after the verified
+ *                           live markup): 2 organic + 2 ad blocks
+ *                           (result--ad class resp. badge text only).
+ *  - drift-Canary:          empty/destroyed HTML inline (anomaly-
+ *                           challenge variant: no .result blocks).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, "fixtures", "ddg-serp.html");
 const FIXTURE_ADS = path.join(__dirname, "fixtures", "ddg-serp-ads.html");
 
-/** Headless-Browser + Page für Fixture-Extraktionen (file://-Navigation). */
+/** Headless browser + page for fixture extractions (file:// navigation). */
 async function evalFixture(
 	t: { after(cb: () => void | Promise<void>): void },
 	fixture: string,
@@ -31,8 +31,8 @@ async function evalFixture(
 	const browser = await chromium.launch({ headless: true });
 	const page = await browser.newPage();
 	t.after(() => browser.close());
-	// domcontentloaded statt load: das echte SERP-Fixture referenziert
-	// externe DDG-Assets (Fonts/favicon), die „load“ hochziehen können.
+	// domcontentloaded instead of load: the real SERP fixture references
+	// external DDG assets (fonts/favicon) that can drag „load" up.
 	await page.goto("file:///" + fixture.replace(/\\/g, "/"), {
 		waitUntil: "domcontentloaded",
 	});
@@ -42,22 +42,22 @@ async function evalFixture(
 test("DDG-Parser: echtes SERP-Fixture — 10 Treffer, uddg-Redirects dekodiert", async (t) => {
 	const { results, stats } = await evalFixture(t, FIXTURE);
 
-	// Live-Fixture hat 10 organische Treffer (Query „titanic cast").
+	// Live fixture has 10 organic results (query „titanic cast").
 	assert.equal(results.length, 10, `Erwartet 10 Treffer, bekommen: ${results.length}`);
 	assert.equal(stats.entries, 10, `stats.entries: ${stats.entries}`);
 	assert.equal(stats.ads, 0, "Fixture ohne Ads → stats.ads muss 0 sein");
 	assert.equal(stats.dropped, 0, `stats.dropped: ${stats.dropped}`);
 	assert.equal(stats.canary, "ok", "Canary muss ok sein (.result-Anker vorhanden)");
 
-	// Treffer 1: IMDb-Fullcredits — uddg-Redirect muss zu Klartext werden.
+	// Result 1: IMDb fullcredits — uddg redirect must turn into plaintext.
 	const first = results[0]!;
 	assert.equal(first.title, "Titanic (1997) - Full cast & crew - IMDb");
 	assert.equal(first.url, "https://www.imdb.com/title/tt0120338/fullcredits/");
 	assert.match(first.snippet, /Leonardo DiCaprio plays Jack Dawson/);
-	// <b>-Markierung im Snippet: nur Text, keine Tags.
+	// <b> marking in the snippet: text only, no tags.
 	assert.ok(!first.snippet.includes("<b>"), "Snippet darf keine Markup-Tags enthalten");
 
-	// Alle URLs: dekodiert (kein uddg-Rest), eindeutig, extern.
+	// All URLs: decoded (no uddg remainder), unique, external.
 	for (const r of results) {
 		assert.match(r.url, /^https?:\/\//, `URL muss Klartext sein: ${r.url}`);
 		assert.ok(!r.url.includes("uddg"), `uddg-Rest in URL: ${r.url}`);
@@ -67,7 +67,7 @@ test("DDG-Parser: echtes SERP-Fixture — 10 Treffer, uddg-Redirects dekodiert",
 	const urls = results.map((r) => r.url);
 	assert.equal(new Set(urls).size, urls.length, "URLs müssen eindeutig sein");
 
-	// Spot-Check bekannter Fixture-Treffer.
+	// Spot-check of known fixture results.
 	const titles = results.map((r) => r.title);
 	assert.ok(titles.includes("Titanic (1997 film) - Wikipedia"), "Wikipedia-Treffer fehlt");
 	assert.ok(titles.some((title) => title.includes("Hollywood Reporter")), "THR-Treffer fehlt");
@@ -76,7 +76,7 @@ test("DDG-Parser: echtes SERP-Fixture — 10 Treffer, uddg-Redirects dekodiert",
 test("DDG-Parser: Ad-Blöcke werden aussortiert und gezählt (result--ad + Badge)", async (t) => {
 	const { results, stats } = await evalFixture(t, FIXTURE_ADS);
 
-	// 4 Blöcke im DOM, 2 Ads (result--ad-Klasse + Badge-Text), 2 organisch.
+	// 4 blocks in the DOM, 2 ads (result--ad class + badge text), 2 organic.
 	assert.equal(stats.entries, 4, `stats.entries: ${stats.entries}`);
 	assert.equal(stats.ads, 2, `stats.ads: ${stats.ads} (erwartet 2)`);
 	assert.equal(stats.dropped, 0, `stats.dropped: ${stats.dropped}`);
@@ -88,7 +88,7 @@ test("DDG-Parser: Ad-Blöcke werden aussortiert und gezählt (result--ad + Badge
 		"Titanic (1997) - Full cast & crew - IMDb",
 		"Titanic (1997 film) - Wikipedia",
 	]);
-	// Kein Ad-Link darf durchrutschen.
+	// No ad link may slip through.
 	assert.ok(!results.some((r) => r.url.includes("hosting.example")), "Ad-URL muss aussortiert sein");
 	assert.ok(results.every((r) => r.snippet.length > 0), "Organische Treffer sollten Snippets haben");
 });
@@ -98,15 +98,15 @@ test("DDG-Parser: drift-Canary bei leerem/zerstörtem SERP (Anomaly-Challenge)",
 	const page = await browser.newPage();
 	t.after(() => browser.close());
 
-	// Variante 1: komplett leeres Dokument.
+	// Variant 1: completely empty document.
 	await page.setContent("<!DOCTYPE html><html><head></head><body></body></html>");
 	let parsed = await page.evaluate(extractDdgSerp);
 	assert.equal(parsed.results.length, 0, "Leeres Dokument → 0 Treffer");
 	assert.equal(parsed.stats.entries, 0, "Leeres Dokument → entries 0");
 	assert.equal(parsed.stats.canary, "drift", "Leeres Dokument → canary drift");
 
-	// Variante 2: Anomaly-Challenge-Hülle (Text ohne .result-Blöcke —
-	// das liefert der gedrosselte Endpoint statt des SERP).
+	// Variant 2: anomaly-challenge shell (text without .result blocks —
+	// that is what the throttled endpoint serves instead of the SERP).
 	await page.setContent(
 		"<html><body><p>If this persists, please email us. " +
 			"Our support email includes an anonymized error code.</p></body></html>",

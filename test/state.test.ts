@@ -1,11 +1,11 @@
 /**
- * Reset-Semantik von src/state.ts (R6):
- *  - Cold-Start-Flag: Default false, Setter wirkt, Reset stellt her.
- *  - Shutdown-Hooks: erste Registrierung wirkt, Doppel-Registrierung ist
- *    ein No-Op (Listener-Count unverändert), Reset entfernt die Listener
- *    (removeListener) UND das Idempotenz-Flag (Neu-Registrierung möglich).
- *  - Idle-Close-Timer: Reset/arm verwerfen den laufenden Timer (mit
- *    gemockten Timers prüfbar, ohne echte Wartezeit).
+ * Reset semantics of src/state.ts (R6):
+ *  - Cold-start flag: default false, setter works, reset restores it.
+ *  - Shutdown hooks: first registration takes effect, duplicate
+ *    registration is a no-op (listener count unchanged); reset removes the
+ *    listeners (removeListener) AND the idempotency flag (re-registration).
+ *  - Idle-close timer: reset/clear discard the running timer (verifiable
+ *    with mocked timers, without real wait time).
  */
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -18,8 +18,8 @@ import {
 	resetStateForTests,
 } from "../src/state.js";
 
-// Jeder Test startet aus dem Grundzustand und räumt nach sich selbst auf
-// (Reset-Semantik ist genau das, was hier getestet wird).
+// Every test starts from the base state and cleans up after itself
+// (reset semantics are exactly what is tested here).
 test.beforeEach(() => resetStateForTests());
 test.afterEach(() => resetStateForTests());
 
@@ -29,7 +29,7 @@ test("Cold-Flag: Default false, Setter wirkt, Reset stellt her", () => {
 	assert.equal(brokerWasCold(), true, "Setter true wirkt");
 	setBrokerWasCold(false);
 	assert.equal(brokerWasCold(), false, "Setter false wirkt");
-	// Reset von true aus: Flag muss zurück.
+	// Reset from true: the flag must go back.
 	setBrokerWasCold(true);
 	resetStateForTests();
 	assert.equal(brokerWasCold(), false, "Reset stellt das Flag her");
@@ -47,20 +47,20 @@ test("Shutdown-Hooks: Doppel-Registrierung idempotent, Reset räumt ab", () => {
 	assert.equal(process.listenerCount("beforeExit"), beforeExitBefore + 1);
 	assert.equal(process.listenerCount("SIGINT"), sigintBefore + 1);
 
-	// Zweite Registrierung (anderer Callback): No-Op — sonst liefen bei
-	// Prozessende mehrere closeBrowser-Cleanups parallel.
+	// Second registration (different callback): no-op — otherwise several
+	// closeBrowser cleanups would have run in parallel at process exit.
 	registerShutdownHooks(() => {
-		cleanups += 100; // würde beim Auslösen auffallen
+		cleanups += 100; // would be noticeable when it fires
 	});
 	assert.equal(process.listenerCount("beforeExit"), beforeExitBefore + 1);
 	assert.equal(process.listenerCount("SIGINT"), sigintBefore + 1);
 
-	// Reset: Listener weg, Idempotenz-Flag resettet.
+	// Reset: listeners gone, idempotency flag reset.
 	resetStateForTests();
 	assert.equal(process.listenerCount("beforeExit"), beforeExitBefore);
 	assert.equal(process.listenerCount("SIGINT"), sigintBefore);
 
-	// Nach dem Reset registriert again wieder (Neu-Registrierung möglich).
+	// After the reset it registers again (re-registration possible).
 	registerShutdownHooks(cleanup);
 	assert.equal(process.listenerCount("SIGINT"), sigintBefore + 1);
 	assert.equal(cleanups, 0, "Cleanup hat während der Tests nicht ausgelöst");
@@ -76,26 +76,26 @@ test("Idle-Close-Timer: Reset/clear verwerfen den laufenden Timer", () => {
 				fired = true;
 			}, 1_000);
 
-		// Sanity: armer Timer läuft und feuert nach Delay.
+		// Sanity: armed timer runs and fires after the delay.
 		armIdleClose(schedule);
 		timers.tick(1_000);
 		assert.equal(fired, true, "gearmter Timer feuert");
 
-		// Reset verwirft den offenen Timer (vor dem Führen).
+		// Reset discards the open timer (before it fires).
 		fired = false;
 		armIdleClose(schedule);
 		resetStateForTests();
 		timers.tick(5_000);
 		assert.equal(fired, false, "Reset hat den Timer geräumt");
 
-		// clearIdleClose tut dasselbe.
+		// clearIdleClose does the same.
 		fired = false;
 		armIdleClose(schedule);
 		clearIdleClose();
 		timers.tick(5_000);
 		assert.equal(fired, false, "clearIdleClose hat den Timer geräumt");
 
-		// arm ersetzt einen vorhandenen Timer (kein Doppel-Timer).
+		// arm replaces an existing timer (no double timer).
 		fired = false;
 		armIdleClose(schedule);
 		armIdleClose(schedule);

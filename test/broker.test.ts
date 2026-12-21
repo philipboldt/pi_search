@@ -16,14 +16,14 @@ import {
 import { config } from "../src/config.js";
 
 /**
- * Offline-Tests für den CDP-Broker: Port-File-Roundtrip (Temp-Verzeichnis),
- * Port-Quelle (config) und Health-Check gegen einen lokalen HTTP-Server.
- * Kein Chrome, kein Daemon – nur Node-Stdlib.
+ * Offline tests for the CDP broker: port-file roundtrip (temp directory),
+ * port source (config) and health check against a local HTTP server.
+ * No Chrome, no daemon – only Node stdlib.
  */
 
 test("brokerPort: liefert config.cdpPort (Env-Validierung liegt in config.ts)", () => {
-	// brokerPort() ist seit R2 eine bloße Ansicht auf die geladene Config;
-	// Default/Override/Grenzfälle deckt test/config.test.ts ab.
+	// brokerPort() has been a plain view onto the loaded config since R2;
+	// default/override/edge cases are covered by test/config.test.ts.
 	assert.equal(brokerPort(), config.cdpPort);
 	assert.equal(typeof brokerPort(), "number");
 });
@@ -42,20 +42,20 @@ test("Port-File: schreiben → lesen → löschen (pid-Check)", async () => {
 	writeBrokerPortFile(info, file);
 	assert.deepEqual(await readBrokerPortFile(file), info);
 
-	// Fremde pid → löschen tut's nicht
+	// Foreign pid → deleting doesn't work
 	removeBrokerPortFileIfOurs(1, file);
 	assert.notEqual(await readBrokerPortFile(file), null);
 
-	// Eigene pid → weg
+	// Own pid → gone
 	removeBrokerPortFileIfOurs(4242, file);
 	assert.equal(await readBrokerPortFile(file), null);
 
-	// pid=null löscht bedingungslos (Stale-Cleanup)
+	// pid=null deletes unconditionally (stale cleanup)
 	writeBrokerPortFile(info, file);
 	removeBrokerPortFileIfOurs(null, file);
 	assert.equal(await readBrokerPortFile(file), null);
 
-	// Kaputtes/fehlendes File → null, kein Throw
+	// Broken/missing file → null, no throw
 	assert.equal(await readBrokerPortFile(path.join(dir, "gibts-nicht.json")), null);
 	await fs.writeFile(file, "{kein json");
 	assert.equal(await readBrokerPortFile(file), null);
@@ -75,7 +75,7 @@ test("brokerAlive: lokaler Server antwortet, leerer Port nicht", async () => {
 
 	try {
 		assert.equal(await brokerAlive(port), true);
-		// Ein Port, auf dem nichts lauscht → false (schnell, kein Timeout)
+		// A port nothing listens on → false (fast, no timeout)
 		assert.equal(await brokerAlive(1), false);
 	} finally {
 		await new Promise<void>((resolve, reject) =>

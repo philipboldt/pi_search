@@ -1,17 +1,17 @@
 /**
- * Q3-Tests (plan-search-quality.md, Schritt "Query-Filter"):
- *  - timeRange → Google-tbs-Mapping (navigate.ts timeRangeToTbs):
- *    day→qdr:d, week→qdr:w, month→qdr:m, year→qdr:y; Unbekanntes → kein tbs.
- *  - gl-Default aus hl (glFromHl): de→DE, Regions-Suffix pt-BR→BR.
- *  - URL-Bau (buildSearchUrl): tbs/gl-Kombinationen, fehlendes/unbekanntes
- *    timeRange → KEIN tbs-Parameter, gl-Default aus hl, explizites gl
- *    überschreibt den Default.
- *  - Extension-Parameter (parseGsearchArgs aus .pi/extensions/schemas.ts):
- *    Engine-Flags (D3) bleiben erhalten, +day/+week/+month/+year → timeRange.
+ * Q3 tests (plan-search-quality.md, step "Query filters"):
+ *  - timeRange → Google tbs mapping (navigate.ts timeRangeToTbs):
+ *    day→qdr:d, week→qdr:w, month→qdr:m, year→qdr:y; unknown → no tbs.
+ *  - gl default from hl (glFromHl): de→DE, region suffix pt-BR→BR.
+ *  - URL building (buildSearchUrl): tbs/gl combinations, missing/unknown
+ *    timeRange → NO tbs parameter, gl default from hl, explicit gl
+ *    overrides the default.
+ *  - Extension parameters (parseGsearchArgs from .pi/extensions/schemas.ts):
+ *    engine flags (D3) are preserved, +day/+week/+month/+year → timeRange.
  *
- * Der Live-Teil (tbs/gl trägt den Human-Pfad nicht, SERP rendert mit
- * Filter) wird per Live-Smoke verifiziert (tools/smoke-q3-freshness.ts),
- * da er den echten Browser braucht.
+ * The live part (tbs/gl carries through the human path, SERP renders with
+ * the filter) is verified via a live smoke (tools/smoke-q3-freshness.ts),
+ * since it needs the real browser.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ import { parseGsearchArgs } from "../.pi/extensions/lib/schemas.js";
 import type { TimeRange } from "../src/types.js";
 
 // ---------------------------------------------------------------------------
-// timeRange → tbs (rein, ohne Browser)
+// timeRange → tbs (pure, without browser)
 // ---------------------------------------------------------------------------
 
 test("Q3: timeRangeToTbs mappt alle vier Filter", () => {
@@ -34,28 +34,28 @@ test("Q3: timeRangeToTbs mappt alle vier Filter", () => {
 });
 
 test("Q3: timeRangeToTbs — Laufzeit-Unbekanntes → kein tbs", () => {
-	// Bewusster Cast: rohe Eingaben (Tool-Params/Flags) könnten jeden
-	// string annehmen; das Mapping fällt dann kulant auf „kein tbs\" zurück.
+	// Deliberate cast: raw inputs (tool params/flags) could accept any
+	// string; the mapping then falls back leniently to „no tbs".
 	assert.equal(timeRangeToTbs("fortnight" as TimeRange), undefined);
 	assert.equal(timeRangeToTbs("" as TimeRange), undefined);
 });
 
 // ---------------------------------------------------------------------------
-// hl → gl-Default
+// hl → gl default
 // ---------------------------------------------------------------------------
 
 test("Q3: glFromHl leitet den Regions-Default aus hl ab", () => {
 	assert.equal(glFromHl("de"), "DE", "Plan-Mapping: de→DE");
 	assert.equal(glFromHl("en"), "EN");
-	// hl mit Regions-Suffix: der Suffix trägt die Region.
+	// hl with region suffix: the suffix carries the region.
 	assert.equal(glFromHl("pt-BR"), "BR");
 	assert.equal(glFromHl("zh-TW"), "TW");
-	// Degradierter Fall: leer → DE (Such-Default).
+	// Degraded case: empty → DE (search default).
 	assert.equal(glFromHl(""), "DE");
 });
 
 // ---------------------------------------------------------------------------
-// URL-Bau (Direkt-URL-Pfad)
+// URL building (direct-URL path)
 // ---------------------------------------------------------------------------
 
 test("Q3: buildSearchUrl — Basis trägt q/hl/num/gl (gl-Default aus hl)", () => {
@@ -87,7 +87,7 @@ test("Q3: buildSearchUrl — unbekanntes timeRange → kein tbs-Parameter", () =
 		buildSearchUrl("Bosch News", "de", { timeRange: "fortnight" as TimeRange }),
 	);
 	assert.equal(url.searchParams.has("tbs"), false);
-	// übrige Parameter bleiben unangetastet
+	// remaining parameters stay untouched
 	assert.equal(url.searchParams.get("gl"), "DE");
 	assert.equal(url.searchParams.get("q"), "Bosch News");
 });
@@ -95,7 +95,7 @@ test("Q3: buildSearchUrl — unbekanntes timeRange → kein tbs-Parameter", () =
 test("Q3: buildSearchUrl — explizites gl überschreibt den hl-Default", () => {
 	const url = new URL(buildSearchUrl("Bosch News", "de", { gl: "US" }));
 	assert.equal(url.searchParams.get("gl"), "US");
-	// tbs + explizites gl kombinieren sich unabhängig.
+	// tbs + explicit gl combine independently.
 	const both = new URL(
 		buildSearchUrl("Bosch News", "en", { timeRange: "week", gl: "AT" }),
 	);
@@ -105,8 +105,8 @@ test("Q3: buildSearchUrl — explizites gl überschreibt den hl-Default", () => 
 });
 
 test("Q3: buildSearchUrl — Domains bleiben google.com (kein google.de-Umbau)", () => {
-	// Q3-Region-Entscheidung: nur gl-Parameter, Domain-Umbau wäre
-	// Consent-/Redirect-Risiko (Begründung an SearchOptions.gl).
+	// Q3 region decision: gl parameter only, a domain switch would be
+	// a consent/redirect risk (rationale at SearchOptions.gl).
 	for (const gl of ["DE", "AT", "CH", "US"]) {
 		const url = new URL(buildSearchUrl("Bosch", "de", { gl }));
 		assert.equal(url.host, "www.google.com", `gl=${gl} darf die Domain nicht wechseln`);
@@ -114,7 +114,7 @@ test("Q3: buildSearchUrl — Domains bleiben google.com (kein google.de-Umbau)",
 });
 
 // ---------------------------------------------------------------------------
-// Extension-Parameter: /psearch-Args-Parsing (D3-Flags + Q3-Zeit-Flags)
+// Extension parameters: /psearch-args parsing (D3 flags + Q3 time flags)
 // ---------------------------------------------------------------------------
 
 test("Q3: parseGsearchArgs — Engine-Flags bleiben D3-kompatibel", () => {
@@ -153,6 +153,6 @@ test("Q3: parseGsearchArgs — Engine- UND Zeit-Flags kombinieren", () => {
 		engines: ["google", "duckduckgo"],
 		timeRange: "day",
 	});
-	// Query-Wörter mit "+" in der Mitte (z. B. „C++\") bleiben Query.
+	// Query words with "+" in the middle (e.g. „C++\") stay query.
 	assert.deepEqual(parseGsearchArgs("C++ Tutorial"), { query: "C++ Tutorial" });
 });

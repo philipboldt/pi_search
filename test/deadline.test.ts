@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { createDeadline } from "../src/deadline.js";
 
 /**
- * R3: Deadline-/Budget-Logik (L4) aus googleSearch() in src/deadline.ts.
- * 1:1-Semantik-Tests: Rest-Budget schrumpft, phaseCap = min(natürlich,
- * Rest), notePhase meldet die ERSTE Phase, die das Budget überschnitt
- * (Basis der Status-Note "Deadline erreicht: <Phase> abgeschnitten"),
- * negatives/abgelaufenes Budget wird sofort als überschritten gemeldet.
- * Läuft komplett offline (Echt-Timer mit kleinen Beträgen).
+ * R3: Deadline/budget logic (L4) extracted from googleSearch() into src/deadline.ts.
+ * 1:1 semantics tests: remaining budget shrinks, phaseCap = min(natural,
+ * remaining), notePhase reports the FIRST phase that overshot the budget
+ * (basis of the status note "Deadline erreicht: <Phase> abgeschnitten"),
+ * negative/expired budget is reported as exceeded immediately.
+ * Runs fully offline (real timers with small amounts).
  */
 
-/** Kurzer Echt-Schlaf (Timer-basiert, wie im Production-Pfad). */
+/** Short real sleep (timer-based, like in the production path). */
 function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -28,12 +28,12 @@ test("remainingMs schrumpft mit der Zeit", async () => {
 
 test("phaseCap = min(natürliches Budget, Rest-Budget)", async () => {
 	const deadline = createDeadline(1_000);
-	// Natürlich kleiner als der Rest: natürliches Budget gewinnt.
+	// Natural smaller than the remainder: natural budget wins.
 	assert.equal(deadline.phaseCap(400), 400);
-	// Rest kleiner als natürlich: Rest-Budget gewinnt (nie > Rest).
+	// Remainder smaller than natural: remaining budget wins (never > remainder).
 	const capped = deadline.phaseCap(60_000);
 	assert.ok(capped > 0 && capped <= 1_000, `Cap muss aufs Rest-Budget klemmen: ${capped}`);
-	// Nach Ablauf: Cap ≤ 0 (Rest ist weg).
+	// After expiry: cap ≤ 0 (remainder is gone).
 	const late = createDeadline(30);
 	await sleep(50);
 	assert.ok(late.phaseCap(5_000) <= 0, `Cap nach Ablauf ≤ 0: ${late.phaseCap(5_000)}`);
@@ -42,10 +42,10 @@ test("phaseCap = min(natürliches Budget, Rest-Budget)", async () => {
 test("notePhase meldet die erste Phase, die das Budget überschnitt", async () => {
 	const deadline = createDeadline(40);
 	assert.equal(deadline.cutPhase, null);
-	// Noch Budget übrig: Notierung greift nicht.
+	// Budget still left: the note does not kick in.
 	deadline.notePhase("serp-wait");
 	assert.equal(deadline.cutPhase, null);
-	// Budget überlaufen lassen: erste Notierte gewinnt.
+	// Let the budget run over: first noted phase wins.
 	await sleep(60);
 	assert.ok(deadline.remainingMs() <= 0);
 	deadline.notePhase("scroll");
@@ -59,7 +59,7 @@ test("negatives/abgelaufenes Budget wird sofort gemeldet", () => {
 	assert.ok(deadline.phaseCap(10_000) <= 0);
 	deadline.notePhase("connect");
 	assert.equal(deadline.cutPhase, "connect");
-	// Auch exakt null Rest gilt als überschritten (<= 0).
+	// Exactly zero remainder also counts as exceeded (<= 0).
 	const zero = createDeadline(0);
 	zero.notePhase("serp-wait");
 	assert.equal(zero.cutPhase, "serp-wait");

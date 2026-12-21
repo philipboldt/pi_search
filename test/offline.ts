@@ -1,9 +1,9 @@
 /**
- * Offline-Parser-Test gegen gespeicherte SERP-Snapshots (.cache/google/).
- * Kein Google-Besuch, kein sichtbarer Browser – headless setContent.
+ * Offline parser test against stored SERP snapshots (.cache/google/).
+ * No Google visit, no visible browser – headless setContent.
  *
- *   npm run test:offline              # neuester Snapshot (alle Queries)
- *   npx tsx test/offline.ts "query"   #Snapshot einer bestimmten Query
+ *   npm run test:offline              # newest snapshot (all queries)
+ *   npx tsx test/offline.ts "query"   # snapshot of a specific query
  */
 import { chromium } from "playwright";
 import * as fs from "node:fs/promises";
@@ -25,8 +25,8 @@ try {
 	const page = await browser.newPage();
 	await page.setContent(html);
 
-	// Kombi-Extraktion (L5): Treffer + AI-Overview in einem evaluate
-	// (deckungsgleich zum Live-Pfad in src/search.ts).
+	// Combined extraction (L5): results + AI overview in a single evaluate
+	// (identical coverage to the live path in src/search.ts).
 	const { results, stats, aiSummary } = await page.evaluate(extractSerpFromDom);
 
 	console.log(`Treffer: ${results.length}`);

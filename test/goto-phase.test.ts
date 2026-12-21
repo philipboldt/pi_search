@@ -1,11 +1,11 @@
 /**
- * Unit-Tests für resolveGotoPhase() (V3, src/goto.ts) — der Q2-Scope-
- * Split ohne Netz: fetch/resolveGotoTargets läuft nur im Ast
- * phase1Answered.length > 0; hier werden die drei fetch-freien Pfade
- * abgedeckt (leere Hrefs, Budget aufgebraucht, numResults=0 → alles
- * deferred). Der fetch-haltige Ast ist über die bestehenden Tests
+ * Unit tests for resolveGotoPhase() (V3, src/goto.ts) — the Q2 scope
+ * split without network: fetch/resolveGotoTargets only runs in the branch
+ * phase1Answered.length > 0; here the three fetch-free paths are covered
+ * (empty hrefs, budget exhausted, numResults=0 → everything deferred). The
+ * fetch-bearing branch is covered by the existing tests
  * (q2-deferred-honesty: phase1CandidateHrefs/resolveGotoTargets) +
- * test:live gedeckt.
+ * test:live.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,7 +38,7 @@ describe("resolveGotoPhase: fetch-freie Pfade", () => {
 		assert.equal(res.resolved.pending.length, HREFS.length);
 		for (const p of res.resolved.pending) {
 			assert.ok(HREFS.includes(p.href));
-			// Fallback-Reifezeit (ABORTED_HELD_FALLBACK_MS) ab jetzt.
+			// Fallback maturity time (ABORTED_HELD_FALLBACK_MS) from now on.
 			assert.ok(
 				p.dueAt >= before + ABORTED_HELD_FALLBACK_MS
 				&& p.dueAt <= Date.now() + ABORTED_HELD_FALLBACK_MS,
@@ -47,7 +47,7 @@ describe("resolveGotoPhase: fetch-freie Pfade", () => {
 	});
 
 	test("numResults = 0 → Phase-1-Scope leer, alle unique Hrefs deferred (Dedupe greift)", async () => {
-		// Duplikat in den Eingangs-Hrefs: abortedGotoPending deduped selbst.
+		// Duplicate in the input hrefs: abortedGotoPending dedupes itself.
 		const res = await resolveGotoPhase({
 			gotoHrefs: [...HREFS, HREFS[0]!], numResults: 0,
 			budgetMs: 5_000, capMs: GOTO_PHASE1_CAP_MS,

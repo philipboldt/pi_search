@@ -22,7 +22,7 @@ test("Human: Viewport im menschlichen Desktop-Bereich", () => {
 
 test("Human: Pause innerhalb der Grenzen", async () => {
 	await humanPause(300, 900);
-	// Kein Fehler, keine übermäßige Dauer – nur функциона check.
+	// No error, no excessive duration – just a functional check.
 	assert.ok(true, "Pause abgeschlossen");
 });
 
@@ -32,7 +32,7 @@ test("Human: Scroll-Animation auf SERP-Fixture", async (t) => {
 	t.after(() => browser.close());
 
 	await page.goto("file:///" + FIXTURE.replace(/\\/g, "/"));
-	// Tall-Page bauen, damit es actually scrollable ist (mehr als Viewporthöhe).
+	// Build a tall page so it is actually scrollable (more than the viewport height).
 	await page.evaluate(() => {
 		for (let i = 0; i < 60; i++) {
 			const div = document.createElement("div");
@@ -42,7 +42,7 @@ test("Human: Scroll-Animation auf SERP-Fixture", async (t) => {
 	});
 	await humanScroll(page);
 
-	// Nach scrollen sollte die Seite tatsächlich weiter gerollt sein.
+	// After scrolling, the page should actually have rolled further down.
 	const scrollY = await page.evaluate(() => window.scrollY);
 	assert.ok(scrollY > 0, `Nach humanScroll: scrollY ${scrollY}, erwartet > 0`);
 });
@@ -66,8 +66,8 @@ test("Human: Tippen füllt das Eingabefeld komplett", async (t) => {
 
 	const value = await page.locator('textarea[name="q"]').inputValue();
 	assert.equal(value, text, "Eingegebener Text stimmt nicht überein");
-	// Zeichenweises Tippen muss messbar dauert haben (nicht ein Rutsch):
-	// ~24 Zeichen × min. 60 ms => mindestens ~1.4 s.
+	// Character-by-character typing must take a measurable amount of time
+	// (not one slide): ~24 chars × min. 60 ms => at least ~1.4 s.
 	assert.ok(elapsed > 1_000, `humanType war zu schnell (${elapsed} ms) – kein Zeichen-für-Zeichen-Tippen`);
 });
 
@@ -77,7 +77,7 @@ test("Human: Maus-Approach-Klick auf Fixture-Button", async (t) => {
 	t.after(() => browser.close());
 
 	await page.goto("file:///" + FIXTURE.replace(/\\/g, "/"));
-	// Fixture-Button als Klick-Ziel.
+	// Fixture button as click target.
 	await page.evaluate(() => {
 		const btn = document.createElement("button");
 		btn.textContent = "Test-Button";

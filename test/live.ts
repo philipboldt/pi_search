@@ -1,9 +1,9 @@
 /**
- * Live-Smoke-Test: echte Suche gegen google.com (oeffnet sichtbaren Chrome).
- * Nicht Teil von `npm test` – bewusst manuell gestartet: npm run test:live
+ * Live smoke test: real search against google.com (opens a visible Chrome).
+ * Not part of `npm test` – deliberately started manually: npm run test:live
  *
- * Report (S8): Wall-Time der Suche („Suchdauer: X,X s") + Deferred-Info
- * (wie viele /goto-Tokens deferred waren und davon nachträglich aufgelöst).
+ * Report (S8): wall time of the search („Suchdauer: X,X s") + deferred info
+ * (how many /goto tokens were deferred and how many resolved afterwards).
  */
 import { googleSearch } from "../src/search.js";
 import {
@@ -16,14 +16,14 @@ registerShutdownHooks();
 
 const query = process.argv[2] ?? "Playwright Browser Automation";
 
-/** ms → „X,X s" (deutsch mit Komma als Dezimaltrenner). */
+/** ms → „X,X s" (German with comma as decimal separator). */
 function formatDuration(ms: number): string {
 	return `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 }
 
 try {
-	// Deferred-Zähler snapshoten, damit der Report auch nach mehrfachen
-	// Läufen dieselben (diese Suche bezogenen) Differenzen liefert.
+	// Snapshot the deferred counters so the report also yields the same
+	// (this search's) differences after multiple runs.
 	const statsBefore = getDeferredStats();
 
 	const startedAt = Date.now();
@@ -32,8 +32,8 @@ try {
 
 	console.log(JSON.stringify(response, null, 2));
 
-	// Deferred-Info (S8): erst alle Hintergrund-Jobs abwarten, dann die
-	// Differenz der Registry-Zähler melden.
+	// Deferred info (S8): first wait for all background jobs, then report the
+	// difference of the registry counters.
 	await waitForDeferredResolutions();
 	const statsAfter = getDeferredStats();
 	const deferred = statsAfter.deferred - statsBefore.deferred;
@@ -47,9 +47,9 @@ try {
 	}
 	console.log(`Suchdauer: ${formatDuration(wallMs)}`);
 
-	// Phasen-Breakdown (L1-Profiling): nur ausgeben, wenn die Suche
-	// Timings mitgeliefert hat (cacheTtlMs-Default-Läufe: ja; alte Cache-
-	// Snapshots: nein → dann schweigt dieser Block).
+	// Phase breakdown (L1 profiling): only printed if the search delivered
+	// timings (cacheTtlMs-default runs: yes; old cache snapshots: no → then
+	// this block stays silent).
 	if (response.phaseTimings && response.phaseTimings.length > 0) {
 		console.log(
 			`Phasen: ${response.phaseTimings
@@ -61,8 +61,8 @@ try {
 	if (!response.aiSummary) {
 		console.error("\nHINWEIS: Keine KI-Zusammenfassung gefunden.");
 	}
-	// Canary-Screening: Selector-Drift sofort visible machen, nicht erst
-	// wenn die Bundesliga-Validierung Tage später ausrastet.
+	// Canary screening: make selector drift visible immediately, not only
+	// when the Bundesliga validation freaks out days later.
 	const canaryNote = response.status?.notes.find((n) => n.startsWith("Selector-Drift"));
 	if (canaryNote) {
 		console.error(`\n⚠ CANARY: ${canaryNote}`);

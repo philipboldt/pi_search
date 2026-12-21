@@ -1,13 +1,13 @@
 /**
- * S2/V2-Tests für persist.cacheHitResponse() (plan-refactor-v2.md):
- * der Cache-Hit-Antwortpfad aus googleSearch() — Slice auf numResults,
- * Cache-Hit-Honesty-Glättung (Top-Level + engines-Sektionen),
- * Wall-Time + Einzel-Phase "cache".
- * Die Semantik selbst ist über die q2-deferred-honesty-Tests gedeckt
- * (smoothCacheHitStatus/smoothCacheHitEngines + upgradeSnapshot); hier
- * zusätzlich der DIREKTE Unit-Test der extrahierten Funktion (Angriffspunkt
- * durch die Extraktion entstanden: reine Funktion, kein Browser/IO).
- * Muster wie test/status.test.ts (tsx --test, kein Browser).
+ * S2/V2 tests for persist.cacheHitResponse() (plan-refactor-v2.md):
+ * the cache-hit response path from googleSearch() — slice to numResults,
+ * cache-hit honesty smoothing (top-level + engine sections),
+ * wall time + single phase "cache".
+ * The semantics themselves are covered by the q2-deferred-honesty tests
+ * (smoothCacheHitStatus/smoothCacheHitEngines + upgradeSnapshot); here
+ * additionally the DIRECT unit test of the extracted function (attack
+ * surface created by the extraction: pure function, no browser/IO).
+ * Pattern like test/status.test.ts (tsx --test, no browser).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,9 +48,9 @@ test("cacheHitResponse: Slice auf numResults (Positionen bleiben)", () => {
 	assert.equal(out.results.length, 3);
 	assert.deepEqual(out.results.map((r) => r.position), [1, 2, 3]);
 	assert.equal(out.results[2]!.url, "https://x.example/3", "Inhalte unverändert");
-	// numResults ≥ Treffer-Anzahl → alles durch.
+	// numResults ≥ number of results → everything passes through.
 	assert.equal(cacheHitResponse(cached, 10, 1, new PhaseTracker()).results.length, 10);
-	// Input bleibt unangetastet (Slice ist eine Kopie).
+	// Input stays untouched (slice is a copy).
 	assert.equal(cached.results.length, 10);
 });
 
@@ -67,19 +67,19 @@ test("cacheHitResponse: Glättung — deferred-only degraded → ok (Top-Level +
 	assert.deepEqual(out.status?.notes, [DEFERRED_PLURAL], "Info-Note bleibt sichtbar");
 	assert.equal(out.engines?.google?.status.level, "ok", "Sektion mitgeglättet");
 	assert.equal(out.engines?.duckduckgo?.status.level, "degraded", "echte Note bleibt");
-	// Übrige Felder reisen unverändert mit.
+	// Remaining fields travel along unchanged.
 	assert.equal(out.query, cached.query);
 	assert.equal(out.aiSummary, null);
 	assert.equal(out.source, "google");
 });
 
 test("cacheHitResponse: alter Snapshot ohne status/engines → Felder bleiben weg", () => {
-	// exactOptionalPropertyTypes-Parität: kein Glätten, kein Feld-Zusatz.
+	// exactOptionalPropertyTypes parity: no smoothing, no extra field.
 	const cached = cachedResponse();
 	const out = cacheHitResponse(cached, 10, 7, new PhaseTracker());
 	assert.equal("status" in out, false, "kein status-Feld erfunden");
 	assert.equal("engines" in out, false, "keine engines-Sektion erfunden");
-	// degraded MIT echter Note → bleibt degraded.
+	// degraded WITH a real note → stays degraded.
 	const degraded = cachedResponse({
 		status: { level: "degraded", notes: [DEFERRED_PLURAL, DRIFT_NOTE] },
 	});

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { withBrowserLock } from "../src/browser.js";
 
 /**
- * Regression für den Parallel-Race vom 2026-12-13: Pi führt Tool-Calls
- * parallel aus; zwei gleichzeitige googleSearch()-Aufrufe teilten sich
- * denselben Chrome-Context → leeres SERP-Parsing. withBrowserLock()
- * serialisiert alle Suchläufe.
+ * Regression for the parallel race of 2026-12-13: Pi executes tool calls
+ * in parallel; two concurrent googleSearch() calls shared the same Chrome
+ * context → empty SERP parsing. withBrowserLock() serializes all search
+ * runs.
  */
 
 test("withBrowserLock serialisiert überlappende Aufrufe", async () => {
@@ -16,7 +16,7 @@ test("withBrowserLock serialisiert überlappende Aufrufe", async () => {
 	const task = (id: number) => async () => {
 		active++;
 		maxActive = Math.max(maxActive, active);
-		await new Promise((resolve) => setTimeout(resolve, 40 - id * 10)); // gestaffelt
+		await new Promise((resolve) => setTimeout(resolve, 40 - id * 10)); // staggered
 		active--;
 		return id;
 	};
@@ -32,8 +32,8 @@ test("withBrowserLock serialisiert überlappende Aufrufe", async () => {
 });
 
 test("withBrowserLock gibt Fehler durch und blockiert die Chain nicht", async () => {
-	// Nicht async-Pfeile (require-await): ohne await im Rümpfe wäre das async-
-	// Keyword reines Rauschen — Promise.reject/resolve drücken es explizit aus.
+	// Not async arrows (require-await): without an await in the body the async
+	// keyword would be pure noise — Promise.reject/resolve express it explicitly.
 	const failing = withBrowserLock(() => Promise.reject(new Error("kaputt")));
 	const after = withBrowserLock(() => Promise.resolve("danach"));
 

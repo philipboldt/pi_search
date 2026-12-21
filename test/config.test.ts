@@ -4,22 +4,22 @@ import * as path from "node:path";
 import { config, parseConfig, parseCdpPort, parseHeadless, DEFAULT_CDP_PORT } from "../src/config.js";
 
 /**
- * Tests für die typisierte Konfiguration (src/config.ts).
+ * Tests for the typed configuration (src/config.ts).
  *
- * Strategie: config wird beim Modul-Load aus process.env geparst. Env-
- * Abhängigkeit bekommt man OHNE Reload-Trick nur über die exportierte
- * reine Funktion parseConfig(env) – der Hauptteil hier füttert sie
- * hermetisch mit Env-Objekten. Zwei Zusatztests prüfen das Modul selbst:
- *  - Parität + Freeze des exportierten `config`,
- *  - Env-Reload via Dynamic-Import mit Query-String-Cache-Buster
- *    (`../src/config.js?t=…`): Node/tsx behandelt jede Query als neues
- *    Modul, der Import parst process.env frisch.
+ * Strategy: config is parsed from process.env at module load. Env
+ * dependency is reachable WITHOUT a reload trick only via the exported
+ * pure function parseConfig(env) – the bulk of this file feeds it
+ * hermetically with env objects. Two extra tests check the module itself:
+ *  - parity + freeze of the exported `config`,
+ *  - env reload via dynamic import with query-string cache buster
+ *    (`../src/config.js?t=…`): Node/tsx treats every query as a new
+ *    module, and the import parses process.env fresh.
  */
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 
 // ---------------------------------------------------------------------------
-// Defaults ohne Env
+// Defaults without env
 // ---------------------------------------------------------------------------
 
 test("Defaults ohne Env: Port 9333, headless true, Pfade unter Paket-Root", () => {
@@ -34,14 +34,14 @@ test("Defaults ohne Env: Port 9333, headless true, Pfade unter Paket-Root", () =
 });
 
 // ---------------------------------------------------------------------------
-// Port-Validierung
+// Port validation
 // ---------------------------------------------------------------------------
 
 test("Port: gültige Werte gewinnen, Trim greift", () => {
 	assert.equal(parseConfig({ GOOGLESEARCH_CDP_PORT: "1234" }).cdpPort, 1234);
 	assert.equal(parseConfig({ GOOGLESEARCH_CDP_PORT: "9444" }).cdpPort, 9444);
 	assert.equal(parseCdpPort(" 9444 "), 9444, "Whitespace wird getrimmt");
-	// Grenzen sind inklusiv
+	// Bounds are inclusive
 	assert.equal(parseCdpPort("1"), 1);
 	assert.equal(parseCdpPort("65535"), 65535);
 });
@@ -50,12 +50,12 @@ test("Port: 0 / 65536+ / Müll / leer → Default 9333", () => {
 	for (const raw of ["0", "99999", "65536", "-1", "abc", "93.5", "", "   "]) {
 		assert.equal(parseConfig({ GOOGLESEARCH_CDP_PORT: raw }).cdpPort, 9333, `Port=${JSON.stringify(raw)}`);
 	}
-	// Leere Strings zählen wie unset (readEnv), nicht wie „Number('') = 0“
+	// Empty strings count like unset (readEnv), not like „Number('') = 0"
 	assert.equal(parseCdpPort(undefined), 9333);
 });
 
 // ---------------------------------------------------------------------------
-// Headless (Opt-out-Semantik, exakt wie das alte stealth.ts-Muster)
+// Headless (opt-out semantics, exactly like the old stealth.ts pattern)
 // ---------------------------------------------------------------------------
 
 test("Headless: '0'/'false' (case-insensitiv) → false, sonst true", () => {
@@ -71,7 +71,7 @@ test("Headless: '0'/'false' (case-insensitiv) → false, sonst true", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Home / Profile Resolution
+// Home / Profile resolution
 // ---------------------------------------------------------------------------
 
 test("GOOGLESEARCH_HOME/PROFILE werden resolved; Ableitungen folgen", () => {
@@ -84,20 +84,20 @@ test("GOOGLESEARCH_HOME/PROFILE werden resolved; Ableitungen folgen", () => {
 	assert.equal(cfg.cacheDir, path.join(path.resolve("some/where/pkg"), ".cache", "google"));
 	assert.equal(cfg.artifactDir, path.join(path.resolve("some/where/pkg"), "test-artifacts"));
 
-	// Profil-Default folgt dem (Override-)Paket-Root
+	// Profile default follows the (override) package root
 	const cfg2 = parseConfig({ GOOGLESEARCH_HOME: path.join(REPO_ROOT, ".profile", "..") });
 	assert.equal(cfg2.packageRoot, REPO_ROOT);
 	assert.equal(cfg2.profileDir, path.join(REPO_ROOT, ".profile"));
 });
 
 // ---------------------------------------------------------------------------
-// Modul-Load: Parität, Freeze, Cache-Buster-Reload
+// Module load: parity, freeze, cache-buster reload
 // ---------------------------------------------------------------------------
 
 test("config (Modul-Load): tief-gefroren und Parität mit parseConfig(process.env)", () => {
 	assert.ok(Object.isFrozen(config), "config muss gefroren sein");
 	assert.deepEqual({ ...config }, parseConfig(process.env));
-	// Freeze-Schreibschutz (sloppy-mode-Objekt → stiller No-op, strict → Throw)
+	// Freeze write protection (sloppy-mode object → silent no-op, strict → throw)
 	assert.throws(() => {
 		(config as { cdpPort: number }).cdpPort = 1;
 	}, /read only|cannot assign|readonly/i);
@@ -107,15 +107,15 @@ test("Env-Reload: Dynamic-Import mit Cache-Buster sieht geänderte process.env",
 	const saved = process.env.GOOGLESEARCH_CDP_PORT;
 	process.env.GOOGLESEARCH_CDP_PORT = "1234";
 	try {
-		// Query-String ⇒ fruge Modul-Instanz ⇒ Modul-Load parst die Env neu.
-		// Template-Specifier ⇒ TS typisiert den Import als any → schmaler Cast
-		// auf die tatsächlich genutzte Modul-Form (parity zum Original-Import).
+		// Query string ⇒ fresh module instance ⇒ module load re-parses the env.
+		// Template specifier ⇒ TS types the import as any → narrow cast
+		// onto the actually used module shape (parity with the original import).
 		const mod = (await import(`../src/config.js?reload=${Date.now()}`)) as {
 			config: typeof config;
 		};
 		assert.equal(mod.config.cdpPort, 1234);
-		// Das schon geladene `config` bleibt unangetastet (Modul-Load-Semantik)
-		// – der Wert hängt an der Prozess-Env zum Original-Importzeitpunkt.
+		// The already-loaded `config` stays untouched (module-load semantics)
+		// – the value is bound to the process env at the original import time.
 	} finally {
 		if (saved === undefined) delete process.env.GOOGLESEARCH_CDP_PORT;
 		else process.env.GOOGLESEARCH_CDP_PORT = saved;

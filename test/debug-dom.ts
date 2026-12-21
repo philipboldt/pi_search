@@ -1,9 +1,9 @@
 /**
- * DOM-Diagnose: dumpft die SERP-Struktur, damit der Parser an die aktuelle
- * Google-DOM angepasst werden kann.
+ * DOM diagnosis: dumps the SERP structure so the parser can be adapted to
+ * the current Google DOM.
  *
- * Offline-first: Nutzt den neuesten gespeicherten Snapshot aus .cache/google/
- * (headless, kein Google-Besuch). Mit --live erzwinge ich einen echten Besuch.
+ * Offline-first: uses the newest stored snapshot from .cache/google/
+ * (headless, no Google visit). With --live I force a real visit.
  *
  *   npx tsx test/debug-dom.ts ["query"] [--live]
  */
@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const live = args.includes("--live");
 const query = args.find((a) => !a.startsWith("--")) ?? "Playwright Browser Automation";
 
-/** Struktur-Diagnose einer SERP-Seite (läuft in page.evaluate). */
+/** Structure diagnosis of a SERP page (runs inside page.evaluate). */
 function diagnose() {
 	const anchors = [...document.querySelectorAll("a[href]")];
 	const withH3 = anchors.filter((a) => a.querySelector("h3"));
@@ -62,7 +62,7 @@ try {
 	await handleConsentPage(page);
 	await page.waitForSelector("#search, #rso", { timeout: 20_000 }).catch(() => {});
 	await page.waitForTimeout(3_000);
-	// Live-Besuch als Snapshot speichern → weiteres Iterieren geht offline.
+	// Save the live visit as a snapshot → further iteration works offline.
 	void (await saveSnapshot(query, await page.content()));
 	console.log(JSON.stringify(await page.evaluate(diagnose), null, 2));
 } finally {

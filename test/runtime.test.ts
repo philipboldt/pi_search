@@ -4,18 +4,18 @@ import { makeStep, raceAbort, sleep } from "../src/runtime.js";
 import { GoogleSearchError } from "../src/errors.js";
 
 /**
- * S5/V5: browser-/playwright-freie Laufzeit-Helfer aus src/runtime.ts
- * (Rand-Duplikate aus broker.ts/resolveGoto.ts/duckduckgo.ts und die
- * step-Closures aus search.ts/aiSearch.ts/duckduckgo.ts zusammengezogen).
- * Reine Semantik-Tests ohne Browser:
- *  - sleep: Aufräumen nach ms, Signal-Abbruch (vorab + während),
- *  - raceAbort: fulfilled-Pfad, Abbruch → GoogleSearchError, ohne Signal
- *    durchgereicht,
- *  - makeStep: onProgress-Meldung, Abbruch → Wurf ("Abgebrochen (Signal)."),
- *    ohne Signal keine Abbruchprüfung.
+ * S5/V5: browser-/playwright-free runtime helpers from src/runtime.ts
+ * (edge duplicates from broker.ts/resolveGoto.ts/duckduckgo.ts and the
+ * step closures from search.ts/aiSearch.ts/duckduckgo.ts pulled together).
+ * Pure semantics tests without browser:
+ *  - sleep: settles after ms, signal abort (beforehand + during),
+ *  - raceAbort: fulfilled path, abort → GoogleSearchError, without signal
+ *    passed through,
+ *  - makeStep: onProgress message, abort → run ("Abgebrochen (Signal)."),
+ *    without signal no abort check.
  */
 
-/** Kurzer Echt-Schlaf (Timer-basiert, wie im Production-Pfad). */
+/** Short real sleep (timer-based, like in the production path). */
 function sleepMs(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -102,7 +102,7 @@ test("raceAbort: Abbruch während der Fahrt → reject, Page-Promise läuft weit
 			return true;
 		},
 	);
-	// Die unterliegende Promise lebt weiter (wie eine goto-Promise im finally).
+	// The underlying promise keeps living (like a goto promise in the finally).
 	await slow;
 	assert.ok(settled);
 });
@@ -129,7 +129,7 @@ test("makeStep: meldet jeden Schritt per onProgress", () => {
 
 test("makeStep: ohne onProgress/signal kein Side-Effect", () => {
 	const step = makeStep({});
-	step("egal"); // wirft/nichts
+	step("egal"); // throws/nothing
 });
 
 test("makeStep: bereits abgebrochenes Signal → throw GoogleSearchError", () => {
@@ -149,7 +149,7 @@ test("makeStep: bereits abgebrochenes Signal → throw GoogleSearchError", () =>
 test("makeStep: Abbruch nach der ersten Meldung fliegt erst beim nächsten Schritt", () => {
 	const controller = new AbortController();
 	const step = makeStep({ signal: controller.signal });
-	step("erste"); // nicht abgebrochen
+	step("erste"); // not aborted yet
 	controller.abort();
 	assert.throws(() => step("zweite"), GoogleSearchError);
 });
@@ -159,12 +159,12 @@ test("makeStep: Signal nur für Prüfung, onProgress läuft vor dem Wurf", () =>
 	const seen: string[] = [];
 	const step = makeStep({ onProgress: (msg) => seen.push(msg), signal: controller.signal });
 	controller.abort();
-	// Meldung geht raus, DANN wird der Abbruch geprüft (Reihenfolge wie im Original).
+	// Message goes out, THEN the abort is checked (order like in the original).
 	assert.throws(() => step("finale"), GoogleSearchError);
 	assert.deepEqual(seen, ["finale"]);
 });
 
-// Sanity: sleepMs-Helfer bleibt benutzbar (keine ungenutzte-Definition-Falle).
+// Sanity: the sleepMs helper stays usable (no unused-definition trap).
 test("Helfer: sleepMs auflösbar", async () => {
 	await sleepMs(1);
 	assert.ok(true);

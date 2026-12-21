@@ -1,19 +1,19 @@
 /**
- * DDG-AI-Kernel-Tests (Schritt B1, plan-bing-ddg-ai.md): die
- * page.evaluate-Kernel extractDdgAiAnswer + Poll-Kernel gegen
- * gespeicherte Fixtures — headless Chromium + file://-Navigation, kein
- * DDG-Besuch (Muster wie test/ddg.test.ts).
+ * DDG-AI kernel tests (step B1, plan-bing-ddg-ai.md): the
+ * page.evaluate kernels extractDdgAiAnswer + poll kernels against
+ * stored fixtures — headless Chromium + file:// navigation, no
+ * DDG visit (pattern like test/ddg.test.ts).
  *
- * Fixtures (aus der B0-Quelle-Probe geschnitten, test-artifacts/
- * probe-ddg-ai.md; balancierte DOM-Regionen):
- *  - ddg-assist.html: Assist-Modul einer GESUNDEN DuckAssist-SERP
- *    (Query „neil armstrong": answer-content + space-y-4-Block +
- *    3 Quellen-Links + aria-live-Wrapper mit aria-busy="false").
- *  - ddg-chat.html:  Assistant-Message eines fertigen Duck.ai-Chats
- *    (FINISH-Erfassung: data-activeresponse, Modell-Badge „GPT-6
- *    Luna", Antwort über Quantenverschränkung).
- *  - drift-Canary:   leeres/zerstörtes HTML inline (Challenge-Hüllen-
- *    Variante: kein Assist-Modul, keine Assistant-Message).
+ * Fixtures (cut out of the B0 source probe, test-artifacts/
+ * probe-ddg-ai.md; balanced DOM regions):
+ *  - ddg-assist.html: Assist module of a HEALTHY DuckAssist SERP
+ *    (query „neil armstrong": answer-content + space-y-4 block +
+ *    3 source links + aria-live wrapper with aria-busy="false").
+ *  - ddg-chat.html:  Assistant message of a finished Duck.ai chat
+ *    (FINISH capture: data-activeresponse, model badge „GPT-6
+ *    Luna", answer about quantum entanglement).
+ *  - drift-Canary:   empty/destroyed HTML inline (challenge-shell
+ *    variant: no Assist module, no Assistant message).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +30,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_ASSIST = path.join(__dirname, "fixtures", "ddg-assist.html");
 const FIXTURE_CHAT = path.join(__dirname, "fixtures", "ddg-chat.html");
 
-/** Headless-Browser + Page für Fixture-Extraktionen (file://-Navigation). */
+/** Headless browser + page for fixture extractions (file:// navigation). */
 async function evalFixture(
 	t: { after(cb: () => void | Promise<void>): void },
 	fixture: string,
@@ -47,7 +47,7 @@ async function evalFixture(
 test("DDG-AI-Kernel: Assist-Fixture — Antwort, Quellen, busy, Canary", async (t) => {
 	const { assist, chat } = await evalFixture(t, FIXTURE_ASSIST);
 
-	// Assist-Flanke: echte Antwort (Query „neil armstrong").
+	// Assist flank: real answer (query „neil armstrong").
 	assert.equal(assist.stats.modules, 1, "Assist-Modul muss präsent sein");
 	assert.equal(assist.stats.canary, "ok", "Canary muss ok sein");
 	assert.ok(assist.answer !== null, "Antwort darf nicht null sein");
@@ -55,14 +55,14 @@ test("DDG-AI-Kernel: Assist-Fixture — Antwort, Quellen, busy, Canary", async (
 	assert.ok(assist.stats.answerLen > 80, `Antwort zu kurz: ${assist.stats.answerLen}`);
 	assert.equal(assist.busy, "false", "Fertige Antwort → aria-busy=false");
 
-	// Quellen-Links (B0: 1–3 pro Antwort; das Fixture hat 3).
+	// Source links (B0: 1–3 per answer; the fixture has 3).
 	assert.ok(assist.sources.length >= 3, `Quellen fehlen: ${assist.sources.length}`);
 	for (const src of assist.sources) {
 		assert.match(src, /^https?:\/\//, `Quelle muss http(s) sein: ${src}`);
 	}
 	assert.equal(assist.stats.sources, assist.sources.length, "stats.sources muss stimmen");
 
-	// Chat-Flanke fehlt auf der SERP (Zero-Stats/Drift — Kombi-Vertrag).
+	// Chat flank missing on the SERP (zero-stats/drift — combination contract).
 	assert.equal(chat.answer, null, "SERP hat keine Assistant-Message");
 	assert.equal(chat.stats.messages, 0, "messages muss 0 sein");
 	assert.equal(chat.stats.canary, "drift", "Chat-Canary auf SERP = drift");
@@ -71,16 +71,16 @@ test("DDG-AI-Kernel: Assist-Fixture — Antwort, Quellen, busy, Canary", async (
 test("DDG-AI-Kernel: Chat-Fixture — Antwort, Modell-Badge, Canary", async (t) => {
 	const { assist, chat } = await evalFixture(t, FIXTURE_CHAT);
 
-	// Chat-Flanke: fertiger Chat (B0-Fixture: finished, len > 100).
+	// Chat flank: finished chat (B0 fixture: finished, len > 100).
 	assert.equal(chat.stats.messages > 0, true, "Assistant-Message muss präsent sein");
 	assert.equal(chat.stats.canary, "ok", "Chat-Canary muss ok sein");
 	assert.ok(chat.answer !== null, "Chat-Antwort darf nicht null sein");
 	assert.ok(chat.stats.answerLen >= 100, `Chat-Antwort zu kurz: ${chat.stats.answerLen}`);
-	// Modell-Badge aus dem Antwort-Header (B0: erstes <strong>, Default
-	// „GPT-6 Luna" — verschachtelte <strong>-Struktur).
+	// Model badge from the answer header (B0: first <strong>, default
+	// „GPT-6 Luna" — nested <strong> structure).
 	assert.equal(chat.model, "GPT-6 Luna", `Modell-Badge: ${chat.model}`);
 
-	// Assist-Flanke fehlt im Chat (Zero-Stats/Drift — Kombi-Vertrag).
+	// Assist flank missing in the chat (zero-stats/drift — combination contract).
 	assert.equal(assist.answer, null, "Chat hat kein Assist-Modul");
 	assert.equal(assist.stats.modules, 0, "modules muss 0 sein");
 	assert.equal(assist.stats.canary, "drift", "Assist-Canary im Chat = drift");
@@ -91,7 +91,7 @@ test("DDG-AI-Kernel: drift-Canary bei leerem/zerstörtem DOM", async (t) => {
 	const page = await browser.newPage();
 	t.after(() => browser.close());
 
-	// Variante 1: komplett leeres Dokument.
+	// Variant 1: completely empty document.
 	await page.setContent("<!DOCTYPE html><html><head></head><body></body></html>");
 	let parsed = await page.evaluate(extractDdgAiAnswer);
 	assert.equal(parsed.assist.answer, null, "Leeres Dokument → keine Assist-Antwort");
@@ -99,7 +99,7 @@ test("DDG-AI-Kernel: drift-Canary bei leerem/zerstörtem DOM", async (t) => {
 	assert.equal(parsed.chat.answer, null, "Leeres Dokument → keine Chat-Antwort");
 	assert.equal(parsed.chat.stats.canary, "drift", "Leeres Dokument → Chat drift");
 
-	// Variante 2: Anomaly-Challenge-Hülle (kein Modul, keine Messages).
+	// Variant 2: anomaly-challenge shell (no module, no messages).
 	await page.setContent(
 		"<html><body><p>If this persists, please email us. " +
 			"Our support email includes an anonymized error code.</p></body></html>",
@@ -110,7 +110,7 @@ test("DDG-AI-Kernel: drift-Canary bei leerem/zerstörtem DOM", async (t) => {
 });
 
 test("DDG-AI-Kernel: Poll-Kernel auf den Fixtures (len/busy + amMax/abort)", async (t) => {
-	// Assist-Poll auf der Assist-SERP: len > 80, busy "false".
+	// Assist poll on the Assist SERP: len > 80, busy "false".
 	{
 		const browser = await chromium.launch({ headless: true });
 		const page = await browser.newPage();
@@ -122,7 +122,7 @@ test("DDG-AI-Kernel: Poll-Kernel auf den Fixtures (len/busy + amMax/abort)", asy
 		assert.ok(snap.len > 80, `Assist-Poll len zu kurz: ${snap.len}`);
 		assert.equal(snap.busy, "false", "Fertige Antwort → busy false");
 	}
-	// Assist-Poll im Chat (Modul fehlt ganz → len 0, busy null).
+	// Assist poll in the chat (module missing entirely → len 0, busy null).
 	{
 		const browser = await chromium.launch({ headless: true });
 		const page = await browser.newPage();
@@ -134,7 +134,7 @@ test("DDG-AI-Kernel: Poll-Kernel auf den Fixtures (len/busy + amMax/abort)", asy
 		assert.equal(snap.len, 0, "Kein Assist-Modul → len 0");
 		assert.equal(snap.busy, null, "Kein Modul → busy null");
 	}
-	// Chat-Poll auf der Chat-Fixture: amMax > 100, kein Abbrechen-Button.
+	// Chat poll on the chat fixture: amMax > 100, no abort button.
 	{
 		const browser = await chromium.launch({ headless: true });
 		const page = await browser.newPage();
