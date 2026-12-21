@@ -15,9 +15,12 @@ import type {
  * Two building blocks, deliberately browser-/playwright-free (testable with
  * stub runners, see test/engines.test.ts):
  *
- *  1. parseEngines(): parse SearchOptions.engines — default ["google"],
- *     filter duplicates + unknown values (order: first occurrence),
- *     completely empty after filter → fallback ["google"] + status note.
+ *  1. parseEngines(): parse SearchOptions.engines — default
+ *     DEFAULT_ENGINES ["google", "duckduckgo", "bing"] (all three run in
+ *     parallel; the `engines` option acts as the SWITCH to narrow down
+ *     to one or more), filter duplicates + unknown values (order: first
+ *     occurrence), completely empty after filter → fallback
+ *     DEFAULT_ENGINES + status note.
  *
  *  2. orchestrateEngines(): engine runs in parallel via Promise.allSettled
  *     and merge into EngineSearchSection sections + reference assignment.
@@ -65,6 +68,15 @@ export interface EngineRunOutcome {
 /** An engine runner: produces the run result (or throws). */
 export type EngineRunner = () => Promise<EngineRunOutcome>;
 
+/**
+ * Default engine set (engine-switch change): when the `engines` option
+ * is omitted or empty, ALL THREE engines run in parallel — google keeps
+ * the reference role (top-level results/aiSummary/status; AI Overview
+ * is Google-only), DDG/Bing add independent per-engine sections. Pass
+ * `engines: ["google"]` (or any subset) to switch down to fewer engines.
+ */
+export const DEFAULT_ENGINES: EngineId[] = ["google", "duckduckgo", "bing"];
+
 /** Result of the engines-option parsing (D2). */
 export interface ParsedEngines {
 	/** Valid, deduplicated engine list (order: first occurrence). */
@@ -78,12 +90,13 @@ export interface ParsedEngines {
 }
 
 /**
- * Parse the engines option: default ["google"]; filter duplicates and
- * unknowns; empty after filter → fallback ["google"] + fallbackNote.
+ * Parse the engines option (engine-switch): default DEFAULT_ENGINES
+ * (all three in parallel); filter duplicates and unknowns; empty after
+ * filter → fallback DEFAULT_ENGINES + fallbackNote.
  */
 export function parseEngines(engines?: EngineId[]): ParsedEngines {
 	if (engines === undefined || engines.length === 0) {
-		return { engines: ["google"] };
+		return { engines: [...DEFAULT_ENGINES] };
 	}
 	const seen = new Set<EngineId>();
 	for (const id of engines) {
@@ -91,9 +104,10 @@ export function parseEngines(engines?: EngineId[]): ParsedEngines {
 	}
 	if (seen.size === 0) {
 		return {
-			engines: ["google"],
+			engines: [...DEFAULT_ENGINES],
 			fallbackNote:
-				'engines-Option enthielt keine gültige Engine – Fallback auf "google"',
+				'engines-Option enthielt keine gültige Engine – Fallback auf ' +
+				DEFAULT_ENGINES.join(" + "),
 		};
 	}
 	return { engines: [...seen] };

@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
+	DEFAULT_ENGINES,
 	parseEngines, orchestrateEngines, referenceEngine,
 	type EngineRunOutcome,
 } from "../src/engines.js";
@@ -72,10 +73,11 @@ function bingOutcome(overrides: Partial<EngineRunOutcome> = {}): EngineRunOutcom
 // parseEngines
 // ---------------------------------------------------------------------------
 
-test("parseEngines: Default/fehlt/leer → [\"google\"] ohne Note", () => {
+test("parseEngines: Default/fehlt/leer → DEFAULT_ENGINES (alle drei) ohne Note", () => {
 	for (const input of [undefined, []]) {
 		const parsed = parseEngines(input);
-		assert.deepEqual(parsed.engines, ["google"]);
+		assert.deepEqual(parsed.engines, ["google", "duckduckgo", "bing"]);
+		assert.deepEqual(parsed.engines, DEFAULT_ENGINES);
 		assert.equal(parsed.fallbackNote, undefined);
 	}
 });
@@ -106,9 +108,9 @@ test("parseEngines: bing ist gültig (A1) — allein, kombiniert, Reihenfolge er
 	assert.equal(parsed.fallbackNote, undefined);
 });
 
-test("parseEngines: leer nach Filter → Fallback [\"google\"] + Note", () => {
+test("parseEngines: leer nach Filter → Fallback DEFAULT_ENGINES + Note", () => {
 	const parsed = parseEngines(["yahoo" as EngineId, "nope" as EngineId]);
-	assert.deepEqual(parsed.engines, ["google"]);
+	assert.deepEqual(parsed.engines, DEFAULT_ENGINES);
 	assert.ok(parsed.fallbackNote !== undefined, "Fallback muss notiert sein");
 	assert.match(parsed.fallbackNote, /google/);
 });

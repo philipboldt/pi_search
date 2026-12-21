@@ -94,8 +94,10 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
  *  - "+bing"               → engines ["google", "bing"] (parallel, A4)
  *  - "+bing-only" / "+bingonly" → engines ["bing"] (alone)
  *  - "+all"                → engines ["google", "duckduckgo", "bing"]
- *  - "+google"             → no-op (default), sets engines only if
- *                            no other flag ran before
+ *                            (explicit form of the default)
+ *  - "+google"             → engines ["google"] (switch to Google
+ *                            alone), no-op if another engine flag
+ *                            ran before
  *  - "+day" / "+week" / "+month" / "+year" (Q3) → timeRange
  *    (Google tbs=qdr:d|w|m|y — fresh news without legacy dominance)
  *  - "+page2" / "+page3" (R6) → pages 2 / 3 (follow-up pages via
@@ -104,7 +106,8 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
  *    list merged across engines, src/consensus.ts)
  *  - "+nofallback" / "+no-fallback" (R8) → fallback false (hard throw path
  *    instead of the fallback auto-switch — comparison runs)
- * without a flag → engines omitted → googleSearch default ["google"];
+ * without a flag → engines omitted → googleSearch default
+ * DEFAULT_ENGINES ["google", "duckduckgo", "bing"] (all three parallel);
  * without a time flag → timeRange omitted (no tbs parameter);
  * without pages/ranking/fallback flags → googleSearch defaults.
  * Exported for the extension parameter test (test/query-filters.test.ts,
