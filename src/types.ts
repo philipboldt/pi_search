@@ -352,6 +352,59 @@ export interface BingResult {
 }
 
 // ---------------------------------------------------------------------------
+// Bing NEWS vertical (bing.com/news/search): article-card extraction for
+// news-intent queries — the WEB vertical serves topic/overview pages there,
+// the NEWS vertical serves real article cards (live probe, Dec 2026:
+// test-artifacts/bing-news-probe-news-vertical.html). Structural mirror in
+// src/bingNewsDom.ts (same erasable-TS kernel pattern as bingDom.ts).
+// ---------------------------------------------------------------------------
+
+/** A raw Bing news card, as extracted from the DOM (bingNewsDom.ts). */
+interface RawBingNewsResult {
+	title: string;
+	/** Plaintext article URL (data-url — the NEWS vertical serves unencrypted target URLs, no ck/a wrappers). */
+	url: string;
+	/** Publishing source (data-author, e. g. „DER SPIEGEL"); null if absent. */
+	source: string | null;
+	/**
+	 * Freshness string as-is from the card (span aria-label, e. g.
+	 * „Vor 5 Stunden" / „Vor einem Tag" / „24.11.2026"); null if absent.
+	 */
+	publishedAgo: string | null;
+}
+
+/** Diagnostics counters of the Bing news-card extraction. */
+export interface BingNewsParseStats {
+	/** `div.news-card.newsitem` blocks in the DOM (before dedupe/dropping). */
+	entries: number;
+	/**
+	 * Selector canary: "ok" = news-card anchor present; "drift" = Bing
+	 * changed the NEWS-vertical layout (or the WEB vertical got served —
+	 * no news cards at all).
+	 */
+	canary: "ok" | "drift";
+}
+
+/** Raw result of the Bing news extraction: results + diagnostics counters. */
+export interface BingNewsParseResult {
+	results: RawBingNewsResult[];
+	stats: BingNewsParseStats;
+}
+
+/** A Bing news result (positioned, mapped by the news runner; s2). */
+export interface BingNewsResult {
+	/** Position in the result list, starting at 1. */
+	position: number;
+	title: string;
+	/** Plaintext article URL. */
+	url: string;
+	/** Publishing source (data-author); null if the card carries none. */
+	source: string | null;
+	/** Freshness string as-is („Vor 5 Stunden"); null if the card carries none. */
+	publishedAgo: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // DuckDuckGo AI search (step B1, plan-bing-ddg-ai.md): types of the
 // DuckAssist-/Duck.ai extraction (src/ddgAi.ts) + combined kernel
 // src/ddgAiDom.ts. Structural mirror in ddgAiDom.ts — the file runs
