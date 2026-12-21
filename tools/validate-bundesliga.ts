@@ -1,33 +1,33 @@
 /**
- * Live-Validierung des Parsers: 1 News-Suche pro Team der 1. Bundesliga
- * (Saison 2026/27, Stand via Google-KI-Übersicht bestätigt).
+ * Live validation of the parser: 1 news search per team of the 1. Bundesliga
+ * (season 2026/27, status confirmed via the Google AI overview).
  *
  *   npm run validate:bundesliga [--stagger <ms>] [--serial] [--stealth <balanced|human>]
  *
- * Modus (S7):
- *  - parallel (Default): alle 18 Teams starten gleichzeitig, aber
- *    gestaggers — Suche i startet bei i * staggerMs (Default 1500 ms,
- *    0 erlaubt). Der Stagger ersetzt den 8–25-s-Throttle im Warm-Fall
- *    (18 Tabs in einer Session = Frequency-Signatur-Risiko).
- *  - --serial: Legacy-Modus — ein Team nach dem anderen.
- *  - --stealth: Navigations-Modus (L3) — balanced (Default, Direkt-URL als
- *    Primärpfad) oder human (Startseite + Tippen, alter Pfad).
+ * Mode (S7):
+ *  - parallel (default): all 18 teams start at once, but with a
+ *    stagger — search i starts at i * staggerMs (default 1500 ms,
+ *    0 allowed). The stagger replaces the 8–25-s throttle in the warm case
+ *    (18 tabs in one session = frequency-signature risk).
+ *  - --serial: legacy mode — one team after the other.
+ *  - --stealth: navigation mode (L3) — balanced (default, direct URL as the
+ *    primary path) or human (start page + typing, the old path).
  *
- * Prüft pro Team:
- *  - mindestens 1 Treffer (numResults: 3)
- *  - Titel nicht leer
- *  - URL: http(s), extern (nicht google.*), kein "…"/"..."-Trümmer
- *  - Snippet nicht leer
- *  - Wall-Time: gesamt (erster Start → letzte Suche fertig) + Einzelzeit
- *  - via-Verteilung first-pass (aus der Response) vs. post-deferred
- *    (aus dem Cache-JSON nach waitForDeferredResolutions())
+ * Checks per team:
+ *  - at least 1 result (numResults: 3)
+ *  - title not empty
+ *  - URL: http(s), external (not google.*), no "…"/"..." debris
+ *  - snippet not empty
+ *  - wall time: total (first start → last search done) + individual time
+ *  - via distribution first-pass (from the response) vs. post-deferred
+ *    (from the cache JSON after waitForDeferredResolutions())
  *
- * Post-deferred-Verteilung: der Snapshot-Pfad wird NICHT durch die
- * Response durchgereicht, sondern per Query-Slug im Cache-Verzeichnis
- * aufgelöst (persist.latestResponseJson). Da hier cacheTtlMs: 0 läuft
- * (immer frisch), ist der neueste Snapshot genau der Lauf dieses Reports.
+ * Post-deferred distribution: the snapshot path is NOT passed through by
+ * the response, but resolved per query slug in the cache directory
+ * (persist.latestResponseJson). Since cacheTtlMs: 0 runs here
+ * (always fresh), the latest snapshot is exactly the run of this report.
  *
- * Ergebnis: Konsole-Tabelle + test-artifacts/bundesliga-validation.json
+ * Result: console table + test-artifacts/bundesliga-validation.json
  */
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
@@ -41,7 +41,7 @@ import { latestResponseJson } from "../src/persist.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
 import type { SearchResponse, SearchResult, StealthMode } from "../src/types.js";
 
-/** Die 18 Teams der 1. Bundesliga 2026/27. */
+/** The 18 teams of the 1. Bundesliga 2026/27. */
 const TEAMS = [
 	"Bayern München",
 	"Borussia Dortmund",
@@ -63,13 +63,13 @@ const TEAMS = [
 	"Borussia Mönchengladbach",
 ];
 
-// ── CLI-Argumente (S7) ────────────────────────────────────────────────
-let staggerMs = 1500; // Default-Versatz pro Suche (plan.md §2.C)
-let serial = false; // Legacy: ein Team nach dem anderen
-let stealth: StealthMode = "balanced"; // Navigations-Modus (L3)
+// ── CLI arguments (S7) ────────────────────────────────────────────────
+let staggerMs = 1500; // Default offset per search (plan.md §2.C)
+let serial = false; // Legacy: one team after the other
+let stealth: StealthMode = "balanced"; // Navigation mode (L3)
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
-	// noUncheckedIndexedAccess: Loop-Guard sichert den Bereich nicht.
+	// noUncheckedIndexedAccess: the loop guard does not secure the range.
 	if (arg === undefined) continue;
 	if (arg === "--serial") {
 		serial = true;
@@ -93,15 +93,15 @@ interface Check {
 	team: string;
 	ok: boolean;
 	problems: string[];
-	/** Qualitäts-Status der Suche ("ok"/"degraded"; Graceful Degrade). */
+	/** Quality status of the search ("ok"/"degraded"; Graceful Degrade). */
 	statusLevel?: string;
 	top?: { title: string; url: string; snippet: string; resolvedVia?: string };
 	response?: SearchResponse;
-	/** Wall-Time der Einzel-Suche in ms (S7). */
+	/** Wall time of the individual search in ms (S7). */
 	durationMs?: number;
 }
 
-/** Ein gefahrener Team-Lauf: Check oder Fehler + Zeiten für die Wall-Time. */
+/** One team run: check or error + times for the wall time. */
 interface TeamRun {
 	team: string;
 	query: string;
@@ -127,16 +127,16 @@ function checkResult(team: string, response: SearchResponse, durationMs: number)
 		team,
 		ok: problems.length === 0,
 		problems,
-		// exactOptionalPropertyTypes: statusLevel nur setzen, wenn vorhanden.
+		// exactOptionalPropertyTypes: set statusLevel only if present.
 		...(response.status?.level !== undefined ? { statusLevel: response.status.level } : {}),
-		// exactOptionalPropertyTypes: `top` nur als Property setzen, wenn vorhanden.
+		// exactOptionalPropertyTypes: set `top` as a property only if present.
 		...(top
 			? {
 					top: {
 						title: top.title,
 						url: top.url,
 						snippet: top.snippet.slice(0, 160),
-						// resolvedVia nur setzen, wenn vorhanden.
+						// Set resolvedVia only if present.
 						...(top.resolvedVia !== undefined ? { resolvedVia: top.resolvedVia } : {}),
 					},
 				}
@@ -146,7 +146,7 @@ function checkResult(team: string, response: SearchResponse, durationMs: number)
 	};
 }
 
-/** Eine Suche fahren und als TeamRun vermessen (wirft bei Suchfehlern). */
+/** Run one search and measure it as a TeamRun (throws on search errors). */
 async function searchTeam(team: string, wallStart: number): Promise<TeamRun> {
 	const query = `${team} News`;
 	const startMs = Date.now();
@@ -156,7 +156,7 @@ async function searchTeam(team: string, wallStart: number): Promise<TeamRun> {
 	try {
 		const response = await googleSearch(query, {
 			numResults: 3,
-			cacheTtlMs: 0, // immer frisch suchen
+			cacheTtlMs: 0, // always search fresh
 			stealth,
 		});
 		const durationMs = Date.now() - startMs;
@@ -184,35 +184,35 @@ async function searchTeam(team: string, wallStart: number): Promise<TeamRun> {
 
 registerShutdownHooks();
 
-// Deferred-Zähler (S8/L6): Snapshot VOR den Suchen — deferredStats.deferred
-// zählt bei Job-Start (während googleSearch() läuft), erst der Nachher-
-// Snapshot nach waitForDeferredResolutions() ergibt die Differenz.
+// Deferred counter (S8/L6): snapshot BEFORE the searches — deferredStats.deferred
+// counts at job start (while googleSearch() is running), only the after-
+// snapshot after waitForDeferredResolutions() yields the difference.
 const deferredBefore = getDeferredStats();
 
 const wallStart = Date.now();
 const runs: TeamRun[] = [];
 if (serial) {
-	// Legacy-Serial-Modus: ein Team nach dem anderen (alter Codepfad).
+	// Legacy serial mode: one team after the other (old code path).
 	for (const team of TEAMS) {
 		runs.push(await searchTeam(team, wallStart));
 	}
 } else {
-	// Parallel-Default (S7): alle Teams starten gleichzeitig, aber gestaggers.
-	// Promise.all — searchTeam fängt eigene Fehler, also kippt nie was.
+	// Parallel default (S7): all teams start at once, but with a stagger.
+	// Promise.all — searchTeam catches its own errors, so nothing ever tips over.
 	const settled = await Promise.all(
 		TEAMS.map(async (team, i) => {
 			if (staggerMs > 0 && i > 0) await sleep(i * staggerMs);
 			return searchTeam(team, wallStart);
 		}),
 	);
-	// Reihenfolge unabhängig vom Fertigstellungsmoment: TEAMS-Reihenfolge.
+	// Order independent of the completion moment: TEAMS order.
 	runs.push(...settled);
 }
 const wallEnd = Date.now();
 const wallMs = wallEnd - wallStart;
 const durations = runs.map((r) => r.endMs - r.startMs).sort((a, b) => a - b);
-// noUncheckedIndexedAccess: runs ist pro Team gefüllt (> 0); die
-// `?? 0`-Guards sind rein typseitig.
+// noUncheckedIndexedAccess: runs is filled per team (> 0); the
+// `?? 0` guards are purely type-side.
 const minMs = durations[0] ?? 0;
 const maxMs = durations[durations.length - 1] ?? 0;
 const medianMs = durations.length % 2 === 1
@@ -222,10 +222,10 @@ const medianMs = durations.length % 2 === 1
 const checks: Check[] = runs.map((r) => r.check!);
 const passed = checks.filter((c) => c.ok).length;
 
-// ── Deferred-Jobs abwarten (S7), BEVOR der Report finalisiert wird ────
-// Held-Tokens reifen erst nach ~60 s; upgradeSnapshot() schreibt die
-// Deep-Links dann in die Cache-JSONs. Danach wird post-deferred gelesen.
-// Differenz zum Vorher-Snapshot (oben, vor den Suchen) statt Reset.
+// ── Wait for deferred jobs (S7), BEFORE the report is finalized ───────
+// Held tokens only mature after ~60 s; upgradeSnapshot() writes the
+// deep links into the cache JSONs then. After that, post-deferred is read.
+// Difference to the before-snapshot (above, before the searches) instead of a reset.
 const deferredStart = Date.now();
 console.log(`\nDeferred-Jobs abwarten (waitForDeferredResolutions) …`);
 await waitForDeferredResolutions();
@@ -239,10 +239,10 @@ console.log(
 	`Deferred-Jobs fertig (${(deferredMs / 1000).toFixed(1)} s Wartezeit): ${deferredDelta.deferred} deferred, ${deferredDelta.resolved} post-deferred aufgelöst.`,
 );
 
-// ── resolvedVia-Verteilung: first-pass vs. post-deferred ──────────────
-// first-pass:  direkt aus den Response-Results der laufenden Suche.
-// post-deferred: aus dem Cache-JSON des Laufs, per Query-Slug aufgelöst
-// (cacheTtlMs: 0 ⇒ jüngster Snapshot = dieser Lauf).
+// ── resolvedVia distribution: first-pass vs. post-deferred ────────────
+// first-pass:  straight from the response results of the running search.
+// post-deferred: from the cache JSON of the run, resolved per query slug
+// (cacheTtlMs: 0 ⇒ latest snapshot = this run).
 const firstPass = viaDistribution(checks.flatMap((c) => c.response?.results ?? []));
 
 const postDeferred: Record<string, number> = {};
@@ -255,11 +255,11 @@ for (const run of runs) {
 			postDeferred[via] = (postDeferred[via] ?? 0) + n;
 		}
 	} catch {
-		/* kaputtes Snapshot-JSON ignorieren */
+		/* ignore broken snapshot JSON */
 	}
 }
 
-// ── Konsole-Report ────────────────────────────────────────────────────
+// ── Console report ────────────────────────────────────────────────────
 console.log(`\n──────────────────────────────`);
 console.log(`Ergebnis: ${passed}/${checks.length} Teams mit validem Top-Treffer`);
 console.log(
@@ -283,7 +283,7 @@ for (const c of checks.filter((x) => !x.ok)) {
 	console.log(`  ✗ ${c.team}: ${c.problems.join(" | ")}`);
 }
 
-// ── JSON-Artefakt ─────────────────────────────────────────────────────
+// ── JSON artifact ─────────────────────────────────────────────────────
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 fs.writeFileSync(
 	path_join(ARTIFACT_DIR, "bundesliga-validation.json"),
@@ -321,7 +321,7 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** resolvedVia → Anzahl über alle übergebenen Treffer (R2-Diagnostik). */
+/** resolvedVia → count across all passed-in results (R2 diagnostics). */
 function viaDistribution(results: SearchResult[]): Record<string, number> {
 	const counts: Record<string, number> = {};
 	for (const r of results) {
@@ -331,7 +331,7 @@ function viaDistribution(results: SearchResult[]): Record<string, number> {
 	return counts;
 }
 
-/** Map-artige Verteilung als kompakte Konsole-Zeile. */
+/** Map-like distribution as a compact console line. */
 function viaLine(counts: Record<string, number>): string {
 	const entries = Object.entries(counts);
 	if (entries.length === 0) return "(keine Treffer)";

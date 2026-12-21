@@ -1,8 +1,8 @@
 /**
- * Live-Regressionstest: zwei GOOGLE_SEARCH-Calls parallel (wie Pi sie
- * parallel ausführt) – beide müssen Treffer liefern. Vor der Härtung
- * (executionMode sequential + withBrowserLock) rächten sich die Calls
- * im geteilten Chrome-Context mit einem leeren SERP-Parsing.
+ * Live regression test: two GOOGLE_SEARCH calls in parallel (the way Pi
+ * runs them in parallel) – both must return results. Before the hardening
+ * (executionMode sequential + withBrowserLock) the calls took their revenge
+ * in the shared Chrome context with an empty SERP parse.
  *
  *   npm run test:parallel
  */

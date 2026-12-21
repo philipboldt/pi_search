@@ -3,35 +3,35 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 /**
- * Flat-ESLint-Config (R5): type-aware recommendedTypeChecked via
+ * Flat ESLint config (R5): type-aware recommendedTypeChecked via
  * projectService.
  *
- * Blöcke:
- *  - Parser-Optionen für ALLE Projekt-TS-Dateien (src/tools/test).
+ * Blocks:
+ *  - Parser options for ALL project TS files (src/tools/test).
  *  - src + tools: recommendedTypeChecked, no-explicit-any = error.
- *    Bewusst NICHT strictTypeChecked (Probelauf R5): 80 Errors, davon 55×
- *    restrict-template-expressions (Log-/Assert-Nachrichten interpolieren
- *    bewusst numbers/booleans) + 10× no-non-null-assertion — Fallout
- *    unverhältnismäßig groß; strict-boolean-expressions kommt mit dazu.
- *    Re-evaluierung erst nach R7 (Polish-Pass).
- *  - test-Dateien mit Endung .test.ts: recommendedTypeChecked (Tests sind
- *    typisiert), any bleibt locker (Fixture-Casts, Diagnose).
- *  - test-Rest (Diagnose-Skripte live/offline/debug-dom): nur syntaktisches
- *    recommended (bleiben locker).
- *  - .pi/extensions: Pi-Extension-Quellen (S4/V4 typgeprüft via
- *    tsconfig.extension.json, in `npm run typecheck` verdrahtet), liegen
- *    aber NICHT im Haupt-Programm (tsconfig.json excluded .pi) — der
- *    projectService sucht pro Datei nur das nächstliegende tsconfig.json
- *    und findet tsconfig.extension.json nicht (kein Per-File-Mapping;
- *    defaultProject gilt NUR für Dateien ohne Projekt). Kompromiss:
- *    explizites `project: ["./tsconfig.extension.json"]` +
- *    recommendedTypeChecked (programm-basiertes Type-Aware-Parsing).
- *    Fällt diese Variante je weg, auf syntaktisches recommended
- *    zurückfallen (V4-Entscheidung, dokumentiert).
- *  - src/parserDom.ts: läuft im Browser via page.evaluate → Browser-Globals,
- *    any locker. no-unnecessary-condition bleibt bewusst AN: tote Conditions
- *    sind dort genauso Bugs wie in Node-Code; DOM-Typen sind korrekt
- *    typisiert, daher keine systematische Falsch-Positiv-Klasse.
+ *    Deliberately NOT strictTypeChecked (trial run R5): 80 errors, of which 55×
+ *    restrict-template-expressions (log/assert messages deliberately interpolate
+ *    numbers/booleans) + 10× no-non-null-assertion — fallout
+ *    disproportionately large; strict-boolean-expressions comes along too.
+ *    Re-evaluation only after R7 (polish pass).
+ *  - test files ending in .test.ts: recommendedTypeChecked (tests are
+ *    typed), any stays loose (fixture casts, diagnostics).
+ *  - test remainder (diagnostic scripts live/offline/debug-dom): only syntactic
+ *    recommended (stay loose).
+ *  - .pi/extensions: Pi extension sources (S4/V4 typechecked via
+ *    tsconfig.extension.json, wired into `npm run typecheck`), but they
+ *    do NOT live in the main program (tsconfig.json excludes .pi) — the
+ *    projectService looks per file only for the nearest tsconfig.json
+ *    and doesn't find tsconfig.extension.json (no per-file mapping;
+ *    defaultProject applies ONLY to files without a project). Compromise:
+ *    explicit `project: ["./tsconfig.extension.json"]` +
+ *    recommendedTypeChecked (program-based type-aware parsing).
+ *    If this variant ever falls away, fall back to syntactic
+ *    recommended (V4 decision, documented).
+ *  - src/parserDom.ts: runs in the browser via page.evaluate → browser globals,
+ *    any loose. no-unnecessary-condition deliberately stays ON: dead conditions
+ *    are bugs there just as in Node code; DOM types are correctly
+ *    typed, hence no systematic false-positive class.
  */
 export default tseslint.config(
 	{
@@ -46,7 +46,7 @@ export default tseslint.config(
 
 	js.configs.recommended,
 
-	// Type-Aware-Parser-Optionen für alle tsconfig-Gebildeten Quellen.
+	// Type-aware parser options for all tsconfig-covered sources.
 	{
 		files: ["src/**/*.ts", "tools/**/*.ts", "test/**/*.ts"],
 		languageOptions: {
@@ -58,7 +58,7 @@ export default tseslint.config(
 		},
 	},
 
-	// src/** + tools/**: volles type-aware Programm.
+	// src/** + tools/**: full type-aware program.
 	{
 		files: ["src/**/*.ts", "tools/**/*.ts"],
 		extends: [tseslint.configs.recommendedTypeChecked],
@@ -72,9 +72,9 @@ export default tseslint.config(
 		},
 	},
 
-	// Tooling-Skripte (.mjs, außerhalb des tsconfig-Programms): reines Node-
-	// JS (z. B. tools/watch-agent.mjs) → Node-Globals, any/unused locker mit
-	// _-Konvention wie in den TS-Blöcken.
+	// Tooling scripts (.mjs, outside the tsconfig program): plain Node
+	// JS (e.g. tools/watch-agent.mjs) → Node globals, any/unused loose with
+	// the _ convention as in the TS blocks.
 	{
 		files: ["tools/**/*.mjs"],
 		languageOptions: {
@@ -89,8 +89,8 @@ export default tseslint.config(
 		},
 	},
 
-	// Diagnose-Skripte (test/live.ts, test/offline.ts, test/debug-dom.ts):
-	// syntaktisches recommended, any locker.
+	// Diagnostic scripts (test/live.ts, test/offline.ts, test/debug-dom.ts):
+	// syntactic recommended, any loose.
 	{
 		files: ["test/**/*.ts"],
 		extends: [tseslint.configs.recommended],
@@ -104,7 +104,7 @@ export default tseslint.config(
 		},
 	},
 
-	// Echte Tests: typisiert → auch type-aware, any locker.
+	// Real tests: typed → also type-aware, any loose.
 	{
 		files: ["test/**/*.test.ts"],
 		extends: [tseslint.configs.recommendedTypeChecked],
@@ -115,19 +115,19 @@ export default tseslint.config(
 			],
 			"@typescript-eslint/no-explicit-any": "off",
 			"no-empty": ["error", { allowEmptyCatch: true }],
-			// node:test: top-level test()-Aufrufe geben eine Promise zurück,
-			// die der RUNNER abarbeitet (Registrierung ist fire-and-forget per
-			// Design). Alle Floats in *.test.ts sind genau diese Aufrufe —
-			// sonst wären 36 `void`-Präfixe reines Rauschen.
+			// node:test: top-level test() calls return a promise
+			// that the RUNNER processes (registration is fire-and-forget per
+			// design). All floats in *.test.ts are exactly those calls —
+			// otherwise 36 `void` prefixes would be pure noise.
 			"@typescript-eslint/no-floating-promises": "off",
 		},
 	},
 
-	// Pi-Extension: typgeprüft via tsconfig.extension.json (S4/V4), aber
-	// außerhalb des Haupt-Programms → projectService findet die Datei nicht
-	// (es sucht nur tsconfig.json). daher explizites `project` auf
-	// tsconfig.extension.json (programm-basiert) + type-aware Regeln —
-	// siehe Kompromiss-Kommentar im Config-Kopf.
+	// Pi extension: typechecked via tsconfig.extension.json (S4/V4), but
+	// outside the main program → projectService doesn't find the file
+	// (it looks only for tsconfig.json). hence explicit `project` on
+	// tsconfig.extension.json (program-based) + type-aware rules —
+	// see the compromise comment in the config header.
 	{
 		files: [".pi/**/*.ts"],
 		extends: [tseslint.configs.recommendedTypeChecked],
@@ -148,8 +148,8 @@ export default tseslint.config(
 		},
 	},
 
-	// parserDom.ts: läuft im Browser (page.evaluate) – DOM-Globals, kein
-	// Node, keine externen Referenzen.
+	// parserDom.ts: runs in the browser (page.evaluate) – DOM globals, no
+	// Node, no external references.
 	{
 		files: ["src/parserDom.ts"],
 		languageOptions: {
@@ -160,8 +160,8 @@ export default tseslint.config(
 		},
 	},
 
-	// ddgDom.ts: DDG-Gegenstück zu parserDom.ts – ebenfalls page.evaluate-
-	// Kernel (Browser-Globals, any locker).
+	// ddgDom.ts: DDG counterpart to parserDom.ts – also a page.evaluate
+	// kernel (browser globals, any loose).
 	{
 		files: ["src/ddgDom.ts"],
 		languageOptions: {
@@ -172,8 +172,8 @@ export default tseslint.config(
 		},
 	},
 
-	// ddgAiDom.ts: DDG-AI-Kernel (DuckAssist + Duck.ai) – ebenfalls
-	// page.evaluate-Kernel (Browser-Globals, any locker).
+	// ddgAiDom.ts: DDG AI kernel (DuckAssist + Duck.ai) – also a
+	// page.evaluate kernel (browser globals, any loose).
 	{
 		files: ["src/ddgAiDom.ts"],
 		languageOptions: {

@@ -1,10 +1,10 @@
 /**
- * Cache-CLI: Status und Zurücksetzen des Google-Such-Caches.
+ * Cache CLI: status and reset of the Google search cache.
  *
- *   npm run cache:list            – alle gecachten Queries anzeigen
- *   npm run cache:clear           – Cache komplett löschen (LRU füllt neu auf)
+ *   npm run cache:list            – show all cached queries
+ *   npm run cache:clear           – clear the cache completely (LRU refills it)
  *
- * Der Cache liegt unter .cache/google/ (max. 100 Queries, LRU).
+ * The cache lives under .cache/google/ (max. 100 queries, LRU).
  */
 import { cacheStats, clearCache } from "../src/persist.js";
 

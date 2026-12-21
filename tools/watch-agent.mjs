@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * Live-Viewer für `pi --mode json` (run-agent.sh watch).
+ * Live viewer for `pi --mode json` (run-agent.sh watch).
  *
- * Liest den JSONL-Event-Stream von stdin, schreibt ihn Zeile für Zeile
- * nach test-artifacts/agent-<step>.jsonl (Volle Persistenz) und gibt eine
- * kompakte Live-Ansicht auf stdout aus:
+ * Reads the JSONL event stream from stdin, writes it line by line
+ * into test-artifacts/agent-<step>.jsonl (full persistence) and prints a
+ * compact live view to stdout:
  *
- *   - tool_execution_start  →  ▸ tool    (args, eingekürzt, 1-Zeiler)
- *   - tool_execution_end    →  ✓/✗ tool  (durationMs, Fehler markiert)
- *   - text_delta (Assistant) →  Text wird gezeilt geschrieben
+ *   - tool_execution_start  →  ▸ tool    (args, truncated, one-liner)
+ *   - tool_execution_end    →  ✓/✗ tool  (durationMs, error marked)
+ *   - text_delta (Assistant) →  text written out as it arrives
  *   - turn_start             →  ── Turn n ─────────────
- *   - message_end (Assistant) → Finaltext zusätzlich nach
+ *   - message_end (Assistant) → final text additionally into
  *                               test-artifacts/agent-<step>.out.log
- *                               (derselbe Pfad wie im --print-Modus)
+ *                               (same path as in --print mode)
  *
  * Usage: pi --mode json … | node tools/watch-agent.mjs S1
  */
@@ -30,7 +30,7 @@ const out = fs.createWriteStream(outPath);
 
 const COLS = () => (process.stdout.columns || 100);
 
-/** Kurze, eingekürzte Ein-Zeilen-Darstellung von Tool-Args. */
+/** Short, truncated one-line rendering of tool args. */
 function summarizeArgs(args) {
 	if (args === undefined || args === null) return "";
 	let s;
@@ -71,8 +71,8 @@ function onEvent(ev) {
 			const e = ev.assistantMessageEvent;
 			if (e === undefined) break;
 			if (e.type === "text_delta" && typeof e.delta === "string") {
-				// Assistant-Text live durchlassen (ohne vorangestellten Text
-				// neu zu labeln — Blöcke werden eh hintereinander gesendet).
+				// Pass assistant text through live (without relabeling blocks
+				// with a preceding text — blocks are sent one after another anyway).
 				process.stdout.write(e.delta);
 			}
 			break;
@@ -98,7 +98,7 @@ function onEvent(ev) {
 		}
 
 		case "turn_end": {
-			// Vor dem nächsten Turn eine Zeile Luft.
+			// One line of air before the next turn.
 			if (turnStarted) process.stdout.write("\n");
 			turnStarted = false;
 			break;
@@ -113,7 +113,7 @@ function onEvent(ev) {
 					.join("");
 				if (text.length > 0) out.write(text + "\n\n");
 			}
-			// Token-Usage, falls vorhanden.
+			// Token usage, if present.
 			const usage = ev.usage ?? ev.message?.usage;
 			if (usage !== undefined && typeof usage === "object") break;
 			break;
@@ -124,11 +124,11 @@ function onEvent(ev) {
 	}
 }
 
-// Stdin zeilenweise parsen (readline über chunks, Puffer für Teilzeilen).
+// Parse stdin line by line (readline over chunks, buffer for partial lines).
 let buf = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
-	jsonl.write(chunk); // Rohstream persists
+	jsonl.write(chunk); // Raw stream persisted
 	buf += chunk;
 	let idx;
 	while ((idx = buf.indexOf("\n")) >= 0) {
@@ -139,12 +139,12 @@ process.stdin.on("data", (chunk) => {
 		try {
 			ev = JSON.parse(lineStr);
 		} catch {
-			continue; // Framing/Unbekanntes: durchwinken
+			continue; // Framing/unknown: wave through
 		}
 		try {
 			onEvent(ev);
 		} catch {
-			// Viewer-Fehler dürfen den Lauf nie killen.
+			// Viewer errors must never kill the run.
 		}
 	}
 });

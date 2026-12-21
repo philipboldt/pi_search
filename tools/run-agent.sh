@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Orchestrator: startet einen Subagent für einen Plan-Schritt.
+# Orchestrator: starts a subagent for one plan step.
 #
 # Usage: bash tools/run-agent.sh S1 [watch|quiet]
 #
-#   watch (Default, wenn stdout ein TTY ist)
-#       pi --mode json: Live-Ansicht im eigenen Terminal — Tool-Starts/
-#       Ends, Assistententext, Token-Usage; der komplette JSONL-Stream
-#       landet in test-artifacts/agent-S1.jsonl, die gescrubte
-#       Assistenten-Antwort in agent-S1.out.log (wie bisher).
+#   watch (default when stdout is a TTY)
+#       pi --mode json: live view in its own terminal — tool starts/
+#       ends, assistant text, token usage; the complete JSONL stream
+#       lands in test-artifacts/agent-S1.jsonl, the scrubbed
+#       assistant answer in agent-S1.out.log (as before).
 #   quiet
-#       pi --print wie bisher: nur Finaltext, Logs nach artifacts.
-#       (Automatisch, wenn stdout kein TTY ist, z. B. in tmux/CI.)
+#       pi --print as before: only final text, logs into artifacts.
+#       (Automatic when stdout is not a TTY, e.g. in tmux/CI.)
 #
-# Exit-Code = pi-Exit-Code.
+# Exit code = pi exit code.
 set -u
 step="$1"
 mode="${2:-}"
@@ -32,8 +32,8 @@ if [ "$mode" = "quiet" ]; then
 	exit $code
 fi
 
-# watch: JSONL-Stream live formatieren + gleichzeitig persistence-fähig
-# ablegen (node filtert selbst — keine jq-Annahme, kein buffering-Problem).
+# watch: format the JSONL stream live + store it persistence-capably
+# at the same time (node filters itself — no jq assumption, no buffering problem).
 node "$cli" --mode json --no-session "$prompt" \
 	2> "test-artifacts/agent-${step}.err.log" \
 	| node tools/watch-agent.mjs "$step"

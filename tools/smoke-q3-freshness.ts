@@ -1,14 +1,14 @@
 /**
- * Q3-Live-Smoke (plan-search-quality.md): „Bosch News" mit
- * timeRange: "day" → frische Treffer ohne Legacy-Artikel-Dominanz.
+ * Q3 live smoke (plan-search-quality.md): „Bosch News" with
+ * timeRange: "day" → fresh results without legacy-article dominance.
  *
  *   npx tsx tools/smoke-q3-freshness.ts [query]
  *
- * Nicht Teil von npm test (braucht echten Browser + Google-Besuch,
- * cacheTtlMs: 0 erzwingt den frischen Lauf). Bewertung: Google trägt
- * tbs=qdr:d auf BEIDEN Navigations-Pfaden; die Frische der Top-Treffer
- * wird hier stichprobenartig über Datums-Hinweise in Titel/Snippet
- * sowie die URL-Domains plausibilisiert.
+ * Not part of npm test (needs a real browser + Google visit,
+ * cacheTtlMs: 0 forces the fresh run). Assessment: Google carries
+ * tbs=qdr:d on BOTH navigation paths; the freshness of the top results
+ * is sanity-checked here spotwise via date hints in title/snippet
+ * as well as the URL domains.
  */
 import { googleSearch } from "../src/search.js";
 
@@ -26,7 +26,7 @@ console.log(`Status: ${response.status?.level ?? "ok"}` +
 	(response.status?.notes.length ? ` (${response.status.notes.join("; ")})` : ""));
 console.log(`Treffer: ${response.results.length}\n`);
 
-/** Datums-Hinweise im Text (Heute/Gestern, Datums Formate, Monatsnamen). */
+/** Date hints in the text (today/yesterday, date formats, month names). */
 const DATE_RE =
 	/\b(\d{1,2}\.\s?\d{1,2}\.\s?\.?\d{2,4}|heute|gestern|vor\s?\d+\s?(Minuten?|Stunden?|Tagen?))\b/i;
 

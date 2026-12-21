@@ -1,11 +1,11 @@
 /**
- * Live-Smoke s3 (Bing-Retry): qs=ns-Retry-Pfad gegen Bing (Broker-Path,
- * keine route-Interception). Query „Elon Musk News" (timeRange week) — die
- * s1-Filler-Query. Beleg: qsNsRetry-Status + Top-Titel + Notes.
+ * Live smoke s3 (Bing retry): qs=ns retry path against Bing (broker path,
+ * no route interception). Query „Elon Musk News" (timeRange week) — the
+ * s1 filler query. Evidence: qsNsRetry status + top titles + notes.
  *
  *   npx tsx tools/smoke-bing-retry.ts [query] [timeRange]
  *
- * Nicht Teil von npm test (braucht echten Browser). Defaults: „Elon Musk News" week; hardcoded-Filler-Queries aus s1:
+ * Not part of npm test (needs a real browser). Defaults: „Elon Musk News" week; hardcoded filler queries from s1:
  * „Elon Musk Tesla Aktie" / „elon musk spacex fusion" (base = 5/5 filler).
  */
 import { newPage, scheduleIdleClose } from "../src/browser.js";

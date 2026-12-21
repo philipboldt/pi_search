@@ -1,43 +1,43 @@
 /**
- * B0 — DuckDuckGo-AI-Quelle-Probe (plan-bing-ddg-ai.md, Schritt B0):
- * die zwei DDG-AI-Oberflächen LIVE im Broker-Profil anfahren und die
- * Fragen beantworten, die B1 (ddgAi.ts + ddgAiDom-Kernel) sonst raten
- * lassen:
+ * B0 — DuckDuckGo AI source probe (plan-bing-ddg-ai.md, step B0):
+ * visits the two DDG AI surfaces LIVE in the broker profile and answers
+ * the questions that B1 (ddgAi.ts + ddgAiDom kernel) would otherwise
+ * have to guess:
  *
- *  (A) DuckAssist — AI-Antwort-Modul im JS-SERP (duckduckgo.com/?q=…):
- *   - Erscheint das Modul für Sachfragen? Quote im Test-Set (5 Factoid
- *     + 4 offene Fragen) → offene Entscheidung #4 (Primär-Quelle).
- *   - DOM-Anker: [data-testid="duckassist-answer-content"] (Recon-Befund),
- *     Wrapper div[aria-live="polite"][aria-busy=…] → Busy-State beim
- *     Streamen beobachtbar?
- *   - Extrahierbarkeit: Text-/Markdown-Block (div.space-y-4 im Antwort-
- *     content), Quellen-Links, data-streamdown-Strukturierung.
- *   - Anomaly-Challenge-Häufigkeit (202-Hülle wie der html-Endpoint)
- *     → offene Entscheidung #6.
+ *  (A) DuckAssist — AI answer module in the JS SERP (duckduckgo.com/?q=…):
+ *   - Does the module appear for factual questions? Quote in the test set
+ *     (5 factoid + 4 open questions) → open decision #4 (primary source).
+ *   - DOM anchor: [data-testid="duckassist-answer-content"] (recon finding),
+ *     wrapper div[aria-live="polite"][aria-busy=…] → busy state observable
+ *     while streaming?
+ *   - Extractability: text/Markdown block (div.space-y-4 in the answer
+ *     content), source links, data-streamdown structuring.
+ *   - Anomaly-challenge frequency (202 shell like the html endpoint)
+ *     → open decision #6.
  *
- *  (B) Duck.ai-Chat (duckduckgo.com/chat → Redirect auf duck.ai/chat):
- *   - Prompt eintippen (ToS-Gate „Fortsetzen" beim ersten Chat),
- *     Streaming-Poll: FINISH-Erkennung → offene Entscheidung #5.
- *     Recon-Befund: Assistenten-Message = div[id*="assistant-message"]
- *     (id-Muster <uuid>-assistant-message-<n>-<m>, Attribut
- *     data-activeresponse="true"); „Aufhören zu generieren"-Button kippt
- *     NICHT (verweilt im DOM) → Finish = Inhaltsstabilität.
- *   - Modell-Default ([data-testid="model-picker-button"]).
- *   - Antwort-Extraktion: größtes Kind-DIV der Assistant-Message.
+ *  (B) Duck.ai chat (duckduckgo.com/chat → redirect to duck.ai/chat):
+ *   - Type the prompt (ToS gate „Fortsetzen" on the first chat),
+ *     streaming poll: FINISH detection → open decision #5.
+ *     Recon finding: assistant message = div[id*="assistant-message"]
+ *     (id pattern <uuid>-assistant-message-<n>-<m>, attribute
+ *     data-activeresponse="true"); the „Aufhören zu generieren" button
+ *     does NOT flip (stays in the DOM) → finish = content stability.
+ *   - Model default ([data-testid="model-picker-button"]).
+ *   - Answer extraction: largest child DIV of the assistant message.
  *
  *   npx tsx tools/probe-ddg-ai.ts
  *
- * Artefakte:
- *  - test-artifacts/ddg-assist-raw.html — Roh-HTML einer GESUNDEN
- *    DuckAssist-SERP (erster canary=ok-Lauf; Fixture-Quelle für B1/B3)
- *  - test-artifacts/ddg-chat-raw.html — Roh-HTML eines fertigen Chats
- *  - test-artifacts/probe-ddg-ai.json — alle Probe-Rohdaten (Basis für
- *    den Befund in test-artifacts/probe-ddg-ai.md)
+ * Artifacts:
+ *  - test-artifacts/ddg-assist-raw.html — raw HTML of a HEALTHY
+ *    DuckAssist SERP (first canary=ok run; fixture source for B1/B3)
+ *  - test-artifacts/ddg-chat-raw.html — raw HTML of a finished chat
+ *  - test-artifacts/probe-ddg-ai.json — all probe raw data (basis for
+ *    the finding in test-artifacts/probe-ddg-ai.md)
  *
- * Stil: tools/probe-bing.ts (Konsole-Report); Browser via src/browser.ts
- * (Broker-first, newPage(), closeBrowser am Ende). Kernel-Konvention:
- * nur Funktions-DEKLARATIONEN in den Rümpfen (tsx-__name-Falle, A0-Befund)
- * + Array.from() um jedes querySelectorAll.
+ * Style: tools/probe-bing.ts (console report); browser via src/browser.ts
+ * (broker-first, newPage(), closeBrowser at the end). Kernel convention:
+ * only function DECLARATIONS in the bodies (tsx __name trap, A0 finding)
+ * + Array.from() around every querySelectorAll.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -47,62 +47,62 @@ import { registerShutdownHooks } from "../src/lifecycle.js";
 import { scrubKernel } from "../src/domKernel.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
 
-// ── Ergebnis-Typen (Node-Seite; im Browser-Kernel nur Struktur) ──────
+// ── Result types (Node side; in the browser kernel only structure) ────
 
-/** Ein Query-Durchlauf der DuckAssist-Probe (Teil A). */
+/** One query run of the DuckAssist probe (part A). */
 interface AssistProbe {
 	label: string;
 	reqUrl: string;
 	finalUrl: string;
-	/** Canary: Assist-Modul ODER organische Treffer präsent? */
+	/** Canary: assist module OR organic results present? */
 	canary: "ok" | "drift";
 	assistPresent: boolean;
-	/** textContent-Länge des Antwort-Textblocks zum Erfassungszeitpunkt. */
+	/** textContent length of the answer text block at capture time. */
 	answerLen: number;
-	/** Extrahierter Antworttext (Markdown-Block, textContent). */
+	/** Extracted answer text (Markdown block, textContent). */
 	answerText: string | null;
-	/** Quellen-Links im Antwort-Modul (http(s), dedupliziert). */
+	/** Source links in the answer module (http(s), deduplicated). */
 	sources: string[];
-	/** aria-busy-Wert des Assist-Wrappers beim Erfassen („true"/"false"/null). */
+	/** aria-busy value of the assist wrapper at capture („true"/"false"/null). */
 	busyState: string | null;
-	/** Busy-Übergänge + Längen-Kurve der Stabilitäts-Polls (erste 12). */
+	/** Busy transitions + length curve of the stability polls (first 12). */
 	pollCurve: string[];
-	/** Markdown-Struktur im Antwortblock. */
+	/** Markdown structure in the answer block. */
 	markdown: { p: number; ul: number; ol: number; h: number; streamdown: number };
-	/** [data-testid]-Inventar (Kurzform „id:anzahl"). */
+	/** [data-testid] inventory (short form „id:count"). */
 	testids: string[];
-	/** Anomaly-/Challenge-Hinweise (Recon: leer bei gesunder SERP). */
+	/** Anomaly/challenge hints (recon: empty on a healthy SERP). */
 	anomaly: string[];
-	/** Ergebnis-Treffer-Zahl (data-testid="result"). */
+	/** Result hit count (data-testid="result"). */
 	resultCount: number;
 	wallMs: number;
 }
 
-/** Ein Prompt-Durchlauf der Duck.ai-Probe (Teil B). */
+/** One prompt run of the Duck.ai probe (part B). */
 interface ChatProbe {
 	label: string;
 	prompt: string;
 	finalUrl: string;
-	/** Modell-Default (Text des model-picker-button). */
+	/** Model default (text of the model-picker-button). */
 	model: string | null;
-	/** Antworttext (größtes Kind-DIV der Assistant-Message). */
+	/** Answer text (largest child DIV of the assistant message). */
 	answerText: string | null;
 	answerLen: number;
-	/** Markdown-Struktur im Antwortblock. */
+	/** Markdown structure in the answer block. */
 	markdown: { p: number; ul: number; ol: number; h: number; streamdown: number };
-	/** „Im Web suchen"-Block vorhanden (Duck.ai-Suche im Chat)? */
+	/** „Im Web suchen"-block present (Duck.ai search in the chat)? */
 	webSearchBlock: boolean;
-	/** FINISH erkannt (Stabilität) oder Cap gelaufen? */
+	/** FINISH detected (stability) or cap reached? */
 	finished: boolean;
-	/** Wandzeit Senden → FINISH (ms). */
+	/** Wall time send → FINISH (ms). */
 	wallMs: number;
-	/** Poll-Kurve (0.3-s-Snapshots, gekürzt auf 24 Einträge). */
+	/** Poll curve (0.3-s snapshots, trimmed to 24 entries). */
 	pollCurve: string[];
 }
 
-// ── Browser-seitige Kernel (page.evaluate; scrubKernel-Vertrag) ──────
+// ── Browser-side kernels (page.evaluate; scrubKernel contract) ────────
 
-/** Minimales Element-Profil für die Kernel (kein lib.dom). */
+/** Minimal element profile for the kernels (no lib.dom). */
 interface KEl {
 	tagName: string;
 	id: string;
@@ -117,8 +117,8 @@ interface KEl {
 }
 
 /**
- * Teil A — DuckAssist: sammelt alle B0-Fragen aus dem liveen SERP-DOM.
- * Reiner Lese-Kernel; ein Argument ({label, reqUrl}).
+ * Part A — DuckAssist: collects all B0 questions from the live SERP DOM.
+ * Pure read kernel; one argument ({label, reqUrl}).
  */
 function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 	const doc = document as unknown as { querySelectorAll(s: string): KEl[]; querySelector(s: string): KEl | null };
@@ -128,8 +128,8 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 	function describe(e: KEl): string {
 		return `${e.tagName}#${e.id}.${String(e.className).split(" ").slice(0, 3).join(".")} | ${(e.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 70)}`;
 	}
-	// Markdown-Struktur-Zählung — Deklaration IM Kernel-Rumpf (fn.toString()-
-	// Serialisierung überlebt keine Module-Scope-Referenz; domKernel-Vertrag).
+	// Markdown structure counting — declaration IN the kernel body
+	// (fn.toString() serialization survives no module-scope reference; domKernel).
 	function countMarkdown(e: KEl): { p: number; ul: number; ol: number; h: number; streamdown: number } {
 		function qn(sel: string): number {
 			return Array.from(e.querySelectorAll(sel)).length;
@@ -140,15 +140,15 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 	const ac = doc.querySelector('[data-testid="duckassist-answer-content"]');
 	const assistPresent = ac !== null;
 
-	// Antwort-Textblock: der Markdown-Container im Antwort-Content
-	// (Recon: div mit Utility-Klasse „space-y-4"); Fallback = ganzer Content.
+	// Answer text block: the Markdown container in the answer content
+	// (recon: div with utility class „space-y-4"); fallback = whole content.
 	let textBlock: KEl | null = null;
 	if (ac !== null) {
 		const blocks = Array.from(ac.querySelectorAll('div[class*="space-y-4"]'));
 		textBlock = blocks.length > 0 ? (blocks[0] as KEl) : ac;
 	}
 
-	// aria-busy-Wrapper über der Antwort (aria-live="polite"-Container).
+	// aria-busy wrapper above the answer (aria-live="polite" container).
 	let busyState: string | null = null;
 	if (ac !== null) {
 		let n: KEl | null = ac.parentElement;
@@ -164,7 +164,7 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 		}
 	}
 
-	// Quellen-Links im Antwort-Modul (Favicon-Links + ggf. Mehr-Links).
+	// Source links in the answer module (favicon links + more links if any).
 	const sources: string[] = [];
 	if (ac !== null) {
 		for (const a of Array.from(ac.querySelectorAll('a[href^="http"]'))) {
@@ -173,7 +173,7 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 		}
 	}
 
-	// Anomaly-/Challenge-Hinweise (202-Hülle des html-Endpoints-Äquivalent).
+	// Anomaly/challenge hints (202 shell of the html-endpoint equivalent).
 	const anomalyEls = q(
 		'[data-testid*="anomal" i], [class*="anomal" i], iframe[src*="anomal" i], [id*="anomal" i]',
 	);
@@ -183,7 +183,7 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 		anomaly.push(`short-body len=${bodyText.length}`);
 	}
 
-	// [data-testid]-Inventar (kurz).
+	// [data-testid] inventory (short).
 	const testidCounts = new Map<string, number>();
 	for (const e of q("[data-testid]")) {
 		const t = e.getAttribute("data-testid") ?? "?";
@@ -200,7 +200,7 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 		answerText: textBlock === null ? null : (textBlock.textContent ?? "").trim(),
 		sources: sources.slice(0, 12),
 		busyState,
-		pollCurve: [], // wird Node-seitig aus den Stabilitäts-Polls gefüllt.
+		pollCurve: [], // filled on the Node side from the stability polls.
 		markdown: textBlock === null ? { p: 0, ul: 0, ol: 0, h: 0, streamdown: 0 } : countMarkdown(textBlock),
 		testids: Array.from(testidCounts.entries()).map(([k, v]) => `${k}:${v}`),
 		anomaly,
@@ -210,9 +210,9 @@ function assistProbeRaw(arg: { label: string; reqUrl: string }): AssistProbe {
 }
 
 /**
- * Teil A — Stabilitäts-Poll der DuckAssist-Antwort: Länge des Antwort-
- * Textblocks + aria-busy des Wrappers (300–1000-ms-Raster, Node-Seite
- * entscheidet den Stopp: 2×1 s stabil > 80 Zeichen).
+ * Part A — stability poll of the DuckAssist answer: length of the answer
+ * text block + aria-busy of the wrapper (300–1000-ms grid, the Node side
+ * decides the stop: 2×1 s stable > 80 characters).
  */
 function assistPollRaw(): { len: number; busy: string | null } {
 	const doc = document as unknown as { querySelector(s: string): KEl | null };
@@ -240,8 +240,8 @@ function assistPollRaw(): { len: number; busy: string | null } {
 }
 
 /**
- * Teil B — Chat-Poll: Streaming-Snapshot (Container-Zählung + Längen +
- * Button-States). Ein Snapshot pro Poll (300-ms-Raster).
+ * Part B — chat poll: streaming snapshot (container count + lengths +
+ * button states). One snapshot per poll (300-ms grid).
  */
 function chatPollRaw(): { nUser: number; amLens: string; stop: boolean; abort: boolean; send: boolean; lottie: number; body: number } {
 	const doc = document as unknown as { querySelectorAll(s: string): KEl[]; querySelector(s: string): KEl | null };
@@ -278,15 +278,15 @@ function chatPollRaw(): { nUser: number; amLens: string; stop: boolean; abort: b
 }
 
 /**
- * Teil B — Antwort-Extraktion nach FINISH: größtes Kind-DIV der
- * letzten Assistant-Message = Antwortblock; Modell vom Picker.
+ * Part B — answer extraction after FINISH: largest child DIV of the
+ * last assistant message = answer block; model from the picker.
  */
 function chatAnswerRaw(): { model: string | null; answerText: string | null; answerLen: number; markdown: { p: number; ul: number; ol: number; h: number; streamdown: number }; webSearchBlock: boolean } {
 	const doc = document as unknown as { querySelectorAll(s: string): KEl[]; querySelector(s: string): KEl | null };
 	function q(sel: string): KEl[] {
 		return Array.from(doc.querySelectorAll(sel));
 	}
-	// Markdown-Zählung (Duplicate aus assistProbeRaw — Serialisierungs-Vertrag).
+	// Markdown counting (duplicate from assistProbeRaw — serialization contract).
 	function countMarkdown(e: KEl): { p: number; ul: number; ol: number; h: number; streamdown: number } {
 		function qn(sel: string): number {
 			return Array.from(e.querySelectorAll(sel)).length;
@@ -296,7 +296,7 @@ function chatAnswerRaw(): { model: string | null; answerText: string | null; ans
 	const picker = doc.querySelector('[data-testid="model-picker-button"]');
 	const model = picker === null ? null : (picker.textContent ?? "").trim();
 
-	// Assistant-Messages: größte textContent-Länge = outer Container.
+	// Assistant messages: largest textContent length = outer container.
 	const ams = q('div[id*="assistant-message"]');
 	let am: KEl | null = null;
 	let amLen = -1;
@@ -310,8 +310,8 @@ function chatAnswerRaw(): { model: string | null; answerText: string | null; ans
 	if (am === null) {
 		return { model, answerText: null, answerLen: 0, markdown: { p: 0, ul: 0, ol: 0, h: 0, streamdown: 0 }, webSearchBlock: false };
 	}
-	// Antwortblock = DIRECT-Child-DIV mit größter textContent-Länge
-	// (Struktur: H3 „Duck.ai sagte" + Modell-Badge + [Web-Suche] + Antwort + „2. Meinung").
+	// Answer block = DIRECT-child DIV with the largest textContent length
+	// (structure: H3 „Duck.ai sagte" + model badge + [web search] + answer + „2. Meinung").
 	let best: KEl | null = null;
 	let bestLen = -1;
 	let webSearchBlock = false;
@@ -333,15 +333,15 @@ function chatAnswerRaw(): { model: string | null; answerText: string | null; ans
 	};
 }
 
-/** Gescrubte Kernel für page.evaluate (scrubKernel-Vertrag, s. o.). */
+/** Scrubbed kernels for page.evaluate (scrubKernel contract, see above). */
 const assistProbe = scrubKernel<(arg: { label: string; reqUrl: string }) => AssistProbe>(assistProbeRaw.toString());
 const assistPoll = scrubKernel<() => { len: number; busy: string | null }>(assistPollRaw.toString());
 const chatPoll = scrubKernel<() => ReturnType<typeof chatPollRaw>>(chatPollRaw.toString());
 const chatAnswer = scrubKernel<() => ReturnType<typeof chatAnswerRaw>>(chatAnswerRaw.toString());
 
-// ── Node-Seite: Test-Sets + Abläufe ──────────────────────────────────
+// ── Node side: test sets + flows ──────────────────────────────────────
 
-/** 5 Factoid + 4 offene Fragen (Plan: 5+5, eine offen weggelassen — „woher stammt das Wort ok" ist zu trivia-l autologisch für DDG-Assist-Abdeckung). */
+/** 5 factoid + 4 open questions (plan: 5+5, one open omitted — „woher stammt das Wort ok" is too trivia-philological for DDG-Assist coverage). */
 const FACTOID = [
 	"wer war der erste mann auf dem mond",
 	"wie hoch ist der mount everest",
@@ -365,22 +365,22 @@ const CHAT_PROMPTS = [
 registerShutdownHooks();
 const page: Page = await newPage();
 
-/** Zufällige kurze Lesepause zwischen den Queries (menschliches Raster). */
+/** Random short reading pause between the queries (human grid). */
 async function humanBreathe(): Promise<void> {
 	await page.waitForTimeout(1_500 + Math.floor(Math.random() * 2_500));
 }
 
 /**
- * Teil A — eine DuckAssist-SERP anfahren: Canary abwarten, Antwort-Block
- * über Stabilitäts-Polls erfassen (Länge stabil 2×1 s > 80 Zeichen),
- * dann den Voll-Kernel feuern.
+ * Part A — visit one DuckAssist SERP: wait for the canary, capture the
+ * answer block via stability polls (length stable 2×1 s > 80 characters),
+ * then fire the full kernel.
  */
 async function probeAssist(label: string, query: string): Promise<AssistProbe> {
 	const url = `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
 	const t0 = Date.now();
 	await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
 	scheduleIdleClose();
-	// Assist-Modul lädt verzögert (Recon: ~2–8 s); Cap 12 s, Timeout ≠ Fehler.
+	// Assist module loads with delay (recon: ~2–8 s); cap 12 s, timeout ≠ error.
 	await page
 		.waitForSelector('[data-testid="duckassist-answer-content"]', { timeout: 12_000 })
 		.catch(() => {});
@@ -393,7 +393,7 @@ async function probeAssist(label: string, query: string): Promise<AssistProbe> {
 		if (ac.len > 80) {
 			stable = ac.len === lastLen ? stable + 1 : 0;
 			lastLen = ac.len;
-			if (stable >= 2) break; // 2×1 s stabil → Antwort fertig.
+			if (stable >= 2) break; // 2×1 s stable → answer done.
 		} else {
 			stable = 0;
 			lastLen = ac.len;
@@ -415,15 +415,15 @@ async function probeAssist(label: string, query: string): Promise<AssistProbe> {
 }
 
 /**
- * Teil B — ein Duck.ai-Prompt: neuer Chat, Prompt tippen, Enter,
- * ToS-Gate („Fortsetzen"), Streaming-Poll bis FINISH
- * (amMax > 100 && 8×0.3 s stabil && kein Abbrechen-Button), Cap 60 s.
+ * Part B — one Duck.ai prompt: new chat, type the prompt, Enter,
+ * ToS gate („Fortsetzen"), streaming poll until FINISH
+ * (amMax > 100 && 8×0.3 s stable && no cancel button), cap 60 s.
  */
 async function probeChat(label: string, prompt: string): Promise<ChatProbe> {
 	await page.goto("https://duckduckgo.com/chat", { waitUntil: "domcontentloaded", timeout: 30_000 });
 	scheduleIdleClose();
 	await page.waitForTimeout(3_000);
-	// Explizit neuer Chat (sonst resumpt /chat den letzten Chat).
+	// Explicitly new chat (otherwise /chat resumes the last chat).
 	const newChat = page.locator('button:has-text("Neuer Chat")').first();
 	if (await newChat.isVisible().catch(() => false)) {
 		await newChat.click({ force: true });
@@ -432,7 +432,7 @@ async function probeChat(label: string, prompt: string): Promise<ChatProbe> {
 	await page.locator("textarea").first().click({ force: true });
 	await page.keyboard.type(prompt, { delay: 25 });
 	await page.keyboard.press("Enter");
-	// ToS-Gate (erster Chat im Profil): einmalig „Fortsetzen" klicken.
+	// ToS gate (first chat in the profile): click „Fortsetzen" once.
 	await page.waitForTimeout(1_200);
 	const cont = page.locator('button[aria-label="Fortsetzen"]').first();
 	if (await cont.isVisible().catch(() => false)) {
@@ -455,7 +455,7 @@ async function probeChat(label: string, prompt: string): Promise<ChatProbe> {
 			stable = amMax === lastAm ? stable + 1 : 0;
 			lastAm = amMax;
 			if (stable >= 8) {
-				finished = true; // 8×0.3 s ≈ 2.4 s stabil — übersteht Web-Suche-Pausen (~1–2 s).
+				finished = true; // 8×0.3 s ≈ 2.4 s stable — survives web-search pauses (~1–2 s).
 				break;
 			}
 		} else {
@@ -486,7 +486,7 @@ async function probeChat(label: string, prompt: string): Promise<ChatProbe> {
 	return info;
 }
 
-// ── Hauptablauf ───────────────────────────────────────────────────────
+// ── Main flow ─────────────────────────────────────────────────────────
 
 const assist: Record<string, AssistProbe> = {};
 const chats: Record<string, ChatProbe> = {};
@@ -494,11 +494,11 @@ let assistRawSaved = false;
 let chatRawSaved = false;
 
 try {
-	// ── Teil A: DuckAssist ──
+	// ── Part A: DuckAssist ──
 	for (const q of [...FACTOID, ...OPEN]) {
 		const label = q.slice(0, 40);
 		assist[label] = await probeAssist(label, q);
-		// Roh-HTML der ersten GESUNDEN Assist-SERP (Fixture-Quelle für B1/B3).
+		// Raw HTML of the first HEALTHY assist SERP (fixture source for B1/B3).
 		if (!assistRawSaved && assist[label].assistPresent) {
 			const file = path.join(ARTIFACT_DIR, "ddg-assist-raw.html");
 			fs.writeFileSync(file, await page.content());
@@ -508,11 +508,11 @@ try {
 		await humanBreathe();
 	}
 
-	// ── Teil B: Duck.ai-Chat ──
+	// ── Part B: Duck.ai chat ──
 	for (const [i, prompt] of CHAT_PROMPTS.entries()) {
 		const label = `p${i + 1}`;
 		chats[label] = await probeChat(label, prompt);
-		// Roh-HTML des ersten FERTIGEN Chats (Fixture-Quelle für B1/B3).
+		// Raw HTML of the first FINISHED chat (fixture source for B1/B3).
 		if (!chatRawSaved && chats[label].finished && chats[label].answerLen > 100) {
 			const file = path.join(ARTIFACT_DIR, "ddg-chat-raw.html");
 			fs.writeFileSync(file, await page.content());
@@ -528,7 +528,7 @@ try {
 	await closeBrowser();
 }
 
-// ── Kurz-Report ───────────────────────────────────────────────────────
+// ── Short report ──────────────────────────────────────────────────────
 console.log("\n──────────────────────────────");
 let hits = 0;
 for (const [label, info] of Object.entries(assist)) {

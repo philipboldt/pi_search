@@ -1,44 +1,44 @@
 /**
- * A0 — Bing-Markup-Probe (plan-bing-ddg-ai.md, Schritt A0):
- * echte SERPs von bing.com im Broker-Profil anfahren und die Markup-
- * Fragen beantworten, die A2/A3 (bingDom-Kernel + bing.ts-Runner)
- * sonst raten lassen:
+ * A0 — Bing markup probe (plan-bing-ddg-ai.md, step A0):
+ * visits real SERPs from bing.com in the broker profile and answers the
+ * markup questions that A2/A3 (bingDom kernel + bing.ts runner)
+ * would otherwise have to guess:
  *
- *  1. Organischer Treffer-Block-Selektor (Erwartung li.b_algo),
- *     Titel/Link (h2 > a), Snippet-Selektor (.b_caption p)
- *  2. Sind Treffer-URLs Direkt-URLs (kein bing.com/ck/a-Redirect)?
- *  3. Ad-/Algo-Marker (data-isalc, b_adline, c_sns, data-pup) →
- *     Aussortierregel für den Ad-Filter
- *  4. Canary-Anker für den page.evaluate-Kernel (li.b_algo-Präsenz)
- *  5. Consent-Banner / Interstitial / Captcha-Verhalten im Profil
- *     (→ läuft handleConsentPage() im A3-Runner mit?)
- *  6. Zeitfilter-Param-Form: filters=ex1:"ezN" (ez1=Tag, ez2=Woche,
- *     ez3=Monat, ez4=??, ez5=??) live verifizieren + qft-Fallback-Form
- *  7. count/mkt/setlang-Verhalten: &count=<n> (numResults-Mapping),
+ *  1. Organic result block selector (expectation li.b_algo),
+ *     title/link (h2 > a), snippet selector (.b_caption p)
+ *  2. Are result URLs direct URLs (no bing.com/ck/a redirect)?
+ *  3. Ad/algo markers (data-isalc, b_adline, c_sns, data-pup) →
+ *     exclusion rule for the ad filter
+ *  4. Canary anchor for the page.evaluate kernel (li.b_algo presence)
+ *  5. Consent banner / interstitial / captcha behavior in the profile
+ *     (→ does handleConsentPage() run in the A3 runner too?)
+ *  6. Time filter param shape: filters=ex1:"ezN" (ez1=day, ez2=week,
+ *     ez3=month, ez4=??, ez5=??) verified live + qft fallback shape
+ *  7. count/mkt/setlang behavior: &count=<n> (numResults mapping),
  *     language → mkt=de-DE / setlang=de
  *
  *   npx tsx tools/probe-bing.ts
  *
- * Artefakte:
- *  - test-artifacts/bing-serp-raw.html — Roh-HTML einer GESUNDEN SERP
- *    (erster canary=ok-Lauf; Fixture-Quelle für A2)
- *  - test-artifacts/probe-bing.json — alle Probe-Rohdaten (Basis für
- *    den Befund in test-artifacts/probe-bing.md)
+ * Artifacts:
+ *  - test-artifacts/bing-serp-raw.html — raw HTML of a HEALTHY SERP
+ *    (first canary=ok run; fixture source for A2)
+ *  - test-artifacts/probe-bing.json — all probe raw data (basis for
+ *    the finding in test-artifacts/probe-bing.md)
  *
- * Stil: tools/test-ddg-parallel.ts (Konsole-Report); Browser via
- * src/browser.ts (Broker-first, newPage(), closeBrowser am Ende).
+ * Style: tools/test-ddg-parallel.ts (console report); browser via
+ * src/browser.ts (broker-first, newPage(), closeBrowser at the end).
  *
- * A0-Vorbefund (erste Live-Läufe): das Google-gewärmte Profil kennt
- * Bing noch NICHT — Plain-Direkt-Navigationen landen auf einer
- * Cloudflare-Turnstile-Hürde („Noch ein letzter Schritt“, div.captcha
- * + #turnstile-widget, Canary drift; löst auch nach 40 s nicht von
- * selbst). BEFUND: das `count=`-Param umgeht die Hürde deterministisch
- * (count=10 wie count=30 kommen sofort durch, auch mit weiteren Params;
- * ohne count → Hürde; bing.com-Startseite-Warmup hilft nicht). Deshalb
- * fährt die Probe ALLE URLs mit count=30 (A3-Realität: numResults→count)
- * — ein Plain-Lauf dokumentiert das Kalt-Verhalten noch mal.
- * Und: der Gesamtlauf kann >5 min dauern → scheduleIdleClose() nach
- * jeder Navigation, sonst schnappt der Browser-Idle-Close zu.
+ * A0 preliminary finding (first live runs): the Google-warmed profile does
+ * NOT know Bing yet — plain direct navigations land on a Cloudflare-Turnstile
+ * hurdle („Noch ein letzter Schritt“, div.captcha + #turnstile-widget,
+ * canary drift; doesn't resolve on its own even after 40 s).
+ * FINDING: the `count=` param bypasses the hurdle deterministically (count=10 like count=30 come straight through, also
+ * with further params; without count → hurdle; bing.com start-page
+ * warmup doesn't help). That's why the probe visits ALL URLs with
+ * count=30 (A3 reality: numResults→count) — one plain run documents the
+ * cold behavior once more.
+ * And: the total run can take >5 min → scheduleIdleClose() after every
+ * navigation, otherwise the browser idle close would snap shut.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -48,53 +48,53 @@ import { registerShutdownHooks } from "../src/lifecycle.js";
 import { scrubKernel } from "../src/domKernel.js";
 import { ARTIFACT_DIR } from "../src/paths.js";
 
-// ── Ergebnis-Typen (Node-Seite; im Browser-Kernel nur Struktur) ──────
+// ── Result types (Node side; in the browser kernel only structure) ────
 
-/** Ein organischer (oder Ad-)Treffer-Block (li.b_algo). */
+/** One organic (or ad) result block (li.b_algo). */
 interface BlockProbe {
-	/** className des li (Ad-Blöcke tragen z. B. b_algo b_ad*). */
+	/** className of the li (ad blocks carry e.g. b_algo b_ad*). */
 	cls: string;
-	/** data-isalc-Attribut (Algo-Marker) — null wenn nicht gesetzt. */
+	/** data-isalc attribute (algo marker) — null if not set. */
 	isalc: string | null;
-	/** Ad-Marker am Block: b_adline / c_sns / data-pup (Klassen-Liste). */
+	/** Ad markers on the block: b_adline / c_sns / data-pup (class list). */
 	markers: string[];
 	cite: string | null;
 	title: string | null;
-	/** href des Titel-Links (h2 > a) — Direkt-URL oder ck/a-Wrapper? */
+	/** href of the title link (h2 > a) — direct URL or ck/a wrapper? */
 	href: string | null;
 	snippet: string | null;
 }
 
-/** Vollständiger Befund einer SERP-Navigation. */
+/** Complete finding of one SERP navigation. */
 interface ProbeInfo {
 	label: string;
 	reqUrl: string;
 	finalUrl: string;
 	docTitle: string;
 	htmlLang: string | null;
-	/** Canary-Anker: li.b_algo präsent? */
+	/** Canary anchor: li.b_algo present? */
 	canary: "ok" | "drift";
 	algoCount: number;
-	/** Separate Ad-li-Blöcke (li.b_ad ohne b_algo). */
+	/** Separate ad-li blocks (li.b_ad without b_algo). */
 	adLiCount: number;
 	blocks: BlockProbe[];
-	/** Text der Ergebnis-Zählung („Über 1,23 Mio. Ergebnisse"). */
+	/** Text of the result count („Über 1,23 Mio. Ergebnisse"). */
 	sbCountText: string | null;
-	/** Nächste-Seiten-Link (Pagination). */
+	/** Next-page link (pagination). */
 	pageNext: string | null;
 	consent: { bnpIds: string[]; bnpText: string | null; hasCookieFeed: boolean };
-	/** Captcha-/Challenge-Hinweise (iframe[src*="captcha"] etc.). */
+	/** Captcha/challenge hints (iframe[src*="captcha"] etc.). */
 	captcha: string[];
-	/** Filterleiste-Einträge + als aktiv markierte Chips. */
+	/** Filter bar entries + chips marked as active. */
 	filterItems: string[];
 	filterSelected: string[];
 	wallMs: number;
 }
 
-// ── Browser-seitiger Kernel (page.evaluate; keine Module-Scope-
-// Referenzen im Rumpf, DOM-Zugriffe strukturell typisiert) ───────────
+// ── Browser-side kernel (page.evaluate; no module-scope
+// references in the body, DOM accesses structurally typed) ────────────
 
-/** Minimales Element-Profil für den Kernel (kein lib.dom). */
+/** Minimal element profile for the kernel (no lib.dom). */
 interface PEl {
 	tagName: string;
 	id: string;
@@ -107,17 +107,17 @@ interface PEl {
 }
 
 /**
- * Sammelt alle A0-Fragen aus dem liveen DOM. Reiner Lese-Kernel —
- * serialisiert als Objekt zurück (page.evaluate nimmt genau EIN Argument).
- * Beim page.evaluate-Aufruf durch scrubKernel() (src/domKernel.ts) gescrubt:
- * tsx ≥ 4.21 schiebt __name(...)-Helper in die Funktionsrümpfe, die im
- * Browser nicht existieren (R4-Fund, wie parser.ts/ddgDom.ts).
+ * Collects all A0 questions from the live DOM. Pure read kernel —
+ * serializes back as an object (page.evaluate takes exactly ONE argument).
+ * Scrubbed at the page.evaluate call by scrubKernel() (src/domKernel.ts):
+ * tsx ≥ 4.21 pushes __name(...) helpers into the function bodies, which
+ * don't exist in the browser (R4 finding, as with parser.ts/ddgDom.ts).
  *
- * ⚠ Kernel-Konvention (A0-Fund): NUR Funktions-DEKLARATIONEN im Rumpf —
- * Pfeilfunktionen werden von tsx als `__name(sel=>…, "q")`-Ausdruck IM
- * Rumpf verpackt (verschachtelte Klammern → vom stripNameHelpers-Scrub
- * nicht erfasst), Funktions-Deklarationen dagegen als Statement-Form
- * `__name(q,"q");` direkt dahinter (vom Scrub abgedeckt, wie ddgDom).
+ * ⚠ Kernel convention (A0 finding): ONLY function DECLARATIONS in the
+ * body — arrow functions get wrapped by tsx as `__name(sel=>…, "q")`
+ * expression IN the body (nested parentheses → not caught by the
+ * stripNameHelpers scrub), function declarations on the other hand appear as
+ * the statement form `__name(q,"q");` right behind (covered by the scrub, like ddgDom).
  */
 function collectProbeRaw(arg: { label: string; reqUrl: string }): ProbeInfo {
 	const doc = document as unknown as {
@@ -127,8 +127,8 @@ function collectProbeRaw(arg: { label: string; reqUrl: string }): ProbeInfo {
 		querySelectorAll(s: string): PEl[];
 	};
 	function q(sel: string): PEl[] {
-		// querySelectorAll liefert im Browser ein NodeList (kein Array) —
-		// Array.from macht .map/.slice im Kernel arraysicher.
+		// querySelectorAll returns a NodeList in the browser (not an
+		// array) — Array.from makes .map/.slice array-safe in the kernel.
 		return Array.from(doc.querySelectorAll(sel));
 	}
 	function describe(e: PEl): string {
@@ -162,16 +162,16 @@ function collectProbeRaw(arg: { label: string; reqUrl: string }): ProbeInfo {
 	const algoLis = q("li.b_algo");
 	const blocks: BlockProbe[] = algoLis.map(blockOf);
 
-	// Consent: bnp-Banner-Cluster (Bing-Cookie-Banner nutzt id^="bnp_").
+	// Consent: bnp banner cluster (Bing cookie banner uses id^="bnp_").
 	const bnp = q('[id^="bnp_"]');
 	const bnpText = doc.querySelector("#bnp_textContent");
-	// Captcha/Interstitial-Hinweise (Challenge-Hüllen, Captcha-iframes).
+	// Captcha/interstitial hints (challenge shells, captcha iframes).
 	const captchaEls = q('iframe[src*="captch" i], [class*="captch" i], [id*="captch" i]');
-	// Filterleiste: Bing-Filter-Chips + Toolbar-Links (filters=-Hrefs).
+	// Filter bar: Bing filter chips + toolbar links (filters=- hrefs).
 	const filterEls = q(
 		'[class*="spfilter"], #b_tween a, a[href*="filters="], [aria-label*="Stunde" i]',
 	);
-	// Aktiv-Markierung: Chips tragen class*="selected"/"hilite" oder aria-*.
+	// Active marking: chips carry class*="selected"/"hilite" or aria-*.
 	const selectedEls = q(
 		'[class*="selected"], [class*="hilite"], [aria-selected="true"], [aria-current], [aria-pressed="true"]',
 	);
@@ -201,41 +201,41 @@ function collectProbeRaw(arg: { label: string; reqUrl: string }): ProbeInfo {
 		captcha: captchaEls.map(captchaOf),
 		filterItems: filterEls.slice(0, 40).map(describe),
 		filterSelected: selectedEls.slice(0, 20).map(describe),
-		wallMs: 0, // wird Node-Seitig nach der Navigation gesetzt.
+		wallMs: 0, // set on the Node side after the navigation.
 	};
 }
 
-/** Gescrubter Kernel für page.evaluate (scrubKernel-Vertrag, s. o.). */
+/** Scrubbed kernel for page.evaluate (scrubKernel contract, see above). */
 const collectProbe = scrubKernel<typeof collectProbeRaw>(collectProbeRaw.toString());
 
-// ── Node-Seite: Navigation + Report ──────────────────────────────────
+// ── Node side: navigation + report ───────────────────────────────────
 
-/** Basis-Queries der Probe (Sachfrage, Sport, Wetter — wie im Plan). */
+/** Base queries of the probe (factual, sports, weather — as in the plan). */
 const BASE_QUERIES = ["titanic cast", "Bundesliga Tabelle", "wetter Berlin"];
 
 registerShutdownHooks();
 const page: Page = await newPage();
 
-/** eine SERP anfahren + Kernel abfeuern. */
+/** Visit one SERP + fire the kernel. */
 async function probe(label: string, url: string): Promise<ProbeInfo> {
 	const t0 = Date.now();
-	/** ein Navigations-Versuch: goto → b_algo abwarten → Kernel. */
+	/** One navigation attempt: goto → wait for b_algo → kernel. */
 	async function attempt(): Promise<ProbeInfo> {
 		await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-		// Idle-Close-Timer zurückstellen: der Gesamtlauf darf >5 min dauern.
+		// Reset the idle-close timer: the total run may take >5 min.
 		scheduleIdleClose();
-		// Canary-Selektor abwarten (A3-Muster: Cap 10–12 s, Timeout ≠ Fehler —
-		// dann ist es eine Challenge-Hülle oder Zero-Hit-SERP).
+		// Wait for the canary selector (A3 pattern: cap 10–12 s, timeout ≠
+		// error — then it's a challenge shell or a zero-hit SERP).
 		await page.waitForSelector("li.b_algo", { timeout: 12_000 }).catch(() => {});
-		// Kurze Stabilisierung für Chips/Ads (kommen teils einen Tick später).
+		// Short stabilization for chips/ads (some arrive a tick later).
 		await page.waitForTimeout(1_000);
 		return await page.evaluate(collectProbe, { label, reqUrl: url });
 	}
 
 	let info = await attempt();
-	// Canary-Drift (Turnstile-Hürde auf frischem Bing-Profil): einmal per
-	// Reload wiederholen — der Hürden-Durchlauf setzt ein Cookie, danach
-	// kommen Direkt-Navigationen durch.
+	// Canary drift (Turnstile hurdle on a fresh Bing profile): retry once
+	// via reload — passing the hurdle sets a cookie, after which
+	// direct navigations come through.
 	if (info.canary === "drift") {
 		console.log(`  ↻ drift — Reload-Versuch …`);
 		info = await attempt();
@@ -259,7 +259,7 @@ async function probe(label: string, url: string): Promise<ProbeInfo> {
 	return info;
 }
 
-/** Bing-SERP-URL aus Params bauen (URLSearchParams kodiert ex1:"ez1"). */
+/** Build a Bing SERP URL from params (URLSearchParams encodes ex1:"ez1"). */
 function bingUrl(params: Record<string, string>): string {
 	const usp = new URLSearchParams(params);
 	return `https://www.bing.com/search?${usp.toString()}`;
@@ -268,13 +268,13 @@ function bingUrl(params: Record<string, string>): string {
 const all: Record<string, ProbeInfo> = {};
 
 try {
-	// (5) Kalt-Verhalten dokumentieren: Plain-Suche OHNE count →
-	// erwartete Turnstile-Hürde (Canary drift, div.captcha).
+	// (5) Document the cold behavior: plain search WITHOUT count →
+	// expected Turnstile hurdle (canary drift, div.captcha).
 	all["base-plain"] = await probe("base-plain", bingUrl({ q: "titanic cast" }));
 
-	// (1)+(2)+(3)+(4) Basis-Queries MIT count=30 (Hürden-Umgehung, A3-Realität):
-	// Block-Selektoren, Direkt-URLs, Ad-Marker, Canary, Consent-Verhalten.
-	// Roh-HTML (Fixture-Quelle für A2) vom ersten gesunden (canary=ok) Lauf.
+	// (1)+(2)+(3)+(4) Base queries WITH count=30 (hurdle bypass, A3
+	// reality): block selectors, direct URLs, ad markers, canary, consent behavior.
+	// Raw HTML (fixture source for A2) from the first healthy (canary=ok) run.
 	let rawSaved = false;
 	for (const q of BASE_QUERIES) {
 		const key = `base:${q}`;
@@ -287,18 +287,18 @@ try {
 		}
 	}
 
-	// (7) count-Verhalten: count=10 vs. count=30 (Übernahme? Cap?) und
-	// Pagination first=11 MIT count (ohne count → Hürde, s. o.).
+	// (7) count behavior: count=10 vs. count=30 (adopted? capped?) and
+	// pagination first=11 WITH count (without count → hurdle, see above).
 	all["count10"] = await probe("count10", bingUrl({ q: "titanic cast", count: "10" }));
 	all["count30"] = await probe("count30", bingUrl({ q: "titanic cast", count: "30" }));
 	all["first11"] = await probe("first11", bingUrl({ q: "titanic cast", count: "30", first: "11" }));
 
-	// (7) mkt/setlang: de-DE explizit (Default prüfen) vs. en-US.
+	// (7) mkt/setlang: de-DE explicit (verify default) vs. en-US.
 	all["mkt-de"] = await probe("mkt-de", bingUrl({ q: "titanic cast", count: "30", mkt: "de-DE", setlang: "de" }));
 	all["mkt-en"] = await probe("mkt-en", bingUrl({ q: "titanic cast", count: "30", mkt: "en-US", setlang: "en-US" }));
 
-	// (6) Zeitfilter: ez1 (Tag), ez2 (Woche), ez3 (Monat), ez4 (?), ez5 (?)
-	// + qft-Fallback-Form (labs-lastrefresh-date) auf einer News-nahen Query.
+	// (6) Time filter: ez1 (day), ez2 (week), ez3 (month), ez4 (?), ez5 (?)
+	// + qft fallback shape (labs-lastrefresh-date) on a news-adjacent query.
 	const fq = "Bundesliga Tabelle";
 	for (const ez of ["ez1", "ez2", "ez3", "ez4", "ez5"]) {
 		all[`filter:${ez}`] = await probe(
@@ -311,14 +311,14 @@ try {
 		bingUrl({ q: fq, count: "30", qft: "+filterui:labs-lastrefresh-date?" }),
 	);
 } finally {
-	// Alle Rohdaten für den Befund (probe-bing.md) mitschreiben.
+	// Write all raw data for the finding (probe-bing.md).
 	const jsonFile = path.join(ARTIFACT_DIR, "probe-bing.json");
 	fs.writeFileSync(jsonFile, JSON.stringify(all, null, 1));
 	console.log(`\n  → Rohdaten: ${jsonFile}`);
 	await closeBrowser();
 }
 
-// ── Kurz-Report ───────────────────────────────────────────────────────
+// ── Short report ──────────────────────────────────────────────────────
 console.log("\n──────────────────────────────");
 for (const [label, info] of Object.entries(all)) {
 	console.log(

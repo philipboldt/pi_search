@@ -1,22 +1,22 @@
 /**
- * Live-Test der parallelen Engine-Orchestrierung (Schritt D2/D3,
- * plan-ddg-parallel.md): ECHTE parallele Suche nach dem kompletten Cast von
- * Titanic (Leonardo DiCaprio) — beide Engines im selben Browser.
+ * Live test of the parallel engine orchestration (step D2/D3,
+ * plan-ddg-parallel.md): REAL parallel search for the full cast of
+ * Titanic (Leonardo DiCaprio) — both engines in the same browser.
  *
  *   npx tsx tools/test-ddg-parallel.ts ["Query"] [--cache <ms>]
  *
- *   - Query: erstes Nicht-Flag-Arg (Default „Titanic cast Leonardo DiCaprio")
- *   - --cache <ms>: Cache-TTL (Default 0 = immer frisch suchen)
+ *   - Query: first non-flag arg (default „Titanic cast Leonardo DiCaprio")
+ *   - --cache <ms>: cache TTL (default 0 = always search fresh)
  *
- * Fahrt googleSearch(query, { engines: ["google","duckduckgo"], numResults: 10 })
- * und reportet:
- *  - je Engine: Trefferanzahl + Top-5-Titel, Status-Level/Notes,
- *    eigene Wall-Time (aus der engines-Sektion)
- *  - Gesamt-Wall-Time (erster Start → Antwort) + KI-Zusammenfassungs-Flag
+ * Runs googleSearch(query, { engines: ["google","duckduckgo"], numResults: 10 })
+ * and reports:
+ *  - per engine: result count + top-5 titles, status level/notes,
+ *    own wall time (from the engines section)
+ *  - total wall time (first start → response) + AI-summary flag
  *
- * Exit-Code != 0, wenn eine Engine 0 Treffer liefert (oder ihre Sektion
- * fehlt — dann wäre sie ausgefallen und hätte eine Degrade-Note hinterlassen).
- * Stil: tools/validate-bundesliga.ts (Konsole-Report + Deferred abwarten).
+ * Exit code != 0 if an engine returns 0 results (or its section
+ * is missing — then it would have failed and left a degrade note behind).
+ * Style: tools/validate-bundesliga.ts (console report + wait for deferred).
  */
 import { googleSearch } from "../src/search.js";
 import {
@@ -25,16 +25,16 @@ import {
 } from "../src/lifecycle.js";
 import type { EngineId, SearchResponse } from "../src/types.js";
 
-/** Die parallel gefahrenen Engines (Abschluss-Test des DDG-Plans). */
+/** The engines run in parallel (final test of the DDG plan). */
 const ENGINES: EngineId[] = ["google", "duckduckgo"];
 const NUM_RESULTS = 10;
 
-// ── CLI-Argumente ─────────────────────────────────────────────────────
+// ── CLI arguments ─────────────────────────────────────────────────────
 let query = "Titanic cast Leonardo DiCaprio";
-let cacheTtlMs = 0; // Default: immer frisch suchen (Live-Test)
+let cacheTtlMs = 0; // Default: always search fresh (live test)
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
-	// noUncheckedIndexedAccess: Loop-Guard sichert den Bereich nicht.
+	// noUncheckedIndexedAccess: the loop guard does not secure the range.
 	if (arg === undefined) continue;
 	if (arg === "--cache") {
 		const parsed = Number(process.argv[++i]);
@@ -49,7 +49,7 @@ for (let i = 2; i < process.argv.length; i++) {
 
 registerShutdownHooks();
 
-// ── Parallelsuche ─────────────────────────────────────────────────────
+// ── Parallel search ───────────────────────────────────────────────────
 const wallStart = Date.now();
 console.log(
 	`▶ Parallelsuche «${query}» — engines: ${ENGINES.join("+")}, numResults: ${NUM_RESULTS}, cacheTtlMs: ${cacheTtlMs}`,
@@ -69,7 +69,7 @@ try {
 }
 const wallMs = Date.now() - wallStart;
 
-// Deferred-Jobs (Google-/goto-Auflösung) abwarten, wie im bundesliga-Runner.
+// Wait for deferred jobs (Google/goto resolution), as in the bundesliga runner.
 console.log(`\nDeferred-Jobs abwarten (waitForDeferredResolutions) …`);
 await waitForDeferredResolutions();
 

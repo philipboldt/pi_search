@@ -1,14 +1,14 @@
 /**
- * Installiert die Googlesearch-Extension GLOBAL für Pi:
- * trägt den Entwicklungspfad in ~/.pi/agent/settings.json ("extensions") ein
- * (kein Kopieren, kein Drift, und Pi dedupliziert automatisch, wenn Pi direkt
- * in diesem Repo gestartet wird – im Gegensatz zu einer Wrapper-Datei unter
- * ~/.pi/agent/extensions/, die mit .pi/extensions/pi-search.ts kollidiert).
+ * Installs the Googlesearch extension GLOBAL for Pi:
+ * writes the development path into ~/.pi/agent/settings.json ("extensions")
+ * (no copying, no drift, and Pi deduplicates automatically when Pi is started
+ * directly in this repo — unlike a wrapper file under
+ * ~/.pi/agent/extensions/, which would collide with .pi/extensions/pi-search.ts).
  *
  *   npm run install:extension
  *
- * Entfernen: Eintrag aus ~/.pi/agent/settings.json ("extensions") löschen.
- * Pi neu starten (oder /reload) nach der Installation.
+ * Removal: delete the entry from ~/.pi/agent/settings.json ("extensions").
+ * Restart Pi (or /reload) after the installation.
  */
 import * as os from "node:os";
 import * as path from "node:path";
@@ -18,7 +18,7 @@ import { PACKAGE_ROOT } from "../src/paths.js";
 const AGENT_DIR = path.join(os.homedir(), ".pi", "agent");
 const SETTINGS_FILE = path.join(AGENT_DIR, "settings.json");
 const LEGACY_WRAPPER = path.join(AGENT_DIR, "extensions", "googlesearch.ts");
-/** Quelle: die Projekt-Extension (ts-Datei, Pi lädt sie direkt und dedupliziert per Pfad). */
+/** Source: the project extension (ts file, Pi loads it directly and dedupes by path). */
 const SOURCE = path.join(PACKAGE_ROOT, ".pi", "extensions", "pi-search.ts").replace(/\\/g, "/");
 
 function normalizeKey(p: string): string {
@@ -50,8 +50,8 @@ if (!alreadyPresent) {
 	console.log(`Already installed in ${SETTINGS_FILE}\n  → ${SOURCE}`);
 }
 
-// Aufräumen: alte Wrapper-Datei entfernen, die sonst beim Start im Repo mit
-// .pi/extensions/pi-search.ts kollidiert.
+// Cleanup: remove the old wrapper file that would otherwise collide at startup
+// in the repo with .pi/extensions/pi-search.ts.
 try {
 	await fs.unlink(LEGACY_WRAPPER);
 	console.log(`Removed legacy wrapper: ${LEGACY_WRAPPER}`);

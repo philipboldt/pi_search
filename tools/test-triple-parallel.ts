@@ -1,23 +1,23 @@
 /**
- * Live-Test der Triple-Engine-Orchestrierung (Schritt A4,
- * plan-bing-ddg-ai.md): ECHTE parallele Suche über alle drei Engines
- * (google + duckduckgo + bing) im selben Browser — smoke-artiger
- * Nachfolger von tools/test-ddg-parallel.ts (Muster + Report-Form).
+ * Live test of the triple-engine orchestration (step A4,
+ * plan-bing-ddg-ai.md): REAL parallel search across all three engines
+ * (google + duckduckgo + bing) in the same browser — smoke-style
+ * successor of tools/test-ddg-parallel.ts (pattern + report shape).
  *
  *   npx tsx tools/test-triple-parallel.ts ["Query"] [--cache <ms>]
  *
- *   - Query: erstes Nicht-Flag-Arg (Default „Titanic cast Leonardo DiCaprio")
- *   - --cache <ms>: Cache-TTL (Default 0 = immer frisch suchen)
+ *   - Query: first non-flag arg (default „Titanic cast Leonardo DiCaprio")
+ *   - --cache <ms>: cache TTL (default 0 = always search fresh)
  *
- * Fahrt googleSearch(query, { engines: ["google","duckduckgo","bing"],
- * numResults: 10 }) und reportet:
- *  - je Engine: Trefferanzahl + Top-5-Titel, Status-Level/Notes,
- *    eigene Wall-Time (aus der engines-Sektion)
- *  - Gesamt-Wall-Time (erster Start → Antwort) + KI-Zusammenfassungs-Flag
+ * Runs googleSearch(query, { engines: ["google","duckduckgo","bing"],
+ * numResults: 10 }) and reports:
+ *  - per engine: result count + top-5 titles, status level/notes,
+ *    own wall time (from the engines section)
+ *  - total wall time (first start → response) + AI-summary flag
  *
- * Exit-Code != 0, wenn eine Engine 0 Treffer liefert (oder ihre Sektion
- * fehlt — dann wäre sie ausgefallen und hätte eine Degrade-Note hinterlassen).
- * Stil: tools/test-ddg-parallel.ts (Konsole-Report + Deferred abwarten).
+ * Exit code != 0 if an engine returns 0 results (or its section
+ * is missing — then it would have failed and left a degrade note behind).
+ * Style: tools/test-ddg-parallel.ts (console report + wait for deferred).
  */
 import { googleSearch } from "../src/search.js";
 import {
@@ -26,16 +26,16 @@ import {
 } from "../src/lifecycle.js";
 import type { EngineId, SearchResponse } from "../src/types.js";
 
-/** Die parallel gefahrenen Engines (Triple-Smoke des Bing-Plans, A4). */
+/** The engines run in parallel (triple smoke of the Bing plan, A4). */
 const ENGINES: EngineId[] = ["google", "duckduckgo", "bing"];
 const NUM_RESULTS = 10;
 
-// ── CLI-Argumente ─────────────────────────────────────────────────────
+// ── CLI arguments ─────────────────────────────────────────────────────
 let query = "Titanic cast Leonardo DiCaprio";
-let cacheTtlMs = 0; // Default: immer frisch suchen (Live-Test)
+let cacheTtlMs = 0; // Default: always search fresh (live test)
 for (let i = 2; i < process.argv.length; i++) {
 	const arg = process.argv[i];
-	// noUncheckedIndexedAccess: Loop-Guard sichert den Bereich nicht.
+	// noUncheckedIndexedAccess: the loop guard does not secure the range.
 	if (arg === undefined) continue;
 	if (arg === "--cache") {
 		const parsed = Number(process.argv[++i]);
@@ -50,7 +50,7 @@ for (let i = 2; i < process.argv.length; i++) {
 
 registerShutdownHooks();
 
-// ── Parallelsuche ─────────────────────────────────────────────────────
+// ── Parallel search ───────────────────────────────────────────────────
 const wallStart = Date.now();
 console.log(
 	`▶ Triple-Parallelsuche «${query}» — engines: ${ENGINES.join("+")}, numResults: ${NUM_RESULTS}, cacheTtlMs: ${cacheTtlMs}`,
@@ -70,7 +70,7 @@ try {
 }
 const wallMs = Date.now() - wallStart;
 
-// Deferred-Jobs (Google-/goto-Auflösung) abwarten, wie im DDG-Runner.
+// Wait for deferred jobs (Google/goto resolution), as in the DDG runner.
 console.log(`\nDeferred-Jobs abwarten (waitForDeferredResolutions) …`);
 await waitForDeferredResolutions();
 

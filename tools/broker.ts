@@ -1,18 +1,18 @@
 /**
- * CDP-Broker-Daemon: hält einen Chrome mit remote-debugging-Port warm,
- * damit Suchen sich per connectOverCDP() heranconnecten können (S1/S2).
+ * CDP broker daemon: keeps a Chrome warm with a remote-debugging port
+ * so searches can connect over via connectOverCDP() (S1/S2).
  *
- *   npm run broker                      # Daemon manuell starten
- *   curl :9333/json/version             # Health-Check
+ *   npm run broker                      # start the daemon manually
+ *   curl :9333/json/version             # health check
  *
- * Leben des Daemons:
- *  - Port-Precheck:Port belegt UND alive → sofort Exit (Spawn-Race-Schutz)
- *  - Port-File <PROFILE_DIR>/cdp.json ({port, pid, startedAt})
- *  - Idle-Close: 5 min OHNE Client-Pages → context.close() + Exit
- *    (Chrome-Startseite/Init-Seiten zählen nicht – nur Pages von Clients)
- *  - SIGTERM/SIGINT bzw. Browser-Disconnect → sauberer Close + Exit
+ * Life of the daemon:
+ *  - port precheck: port taken AND alive → immediate exit (spawn-race protection)
+ *  - port file <PROFILE_DIR>/cdp.json ({port, pid, startedAt})
+ *  - idle close: 5 min WITHOUT client pages → context.close() + exit
+ *    (Chrome start page/init pages don't count – only pages from clients)
+ *  - SIGTERM/SIGINT or browser disconnect → clean close + exit
  *
- * Port-Override: GOOGLESEARCH_CDP_PORT (Default 9333).
+ * Port override: GOOGLESEARCH_CDP_PORT (default 9333).
  */
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { PROFILE_DIR } from "../src/paths.js";
@@ -25,12 +25,12 @@ import {
 	writeBrokerPortFile,
 } from "../src/broker.js";
 
-const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten ohne offene Client-Pages
+const IDLE_CLOSE_MS = 5 * 60_000; // 5 minutes without open client pages
 
-// Modus-Flags: Headless ist Default; --headed schaltet auf sichtbar zurück.
-// sharedLaunchOptions() liest den Modus aus der (beim Modul-Load
-// geparsTEN) Config – die Flags überschreiben ihn hier explizit per
-// Override-Parameter (`npm run broker -- --headed`).
+// Mode flags: headless is the default; --headed switches back to visible.
+// sharedLaunchOptions() reads the mode from the config (parsed at module
+// load) – the flags override it here explicitly via the override
+// parameter (`npm run broker -- --headed`).
 const headlessOverride = process.argv.includes("--headless")
 	? true
 	: process.argv.includes("--headed")
@@ -39,7 +39,7 @@ const headlessOverride = process.argv.includes("--headless")
 
 const port = brokerPort();
 
-/** Der vom Daemon gehaltene Browser-Context (für shutdown()-Cleanup). */
+/** The browser context held by the daemon (for shutdown() cleanup). */
 let context: BrowserContext | null = null;
 let shuttingDown = false;
 
@@ -47,7 +47,7 @@ function log(msg: string): void {
 	console.log(`[broker ${new Date().toISOString()}] ${msg}`);
 }
 
-/** Sauberer Close: Port-File weg (wenn eigene), Context zu, Exit. */
+/** Clean close: port file gone (if ours), context closed, exit. */
 async function shutdown(reason: string): Promise<void> {
 	if (shuttingDown) return;
 	shuttingDown = true;
@@ -56,29 +56,29 @@ async function shutdown(reason: string): Promise<void> {
 	try {
 		await context?.close();
 	} catch {
-		// schon zu – egal
+		// already closed – fine
 	}
 	process.exit(0);
 }
 
 async function main(): Promise<void> {
-	// Port-Precheck (Spawn-Race-Schutz): zwei ensureBroker() gleichzeitig
-	// spawnen possibly zwei Daemons – der zweite sieht den ersten und geht.
+	// Port precheck (spawn-race protection): two ensureBroker() calls at
+	// once may spawn two daemons – the second one sees the first and leaves.
 	if (await brokerAlive(port)) {
 		log(`Port ${port} bereits aktiv – Exit (Spawn-Race)`);
 		process.exit(0);
 	}
 
-	// Gemeinsame Launch-Optionen mit dem Local-Launch-Fallback (browser.ts).
+	// Shared launch options with the local-launch fallback (browser.ts).
 	const base = sharedLaunchOptions(
 		headlessOverride === undefined ? undefined : { headless: headlessOverride },
 	);
 	const debugArgs = [...base.args, `--remote-debugging-port=${port}`];
 
-	// Launch mit Retry: erst echtes Chrome (channel), dann Playwright-Chromium
-	// als Fallback. Bei "Port in use" am Launch hilft kurzes Warten (der
-	// erste Daemon könnte noch beim Binden sein); der Health-Check unten
-	// fängt ab, falls Chrome trotzdem ohne DevTools-Listener hochgekommen ist.
+	// Launch with retry: first real Chrome (channel), then Playwright Chromium
+	// as fallback. For "Port in use" at launch a short wait helps (the
+	// first daemon might still be binding); the health check below
+	// catches the case where Chrome came up anyway without a DevTools listener.
 	let launched: BrowserContext | null = null;
 	for (const opts of [
 		{ ...base, args: debugArgs, channel: "chrome" },
@@ -109,8 +109,8 @@ async function main(): Promise<void> {
 			`Modus ${base.headless ? "headless=new" : "headed"}`,
 	);
 
-	// Health absichern: Chrome kann hochkommen, ohne den Debug-Port zu
-	// binden (Port war gerade noch in Gebrauch). Max. 15 s warten.
+	// Secure the health: Chrome can come up without binding the debug port
+	// (the port was in use a moment ago). Wait max. 15 s.
 	const healthDeadline = Date.now() + 15_000;
 	while (!(await brokerAlive(port))) {
 		if (Date.now() > healthDeadline) {
@@ -127,9 +127,9 @@ async function main(): Promise<void> {
 }
 
 /**
- * Idle-Close ohne offene Pages: nur Pages ZÄHLEN, die außerhalb des
- * Launch-Zustands entstanden sind (Chrome bringt beim Persistent-Launch
- * schon eine Seite mit – die darf den Daemon nicht ewig am Leben halten).
+ * Idle close without open pages: only count pages that arose OUTSIDE the
+ * launch state (Chrome ships with one page already on persistent launch –
+ * that one must not keep the daemon alive forever).
  */
 function wireIdleClose(): void {
 	if (!context) return;
@@ -154,20 +154,20 @@ function wireIdleClose(): void {
 	context.on("page", (page) => {
 		if (launchPages.has(page)) return;
 		clientPages.add(page);
-		refresh(); // offene Page → Timer stoppen
+		refresh(); // open page → stop timer
 		page.on("close", () => {
 			clientPages.delete(page);
-			refresh(); // letzte Page zu → Timer (neu) starten
+			refresh(); // last page gone → (re)start timer
 		});
 	});
 	refresh();
 }
 
-/** SIGTERM/SIGINT + Browser-Disconnect → sauberer Close + Exit. */
+/** SIGTERM/SIGINT + browser disconnect → clean close + exit. */
 function wireExitHandling(): void {
 	process.on("SIGTERM", () => void shutdown("SIGTERM"));
 	process.on("SIGINT", () => void shutdown("SIGINT"));
-	// Browser weg (Disconnect/Crash) → auch der Daemon soll gehen.
+	// Browser gone (disconnect/crash) → the daemon should go too.
 	context?.on("close", () => void shutdown("disconnected"));
 }
 

@@ -1,52 +1,52 @@
 /**
- * Pi-Extension: Google-Websuche als Tool (Verdrahtungs-Schicht, S4/V4 —
- * Schemas + /psearch-Flagparser liegen in ./lib/schemas.ts).
+ * Pi extension: Google web search as a tool (wiring layer, S4/V4 —
+ * schemas + /psearch flag parser live in ./lib/schemas.ts).
  *
- * Registriert:
- *  - pi_search:    Top-Treffer (Standard 10) als JSON + KI-Zusammenfassung;
- *                      Param `engines` (D2/D3, A4) fährt zusätzlich/alternativ
- *                      DuckDuckGo und/oder Bing parallel (Default ["google"],
- *                      z. B. ["google","bing"] = paralleler Lauf beider);
- *                      Param `timeRange` (Q3) filtert frische Treffer
- *                      (Google tbs=qdr:d|w|m|y); Param `pages` (R6) lädt
- *                      ?start=10-Folge-Seiten; Param `ranking` (R8) konsensus-
- *                      gewichtetes Top-Level-Ranking; Param `fallback` (R8)
- *                      schaltet den Fallback-Auto-Switch ab
- *  - pi_ai_search: KI-Zusammenfassung zu einem Prompt; Param `engine`
- *                      'google' (AI Overview, Default) oder
- *                      'duckduckgo' (DuckAssist-Antwort am SERP, Duck.ai-
- *                      Chat als Fallback — B2 aus plan-bing-ddg-ai.md).
- *                      Der engine-Dispatch liegt bewusst HIER (Extension-
- *                      Schicht): google → googleAiSearch (src/aiSearch.ts,
- *                      bleibt Google-rein), duckduckgo → duckDuckGoAiSearch
+ * Registers:
+ *  - pi_search:    top results (default 10) as JSON + AI summary;
+ *                      param `engines` (D2/D3, A4) additionally/alternatively
+ *                      runs DuckDuckGo and/or Bing in parallel (default ["google"],
+ *                      e.g. ["google","bing"] = parallel run of both);
+ *                      param `timeRange` (Q3) filters fresh results
+ *                      (Google tbs=qdr:d|w|m|y); param `pages` (R6) loads
+ *                      ?start=10 follow-up pages; param `ranking` (R8) consensus-
+ *                      weighted top-level ranking; param `fallback` (R8)
+ *                      switches off the fallback auto-switch
+ *  - pi_ai_search: AI summary for a prompt; param `engine`
+ *                      'google' (AI Overview, default) or
+ *                      'duckduckgo' (DuckAssist answer on the SERP, Duck.ai
+ *                      chat as fallback — B2 from plan-bing-ddg-ai.md).
+ *                      The engine dispatch lives deliberately HERE (extension
+ *                      layer): google → googleAiSearch (src/aiSearch.ts,
+ *                      stays Google-pure), duckduckgo → duckDuckGoAiSearch
  *                      (src/ddgAi.ts).
- *  - /psearch:         Shortcut-Command für die normale Websuche
- *                      (Engine-Flags: +ddg / +both → google+duckduckgo,
- *                      +ddg-only → duckduckgo allein; +bing → google+bing,
- *                      +bing-only → bing allein, +all → alle drei;
- *                      Zeit-Flags (Q3): +day / +week / +month / +year →
+ *  - /psearch:         shortcut command for normal web search
+ *                      (engine flags: +ddg / +both → google+duckduckgo,
+ *                      +ddg-only → duckduckgo alone; +bing → google+bing,
+ *                      +bing-only → bing alone, +all → all three;
+ *                      time flags (Q3): +day / +week / +month / +year →
  *                      timeRange; R8/R6: +page2/+page3 → pages, +consensus
  *                      → ranking, +nofallback → fallback off)
- *  - /cache:           Such-Cache anzeigen (list) oder zurücksetzen (clear)
+ *  - /cache:           show the search cache (list) or reset it (clear)
  *
- * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
- * persistenten Profil. Kein Bot-Erkennungsumgehung: Bei Captcha wird abgebrochen.
+ * Runs via a visible, real Chrome (not headless) with its own
+ * persistent profile. No bot-detection evasion: on captcha it aborts.
  *
- * Pi-native Integration (docs/extensions.md):
- *  - executionMode "sequential": beide Tools teilen sich denselben Chrome/Context
- *  - outputSchema/structuredContent: strukturiertes SearchResponse für Skripte
- *  - isError: Captcha/Parser-Fehler kommen als Resultat (mit Grund) zurück
- *  - signal/onUpdate: Abbruch + Fortschrittsanzeige in der Tool-UI
- *  - renderCall/renderResult: kompakte TUI-Darstellung
+ * Pi-native integration (docs/extensions.md):
+ *  - executionMode "sequential": both tools share the same Chrome/context
+ *  - outputSchema/structuredContent: structured SearchResponse for scripts
+ *  - isError: captcha/parser errors come back as a result (with reason)
+ *  - signal/onUpdate: cancellation + progress display in the tool UI
+ *  - renderCall/renderResult: compact TUI rendering
  */
 import {
 	type ExtensionAPI,
 	type ExtensionCommandContext,
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-// Nur Typ-Import (wird beim Transpilieren gelöscht): structuredContent ist
-// bei Pi ein JsonValue — SearchResponse/Details sind Interfaces ohne
-// Index-Signatur, deshalb hier typseitig nach JsonValue casten.
+// Type-only import (erased at transpile time): structuredContent is
+// a JsonValue in Pi — SearchResponse/Details are interfaces without
+// an index signature, hence the type-side cast to JsonValue here.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { googleSearch } from "../../src/search.js";
@@ -59,14 +59,14 @@ import {
 	parseGsearchArgs, SEARCH_RESPONSE_SCHEMA,
 } from "./lib/schemas.js";
 
-/** Details-Form der Tools: Response + optionaler Fehler (isError-Pfad). */
+/** Details shape of the tools: response + optional error (isError path). */
 type SearchToolDetails = SearchResponse & { error?: string };
 
 /**
- * Details-Form von pi_ai_search (B2): Prompt, gefahrene Engine und die
- * Zusammenfassung (null = kein Treffer bzw. Lauf-Fehler, dann zusätzlich
- * `error`). Engine-Union bewusst inline (nicht EngineId — pi_ai_search
- * kennt google/duckduckgo, nicht bing).
+ * Details shape of pi_ai_search (B2): prompt, engine run and the
+ * summary (null = no hit or run error, then additionally
+ * `error`). Engine union deliberately inline (not EngineId — pi_ai_search
+ * knows google/duckduckgo, not bing).
  */
 type AiSearchToolDetails = {
 	prompt: string;
@@ -76,11 +76,11 @@ type AiSearchToolDetails = {
 };
 
 /**
- * structuredContent-Cast (beide Stellen unten): AgentToolResult.structuredContent
- * ist ein JsonValue (pi-ai) — SearchResponse/SearchToolDetails sind
- * Interfaces OHNE Index-Signatur, und Interfaces bekommen (anders als
- * Type-Aliasse) keine implizite Index-Signatur → nicht direkt JsonValue-
- * zuweisbar. Cast bleibt mit Begründung (S4/V4-Entscheidung).
+ * structuredContent cast (both places below): AgentToolResult.structuredContent
+ * is a JsonValue (pi-ai) — SearchResponse/SearchToolDetails are
+ * interfaces WITHOUT an index signature, and interfaces get (unlike
+ * type aliases) no implicit index signature → not directly assignable to
+ * JsonValue. Cast stays with justification (S4/V4 decision).
  */
 
 export default function piSearchExtension(pi: ExtensionAPI) {
@@ -88,7 +88,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 		ctx.ui.notify("Google-Suche-Tools geladen (pi_search, pi_ai_search)", "info");
 	});
 
-	// Browser beim Session-Ende sofort schließen (nicht auf den 5-min-Idle-Timer warten).
+	// Close the browser immediately at session end (don't wait for the 5-min idle timer).
 	pi.on("session_shutdown", async () => {
 		await closeBrowser();
 	});
@@ -203,8 +203,8 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			),
 		}),
 		outputSchema: SEARCH_RESPONSE_SCHEMA,
-		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
-		// Tool-Calls würden Warmup/Tippen gegenseitig stören (SERP-Parse leer).
+		// Serial: both tools share the same Chrome/context; parallel
+		// tool calls would disturb warmup/typing each other (empty SERP parse).
 		executionMode: "sequential",
 
 		async execute(_toolCallId, params, signal, onUpdate) {
@@ -212,8 +212,8 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
 			try {
 				const response = await googleSearch(params.query, {
-					// exactOptionalPropertyTypes: optionale Parameter/Signal nur
-					// durchreichen, wenn gesetzt (undefined ≠ weggelassen).
+					// exactOptionalPropertyTypes: pass optional params/signal
+					// through only if set (undefined ≠ omitted).
 					...(params.numResults !== undefined ? { numResults: params.numResults } : {}),
 					...(params.language !== undefined ? { language: params.language } : {}),
 					...(params.cacheTtlMs !== undefined ? { cacheTtlMs: params.cacheTtlMs } : {}),
@@ -230,12 +230,12 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 				return {
 					content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
 					details: response,
-					// Cast: Interface ohne Index-Signatur → JsonValue (siehe Kopf).
+					// Cast: interface without index signature → JsonValue (see header).
 					structuredContent: response as unknown as JsonValue,
 				};
 			} catch (err) {
-				// Fehler als Resultat zurückgeben (isError), nicht werfen:
-				// Modell und Render sehen den Grund, Skripte bekommen structuredContent.
+				// Return the error as a result (isError), don't throw:
+				// model and render see the reason, scripts get structuredContent.
 				const message = err instanceof Error ? err.message : String(err);
 				const details: SearchToolDetails = {
 					query: params.query,
@@ -248,7 +248,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 				return {
 					content: [{ type: "text", text: `pi_search fehlgeschlagen: ${message}` }],
 					details,
-					// Cast: Interface ohne Index-Signatur → JsonValue (siehe Kopf).
+					// Cast: interface without index signature → JsonValue (see header).
 					structuredContent: details as unknown as JsonValue,
 					isError: true,
 				};
@@ -264,7 +264,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			if (typeof args.timeRange === "string" && args.timeRange) {
 				text += theme.fg("accent", ` ×${args.timeRange}`);
 			}
-			// R8/R6-Badges: Ranking-Modus, Fallback-Off, Seiten.
+			// R8/R6 badges: ranking mode, fallback-off, pages.
 			if (args.ranking === "consensus") {
 				text += theme.fg("accent", " ×consensus");
 			}
@@ -286,8 +286,8 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			if (details.error) {
 				return new Text(theme.fg("error", `✗ ${details.error}`), 0, 0);
 			}
-			// engines-Record (D2): pro Engine kompakt „google: 8 Treffer · …“;
-			// ohne engines-Record die bekannte Gesamt-Trefferzeile.
+			// engines record (D2): per engine compact „google: 8 Treffer · …";
+			// without the engines record the familiar total-results line.
 			const headerParts: string[] = [];
 			for (const [id, section] of Object.entries(details.engines ?? {})) {
 				if (!section) continue;
@@ -301,10 +301,10 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			if (headerParts.length === 0) {
 				headerParts.push(theme.fg("success", `${details.results.length} Treffer`));
 			}
-			// R8b: Engine-Herkunft/Ranking sichtbar machen — Consensus-Badge
-			// + die Fallback-Notes („fallback: <ref> → <new> (<Grund>)“) aus
-			// ALLEN Sektions-Notes, auch wenn der Level nicht auf "degraded"
-			// steht (sonst trägt nur die Sektions-⚠-Zeile dieselbe Info).
+			// R8b: make engine origin/ranking visible — consensus badge
+			// + the fallback notes („fallback: <ref> → <new> (<reason>)") from
+			// ALL section notes, even if the level is not "degraded"
+			// (otherwise only the section ⚠ line carries the same info).
 			const fallbackNotes = Object.values(details.engines ?? {})
 				.flatMap((section) => section?.status.notes ?? [])
 				.filter((n) => n.startsWith("fallback: "));
@@ -316,8 +316,8 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 				(fallbackNotes.length > 0
 					? theme.fg("warning", ` · ⚠ ${fallbackNotes.join("; ")}`)
 					: "") +
-				// Top-Level-Degrade-Note nur ohne engines-Sektionen zeigen (die
-				// Sektions-Notes führen dieselbe Info dann schon).
+				// Show the top-level degrade note only without engine sections
+				// (the section notes then already carry the same info).
 				(!details.engines && details.status?.level === "degraded")
 					? theme.fg("warning", ` · ⚠ ${(details.status?.notes ?? []).join("; ")}`)
 					: "";
@@ -377,26 +377,26 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 		async execute(_toolCallId, params, signal, onUpdate) {
 			const progress = (msg: string) =>
 				onUpdate?.({ content: [{ type: "text", text: msg }], details: undefined });
-			// engine-Dispatch (B2): die Extension-Schicht hält ihn, damit
-			// aiSearch.ts Google-rein bleibt; die DDG-Flanke läuft über
-			// duckDuckGoAiSearch (src/ddgAi.ts: eigener 30-s-Deadline-
-			// Controller, Chat-Fallback, Teilergebnis summary:null statt
-			// Wurf).
+			// Engine dispatch (B2): the extension layer holds it so that
+			// aiSearch.ts stays Google-pure; the DDG flank runs via
+			// duckDuckGoAiSearch (src/ddgAi.ts: own 30-s deadline
+			// controller, chat fallback, partial result summary:null instead
+			// of a throw).
 			const engine = params.engine ?? "google";
 			try {
 				if (engine === "duckduckgo") {
 					const res = await duckDuckGoAiSearch({
 						prompt: params.prompt,
-						// exactOptionalPropertyTypes: nur gesetzte Werte.
+						// exactOptionalPropertyTypes: only set values.
 						...(signal !== undefined ? { signal } : {}),
 						onProgress: progress,
 					});
 					if (res.summary === null) {
-						// Teilergebnis: DuckAssist UND Duck.ai-Chat blieben
-						// leer — bewusst Erklär-Text (isError), kein Wurf
-						// (analog Google: „nicht jede Query hat eine AI
-						// Overview"; der DDG-Miss ist pro Navigation transitiv,
-						// B0-Befund → Retry kann treffen).
+						// Partial result: DuckAssist AND the Duck.ai chat both
+						// stayed empty — deliberately explanatory text
+						// (isError), no throw (analogous to Google: „nicht
+						// jede Query hat eine AI Overview"; the DDG miss is
+						// per navigation transitively, B0 finding → retry can hit).
 						const message =
 							"DuckDuckGo lieferte keine KI-Zusammenfassung " +
 							"(DuckAssist-Modul und Duck.ai-Chat blieben leer — " +
@@ -426,7 +426,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					};
 				}
 				const summary = await googleAiSearch(params.prompt, {
-					// exactOptionalPropertyTypes: nur gesetzte Werte durchreichen.
+					// exactOptionalPropertyTypes: pass only set values through.
 					...(params.language !== undefined ? { language: params.language } : {}),
 					...(signal !== undefined ? { signal } : {}),
 					onProgress: progress,
@@ -461,7 +461,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			const prompt = String(a.prompt ?? "");
 			let text =
 				theme.fg("toolTitle", theme.bold("pi_ai_search ")) + theme.fg("muted", `"${prompt}"`);
-			// Engine nur zeigen, wenn sie von der Google-Standards abweicht.
+			// Show the engine only if it deviates from the Google default.
 			if (typeof a.engine === "string" && a.engine && a.engine !== "google") {
 				text += theme.fg("accent", ` ×${a.engine}`);
 			}
@@ -471,7 +471,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 		renderResult(result, { expanded }, theme) {
 			const details = result.details as AiSearchToolDetails | undefined;
 			if (details && details.summary === null && details.error) {
-				// Kein Treffer (DDG-Miss) oder Lauf-Fehler → Fehlerzeile.
+				// No hit (DDG miss) or run error → error line.
 				return new Text(theme.fg("error", "✗ ") + theme.fg("muted", details.error), 0, 0);
 			}
 			const text = result.content[0];
@@ -512,7 +512,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					...(ranking !== undefined ? { ranking } : {}),
 					...(fallback !== undefined ? { fallback } : {}),
 				});
-				// Pro-Engine-Zeilen, falls die engines-Sektionen gefahren wurden.
+				// Per-engine lines, if the engine sections were run.
 				const engineLines: string[] = [];
 				for (const [id, section] of Object.entries(response.engines ?? {})) {
 					if (!section) continue;

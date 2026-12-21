@@ -1,19 +1,19 @@
 /**
- * Wegwerf-Diagnose (s1): Bing-Filler-SERPs — Query × URL-Varianten-Matrix.
+ * Throwaway diagnostics (s1): Bing filler SERPs — query × URL-variant matrix.
  *
- * Befund-Legende: 'Elon Musk News' (timeRange week) liefert status ok +
- * korrekten doc.title, aber FREMDE li.b_algo-Treffer (GMX/Thunderbird/…),
- * filler variiert pro Ladung, finalUrl trägt überall rdr=1&rdrig=…
+ * Finding legend: 'Elon Musk News' (timeRange week) delivers status ok +
+ * correct doc.title, but FOREIGN li.b_algo results (GMX/Thunderbird/…),
+ * filler varies per load, finalUrl carries rdr=1&rdrig=… everywhere.
  *
- * Hier: pro Zelle (Query × Variante) finalUrl + Top-3 li.b_algo-Titel.
- * News-Vertical (bing.com/news/search) zusätzlich Markup-Check
- * (li.b_algo vs. news-card). Budget ≤ 25 Navigationen.
+ * Here: per cell (query × variant) finalUrl + top-3 li.b_algo titles.
+ * News vertical (bing.com/news/search) additionally markup check
+ * (li.b_algo vs. news-card). Budget ≤ 25 navigations.
  *
- * ACHTUNG evaluate-Muster: KEINE Pfeilfunktionen im evaluate-Rumpf
- * (tsx-__name-Minification → ReferenceError __name; s. bingDom.ts-Modul-
- * Doc) — nur function-Deklarationen + for-Schleifen.
+ * NOTE the evaluate pattern: NO arrow functions in the evaluate body
+ * (tsx __name minification → ReferenceError __name; see the bingDom.ts
+ * module doc) — only function declarations + for loops.
  *
- * Lauf: npx tsx test/probe-bing-filler.ts [winner] > /tmp/probe-bing-filler.log
+ * Run: npx tsx test/probe-bing-filler.ts [winner] > /tmp/probe-bing-filler.log
  */
 import { newPage, scheduleIdleClose, handleConsentPage, closeBrowser } from "../src/browser.js";
 
@@ -21,9 +21,9 @@ interface Cell {
 	label: string;
 	query: string;
 	week?: boolean;
-	/** Zusätzliche URL-Params (Variante). */
+	/** Additional URL params (variant). */
 	params?: Record<string, string>;
-	/** Count-Override (Default 30 = Turnstile-Bypass). */
+	/** Count override (default 30 = Turnstile bypass). */
 	count?: string;
 	mkt?: string;
 	vertical?: boolean;
@@ -63,8 +63,8 @@ async function warmup(tag: string): Promise<void> {
 	}
 	await pageRef.waitForTimeout(2_000);
 }
-/** Hard-Recovery: Disconnect + Reconnect + Warmup (Bing-Edge hat die
- *  Session nach ~5-8 Navigationen in ERR_CONNECTION_CLOSED geworfen). */
+/** Hard recovery: disconnect + reconnect + warmup (the Bing edge had thrown
+ *  the session into ERR_CONNECTION_CLOSED after ~5-8 navigations). */
 async function recover(tag: string): Promise<void> {
 	console.log(`    --- RECOVERY (${tag}): closeBrowser + newPage + warmup`);
 	await pageRef.close().catch(function () {});
@@ -78,9 +78,9 @@ try {
 		const url = bingUrl(cell);
 		navs++;
 		console.log(`\n=== [${navs}] ${cell.label} :: "${cell.query}"`);
-		// Throttle-Pause + frische Page pro Zelle: Bing wirft die Verbindung
-		// nach ~8 Schnell-Navigationen (net::ERR_CONNECTION_CLOSED); ein
-		// frisches Page/Context-Reset + Pause umschifft das.
+		// Throttle pause + fresh page per cell: Bing throws the connection
+		// after ~8 rapid navigations (net::ERR_CONNECTION_CLOSED); a
+		// fresh page/context reset + pause sails past that.
 		await pageRef.waitForTimeout(3_000);
 		await pageRef.close().catch(function () {});
 		pageRef = await newPage();
@@ -103,7 +103,7 @@ try {
 			try {
 				await pageRef.goto(url, { waitUntil: "domcontentloaded", timeout: 20_000 });
 				loaded = true;
-			} catch { /* fällt unten durch */ }
+			} catch { /* falls through below */ }
 		}
 		if (!loaded) return;
 		await pageRef.waitForTimeout(2_000);
@@ -158,7 +158,7 @@ try {
 		list.forEach(function (t, i) { console.log(`    ${i + 1}. ${t}`); });
 	}
 
-	// ---- Run 1: Baseline-Reproduktion (alle 5 Queries, count=30) ----
+	// ---- Run 1: baseline reproduction (all 5 queries, count=30) ----
 	const MODE: string = process.argv[2] ?? "none";
 	const baseline: Cell[] = MODE === "third" ? [] : [
 		{ label: "base Q1", query: "Elon Musk News", week: true },
@@ -169,7 +169,7 @@ try {
 	];
 	for (const c of baseline) await runCell(c);
 
-	// ---- Run 2: Varianten NUR auf Q1 (dem zuverlässigsten Filler) ----
+	// ---- Run 2: variants ONLY on Q1 (the most reliable filler) ----
 	const variantsQ1: Cell[] = MODE === "third" ? [] : [
 		{ label: "a form=QBLH", query: "Elon Musk News", week: true, params: { form: "QBLH" } },
 		{ label: "b sc=1", query: "Elon Musk News", week: true, params: { sc: "1" } },
@@ -181,7 +181,7 @@ try {
 	];
 	for (const c of variantsQ1) await runCell(c);
 
-	// ---- Run 3: Gewinnervariante auf Q2/Q3/Q5 (CLI-Arg: form=QBLH | sc | qs | vertical) ----
+	// ---- Run 3: winner variant on Q2/Q3/Q5 (CLI arg: form=QBLH | sc | qs | vertical) ----
 	const WINNER: string = MODE;
 	if (WINNER === "third") {
 		for (const c of [
@@ -215,7 +215,7 @@ try {
 		] as Cell[]) await runCell(c);
 	} else {
 		const winnerCells: Cell[] = [];
-	if (WINNER === "none") { /* nichts */ }
+	if (WINNER === "none") { /* nothing */ }
 	else if (WINNER.startsWith("form=")) {
 		const p: Record<string, string> = { form: WINNER.slice(5) };
 		for (const c of [
