@@ -15,7 +15,6 @@
 | Datei | Inhalt |
 |---|---|
 | [`PLAN-pi-integration.md`](PLAN-pi-integration.md) | Recherche-Doku: Pi-Extension-Integration (SERP + extensions.md-Auswertung) |
-| [`plan-bing-repair.md`](plan-bing-repair.md) | Bing-Filler-Reparatur: s1-Diagnose (Probe-Matrix) → s2-Guard (serp-quality.ts) → s3-qs=ns-Retry → s4-Review (§6 = Implementierungsstand) |
 | [`index.md`](index.md) | Dieses Verzeichnis |
 
 ## Archiv (`docs/archive/`,historie — nicht mehr pflegen)
@@ -28,6 +27,7 @@
 | [`archive/plan-ddg-parallel.md`](archive/plan-ddg-parallel.md) | D1–D3: DuckDuckGo als parallele Zusatz-Engine |
 | [`archive/plan-search-quality.md`](archive/plan-search-quality.md) | Q1–Q3: mehr/bessere/frischere Treffer, Deferred-Honesty |
 | [`archive/plan-bing-ddg-ai.md`](archive/plan-bing-ddg-ai.md) | A0–B2: Bing als dritte Engine (Turnstile-`count=`-Trick) + DuckDuckGo-AI-Suche (DuckAssist/Duck.ai) |
+| [`archive/plan-bing-repair.md`](archive/plan-bing-repair.md) | Bing-Filler-Reparatur: s1-Diagnose (Probe-Matrix, qs=ns als einziger Kipp) → s2-Guard (serp-quality.ts) → s3-qs=ns-Retry → s4-Review (§6 = Implementierungsstand) |
 | [`archive/plan-r6-r8.md`](archive/plan-r6-r8.md) | R6 Pagination (`?start=10`, Budget-Regel, URL-Dedupe) + R8 SearchProvider/Fallback/Consensus/Engine-Health-Cooldowns |
 | [`archive/next-2026-12.md`](archive/next-2026-12.md) | Vorgänger-Stand der lebenden `next.md` (Status-Updates S1–S10, L1–L8, H1–H4, CAES-Token-Diagnose) |
 

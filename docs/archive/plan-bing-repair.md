@@ -19,7 +19,7 @@ nur `canary=drift` bzw. 0 Treffer als Note. Filler-SERPs parsen mit
 `canary=ok` + 10 Treffern → **keine Note, level ok, Health-Success, kein
 Fallback-Trigger**. Der Quality-Guard (s2) schließt genau diese Lücke.
 
-## 1. Probe-Matrix (test/probe-bing-filler.ts, live, 2026-12-21)
+## 1. Probe-Matrix (tools/probe-bing-filler.ts, live, 2026-12-21)
 
 Wegwerf-Skript (Muster test/debug-bing-musk.ts): pro Zelle finalUrl + Top-3
 `li.b_algo`-Titel; News-Vertical mit Markup-Dump. Modi: Vollmatrix, `second`,
@@ -246,7 +246,7 @@ Export: `tokenizeTerms(text): string[]`, `fillerRatio(query, titles): number`,
 
 ## 5. Artefakte
 
-- `test/probe-bing-filler.ts` — Wegwerf-Probe (Modi: none/second/third/
+- `tools/probe-bing-filler.ts` — Wegwerf-Probe (Modi: none/second/third/
   fourth/fifth; warmup/recovery/throttle-aware).
 - Logs: /tmp/probe-bing-filler{3..13}.log (Diagnose-Runden).
 - Commit: Plan-Doku + Probe-Skript (s1).
@@ -306,7 +306,7 @@ Export: `tokenizeTerms(text): string[]`, `fillerRatio(query, titles): number`,
 ### News-Vertical (§E): bewusst verworfen (v1)
 
 - s1-Freigabe war konditional („falls der Retry in Live-Tests weiter
-  Filler durchlässt"). Der s3-Live-Smoke (test/debug-bing-smoke.ts,
+  Filler durchlässt"). Der s3-Live-Smoke (tools/smoke-bing-retry.ts,
   Wegwerf-Skript; Q1 „Elon Musk News" week ×2, Q2 „elon musk spacex
   fusion" week, Q3 „Elon Musk Tesla Aktie" week, jeweils Broker-Path)
   lieferte **jeweils korrekte SERPs ohne Retry** (qsNsRetry "none",

@@ -263,6 +263,14 @@ Ad-Warenerkennung, Klartext-URLs aus uddg-Redirects). Bing fährt
 `src/bing.ts` auf `bing.com/search` — immer mit `count=30` im Query-Param
 (umgeht den Cloudflare-Turnstile-Interstitial; `src/bingDom.ts` parst
 `li.b_algo`-Blöcke und dekodiert die `ck/a`-Redirect-Wrapper der Treffer).
+Bing serviert für manche Queries außerdem **Filler-SERPs** (korrekter Titel,
+fremde Treffer — load-abhängig, s. [`docs/archive/plan-bing-repair.md`](docs/archive/plan-bing-repair.md)):
+der Quality-Guard `src/serp-quality.ts` erkennt sie (≤ 1/3 der Top-3-Titel
+ohne Query-Bezug → Note `bing: Filler-SERP erkannt` → Status `degraded` +
+Health-Failure), und `src/bing.ts` fährt bei erkannten Fillern **einen
+Retry mit `&qs=ns`** (einziger belegter Kipp; nur wenn die Rest-Deadline
+≥ 12 s beträgt — sonst bleibt die Filler-Note stehen und der Fallback
+(Paging → DuckDuckGo) übernimmt).
 Die Orchestrierung (`src/engines.ts`) fährt alle konfigurierten Engines
 parallel via `Promise.allSettled` — je eigener Page, shared Deadline,
 Graceful Degrade.
