@@ -23,6 +23,13 @@ export interface SearchResult {
 	 */
 	resolvedVia?: ResolvedVia;
 	/**
+	 * Engines, die denselben (kanonisch normalisierten) Treffer gebracht
+	 * haben (R8, plan-r6-r8.md Teil 1.4 — src/consensus.ts rankConsensus()).
+	 * Nur im Consensus-Ranking-Modus (options.ranking: "consensus") gesetzt;
+	 * im Referenz-Modus (Default) fehlt das Feld.
+	 */
+	foundIn?: EngineId[];
+	/**
 	 * Der /goto-CAES-Href des Treffers (falls vorhanden) — vom Parser
 	 * (RawResult) schon mitgeliefert. Dient der Diagnostik und dem
 	 * Deferred-Upgrade: persist.upgradeSnapshot() setzt damit in alten
@@ -209,6 +216,15 @@ export interface SearchResponse {
 	/** Qualitäts-Status (feHLT in alten Cache-Snapshots → als "ok" behandeln). */
 	status?: SearchStatus;
 	/**
+	 * Ranking-Modus der top-level results (R8, plan-r6-r8.md Teil 1.4):
+	 *  - "reference": Referenz-Sektion (Default, Rückwärtskompatibilität
+	 *    und alte Cache-Snapshots ohne das Feld),
+	 *  - "consensus": über Engines gemergte Liste (src/consensus.ts
+	 *    rankConsensus — Consensus-Bonus für multi-engine-Treffer, Domain-
+	 *    Cap als Reorder-Pass); die Per-Engine-Sektionen bleiben erhalten.
+	 */
+	ranking?: RankingMode;
+	/**
 	 * Phasen-Breakdown des Suchlaufs (L1-Profiling; fehlt in alten Cache-
 	 * Snapshots und bei Suchen ohne Timing → nicht verpflichtend).
 	 */
@@ -216,6 +232,13 @@ export interface SearchResponse {
 	/** Wall-Time der Suche in Millisekunden (L1-Profiling; optional). */
 	wallTimeMs?: number;
 }
+
+/**
+ * Ranking-Modus der top-level results (R8, plan-r6-r8.md Teil 1.4):
+ * "reference" = Referenz-Sektion (Default), "consensus" = über Engines
+ * gemergte + konsensus-gewichtete Liste (src/consensus.ts).
+ */
+export type RankingMode = "reference" | "consensus";
 
 /**
  * Stealth-/Navigations-Modus (L3): steuert, wie googleSearch() auf die
@@ -560,4 +583,15 @@ export interface SearchOptions {
 	 * Pfad — für reine Vergleichsläufe/Tests).
 	 */
 	fallback?: boolean;
+	/**
+	 * Ranking-Modus der top-level results (R8, plan-r6-r8.md Teil 1.4):
+	 *  - "reference" (Default): die Referenz-Sektion füllt results
+	 *    (Rückwärtskompatibilität),
+	 *  - "consensus": über alle Engine-Sektionen gemergte Liste
+	 *    (src/consensus.ts rankConsensus — URL-Normalisierung + Dedupe,
+	 *    Score = Gewichtssumme + Consensus-Bonus (n−1)×2, Domain-Cap als
+	 *    Reorder-Pass); die Per-Engine-Sektionen bleiben erhalten, jeder
+	 *    Treffer trägt foundIn (die bringenden Engines).
+	 */
+	ranking?: RankingMode;
 }

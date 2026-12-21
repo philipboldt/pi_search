@@ -2,6 +2,11 @@
  * A4-Tests (plan-bing-ddg-ai.md, Schritt A4): Flag-Matrix des /psearch-
  * Args-Parsers (parseGsearchArgs aus .pi/extensions/lib/schemas.ts).
  *
+ * R8b-Erweiterung (plan-r6-r8.md): +page2/+page3 (→ pages), +consensus
+ * (→ ranking), +nofallback/+no-fallback (→ fallback false) — inkl.
+ * Kombination mit Engine-/Zeit-Flags + ValueCheck der Extension-Schemas
+ * (SEARCH_RESPONSE_SCHEMA gegen eine Consensus-Response mit foundIn).
+ *
  * Die D3-/Q3-Flag-Tests (+ddg/+both/+ddg-only/+google, +day…+year) leben
  * seit Q3 in test/query-filters.test.ts; hier steht die vollständige
  * Matrix inkl. der neuen Bing-/all-Flags (A4) plus die Regel „letztes
@@ -14,7 +19,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGsearchArgs } from "../.pi/extensions/lib/schemas.js";
+import { Check } from "typebox/value";
+import {
+	parseGsearchArgs, RESULT_ITEM_SCHEMA, SEARCH_RESPONSE_SCHEMA,
+} from "../.pi/extensions/lib/schemas.js";
 
 // ---------------------------------------------------------------------------
 // Rückwärtskompatibilität: D3-Flags (+ddg/+both/+ddg-only/+google)
@@ -137,4 +145,92 @@ test("A4: parseGsearchArgs — Engine- UND Zeit-Flags kombinieren", () => {
 		engines: ["bing"],
 		timeRange: "year",
 	});
+});
+
+// ---------------------------------------------------------------------------
+// R8b: pages/ranking/fallback-Flags (+page2/+page3/+consensus/+nofallback)
+// ---------------------------------------------------------------------------
+
+test("R8b: parseGsearchArgs — R6/R8-Flags ohne Kombination", () => {
+	assert.deepEqual(parseGsearchArgs("Titanic +page2"), { query: "Titanic", pages: 2 });
+	assert.deepEqual(parseGsearchArgs("+PAGE3 Titanic"), {
+		query: "Titanic",
+		pages: 3,
+	}, "case-insensitive");
+	assert.deepEqual(parseGsearchArgs("Titanic +consensus"), {
+		query: "Titanic",
+		ranking: "consensus",
+	});
+	assert.deepEqual(parseGsearchArgs("Titanic +nofallback"), {
+		query: "Titanic",
+		fallback: false,
+	});
+	assert.deepEqual(parseGsearchArgs("Titanic +no-fallback"), {
+		query: "Titanic",
+		fallback: false,
+	});
+});
+
+test("R8b: parseGsearchArgs — R6/R8-Flags kombinieren sich unabhängig", () => {
+	assert.deepEqual(parseGsearchArgs("Bosch +all +consensus +page2"), {
+		query: "Bosch",
+		engines: ["google", "duckduckgo", "bing"],
+		ranking: "consensus",
+		pages: 2,
+	});
+	assert.deepEqual(parseGsearchArgs("+bing-only News +day +nofallback +page3"), {
+		query: "News",
+		engines: ["bing"],
+		timeRange: "day",
+		pages: 3,
+		fallback: false,
+	});
+	// „C++“ bleibt Query, +consensus/+page2 werden als Flags erkannt.
+	assert.deepEqual(parseGsearchArgs("C++ +consensus"), {
+		query: "C++",
+		ranking: "consensus",
+	});
+});
+
+// ---------------------------------------------------------------------------
+// R8b: Extension-Schema (SEARCH_RESPONSE_SCHEMA/RESULT_ITEM_SCHEMA) gegen
+// eine Consensus-Response (foundIn + ranking, R8 Teil 1.4)
+// ---------------------------------------------------------------------------
+
+test("R8b: SEARCH_RESPONSE_SCHEMA — Consensus-Response mit foundIn/ranking validiert", () => {
+	const response = {
+		query: "Titanic",
+		results: [
+			{
+				position: 1,
+				title: "Titanic — Wikipedia",
+				url: "https://de.wikipedia.org/wiki/Titanic",
+				snippet: "…",
+				foundIn: ["google", "bing"],
+			},
+			{
+				position: 2,
+				title: "URL-los gerettet",
+				url: "",
+				snippet: "…",
+				resolvedVia: "title",
+			},
+		],
+		aiSummary: null,
+		searchedAt: new Date().toISOString(),
+		source: "google",
+		ranking: "consensus",
+		status: { level: "ok", notes: [] },
+	};
+	assert.equal(Check(SEARCH_RESPONSE_SCHEMA, response), true);
+	assert.equal(Check(RESULT_ITEM_SCHEMA, response.results[0]), true);
+	// Alte Cache-Snapshots ohne foundIn/ranking bleiben gültig.
+	const legacy = {
+		query: "Titanic",
+		results: [{ position: 1, title: "T", url: "https://t.com/1", snippet: "…" }],
+		aiSummary: null,
+		searchedAt: new Date().toISOString(),
+		source: "google",
+	};
+	assert.equal(Check(SEARCH_RESPONSE_SCHEMA, legacy), true, "Legacy-Form ohne foundIn/ranking");
 });

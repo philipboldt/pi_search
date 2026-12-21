@@ -8,7 +8,10 @@
  *                      DuckDuckGo und/oder Bing parallel (Default ["google"],
  *                      z. B. ["google","bing"] = paralleler Lauf beider);
  *                      Param `timeRange` (Q3) filtert frische Treffer
- *                      (Google tbs=qdr:d|w|m|y)
+ *                      (Google tbs=qdr:d|w|m|y); Param `pages` (R6) lädt
+ *                      ?start=10-Folge-Seiten; Param `ranking` (R8) konsensus-
+ *                      gewichtetes Top-Level-Ranking; Param `fallback` (R8)
+ *                      schaltet den Fallback-Auto-Switch ab
  *  - pi_ai_search: KI-Zusammenfassung zu einem Prompt; Param `engine`
  *                      'google' (AI Overview, Default) oder
  *                      'duckduckgo' (DuckAssist-Antwort am SERP, Duck.ai-
@@ -22,7 +25,8 @@
  *                      +ddg-only → duckduckgo allein; +bing → google+bing,
  *                      +bing-only → bing allein, +all → alle drei;
  *                      Zeit-Flags (Q3): +day / +week / +month / +year →
- *                      timeRange)
+ *                      timeRange; R8/R6: +page2/+page3 → pages, +consensus
+ *                      → ranking, +nofallback → fallback off)
  *  - /cache:           Such-Cache anzeigen (list) oder zurücksetzen (clear)
  *
  * Läuft über einen sichtbaren, echten Chrome (nicht headless) mit eigenem
@@ -108,6 +112,8 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			"Pass engines: ['google', 'duckduckgo'] to pi_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
 			"Pass engines: ['google', 'bing'] (or any combination of 'google'/'duckduckgo'/'bing') to add Bing as a further parallel source; like DuckDuckGo, Bing provides no AI Overview — only the google section has aiSummary.",
 			"Pass pages: 2 when numResults > 10 (R6-Pagination): loads the second SERP page via ?start=10 on the same page with cross-page URL dedupe; the next page is only attempted if the deadline budget allows (≥2 s remaining), otherwise a partial result with a status note is returned. Google-only — DDG/Bing stay single-page.",
+			"Pass ranking: 'consensus' with engines: ['google', ...] to merge the engine sections into consensus-weighted top-level results (URL dedupe, score bonus for multi-engine hits, per-result `foundIn`); default 'reference' keeps the reference engine's list. Top-level results are then no longer the plain google list.",
+			"Pass fallback: false for pure comparison runs where a dead reference engine (google captcha/wall, 0 hits) should throw as before instead of triggering the fallback chain (bing → duckduckgo); default: on when google is configured.",
 		],
 		parameters: Type.Object({
 			query: Type.String({ description: "Der Suchbegriff oder die Frage." }),
@@ -167,6 +173,34 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					},
 				),
 			),
+			ranking: Type.Optional(
+				Type.Union([Type.Literal("reference"), Type.Literal("consensus")], {
+					description:
+						"Ranking-Modus der top-level results: 'reference' (Default) = " +
+						"Referenz-Sektion (google, wenn konfiguriert); 'consensus' = über " +
+						"alle Engine-Sektionen gemergte Liste (URL-Dedupe, Score-Bonus für " +
+						"multi-engine-Treffer, Domain-Cap) — jeder Treffer trägt foundIn. " +
+						"Die Per-Engine-Sektionen bleiben erhalten.",
+				}),
+			),
+			fallback: Type.Optional(
+				Type.Boolean({
+					description:
+						"Fallback-Auto-Switch: fällt die Referenz-Engine aus (Captcha/Wall/" +
+						"0 Treffer), läuft die Fallback-Kette (bing → duckduckgo) im Rest-" +
+						"Budget; erster Nachlauf mit Treffern wird neue Referenz. Default: " +
+						"true, wenn google konfiguriert; false = bisheriger harter Wurf-Pfad " +
+						"(Vergleichsläufe).",
+				}),
+			),
+			pages: Type.Optional(
+				Type.Number({
+					description:
+						"SERP-Seiten, die gefahren werden (1–3, Default 1 = Opt-in). pages > 1 " +
+						"lädt ?start=10/20-Folge-Seiten (Stride 10) mit Cross-Page-URL-Dedupe; " +
+						"nächste Seite nur bei Rest-Budget ≥ 2 s. Google-only.",
+				}),
+			),
 		}),
 		outputSchema: SEARCH_RESPONSE_SCHEMA,
 		// Seriell: beide Tools teilen sich denselben Chrome/Context; parallele
@@ -187,6 +221,9 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					...(params.deadlineMs !== undefined ? { deadlineMs: params.deadlineMs } : {}),
 					...(params.engines !== undefined ? { engines: params.engines } : {}),
 					...(params.timeRange !== undefined ? { timeRange: params.timeRange } : {}),
+					...(params.ranking !== undefined ? { ranking: params.ranking } : {}),
+					...(params.fallback !== undefined ? { fallback: params.fallback } : {}),
+					...(params.pages !== undefined ? { pages: params.pages } : {}),
 					...(signal !== undefined ? { signal } : {}),
 					onProgress: progress,
 				});
@@ -227,6 +264,16 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			if (typeof args.timeRange === "string" && args.timeRange) {
 				text += theme.fg("accent", ` ×${args.timeRange}`);
 			}
+			// R8/R6-Badges: Ranking-Modus, Fallback-Off, Seiten.
+			if (args.ranking === "consensus") {
+				text += theme.fg("accent", " ×consensus");
+			}
+			if (args.fallback === false) {
+				text += theme.fg("warning", " ×nofallback");
+			}
+			if (typeof args.pages === "number" && args.pages > 1) {
+				text += theme.fg("accent", ` ×pages:${args.pages}`);
+			}
 			return new Text(text, 0, 0);
 		},
 
@@ -254,10 +301,21 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 			if (headerParts.length === 0) {
 				headerParts.push(theme.fg("success", `${details.results.length} Treffer`));
 			}
+			// R8b: Engine-Herkunft/Ranking sichtbar machen — Consensus-Badge
+			// + die Fallback-Notes („fallback: <ref> → <new> (<Grund>)“) aus
+			// ALLEN Sektions-Notes, auch wenn der Level nicht auf "degraded"
+			// steht (sonst trägt nur die Sektions-⚠-Zeile dieselbe Info).
+			const fallbackNotes = Object.values(details.engines ?? {})
+				.flatMap((section) => section?.status.notes ?? [])
+				.filter((n) => n.startsWith("fallback: "));
 			let text =
 				headerParts.join(theme.fg("muted", " · ")) +
 				theme.fg("muted", ` · „${details.query}"`) +
 				(details.aiSummary ? theme.fg("accent", " · KI-Zusammenfassung ✓") : "") +
+				(details.ranking === "consensus" ? theme.fg("accent", " · consensus") : "") +
+				(fallbackNotes.length > 0
+					? theme.fg("warning", ` · ⚠ ${fallbackNotes.join("; ")}`)
+					: "") +
 				// Top-Level-Degrade-Note nur ohne engines-Sektionen zeigen (die
 				// Sektions-Notes führen dieselbe Info dann schon).
 				(!details.engines && details.status?.level === "degraded")
@@ -270,6 +328,9 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 						.map(
 							(r) =>
 								`  ${r.position}. ${r.title}${r.resolvedVia ? theme.fg("muted", ` [${r.resolvedVia}]`) : ""}` +
+								(Array.isArray(r.foundIn) && r.foundIn.length > 0
+									? theme.fg("muted", ` [in: ${r.foundIn.join("+")}]`)
+									: "") +
 								`\n     ${r.url}`,
 						)
 						.join("\n");
@@ -424,17 +485,21 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 	pi.registerCommand("psearch", {
 		description:
 			"Google-Websuche: /psearch <query> [+ddg] [+ddg-only] [+bing] [+bing-only] [+all] " +
-			"[+day|+week|+month|+year]  (+ddg/+both = google+duckduckgo parallel, +ddg-only = nur " +
+			"[+day|+week|+month|+year] [+page2|+page3] [+consensus] [+nofallback]  " +
+			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur " +
 			"DuckDuckGo, +bing = google+bing parallel, +bing-only = nur Bing, +all = alle drei, " +
-			"+day/+week/+month/+year = Zeitfilter tbs)",
+			"+day/+week/+month/+year = Zeitfilter tbs, +page2/+page3 = SERP-Folge-Seiten (R6), " +
+			"+consensus = konsensus-gewichtetes Ranking (R8), +nofallback = Fallback-Auto-Switch aus (R8))",
 		handler: async (args, ctx: ExtensionCommandContext) => {
-			const { query, engines, timeRange } = parseGsearchArgs(args);
+			const { query, engines, timeRange, pages, ranking, fallback } = parseGsearchArgs(args);
 			if (!query) {
 				ctx.ui.notify(
 					"Verwendung: /psearch <suchbegriff> [+ddg] [+ddg-only] [+bing] [+bing-only] [+all] " +
-						"[+day|+week|+month|+year]  (+ddg/+both = google+duckduckgo parallel, " +
+						"[+day|+week|+month|+year] [+page2|+page3] [+consensus] [+nofallback]  (+ddg/+both = google+duckduckgo parallel, " +
 						"+ddg-only = nur DuckDuckGo, +bing = google+bing parallel, +bing-only = nur " +
-						"Bing, +all = alle drei Engines, +day/+week/+month/+year = Zeitfilter tbs)",
+						"Bing, +all = alle drei Engines, +day/+week/+month/+year = Zeitfilter tbs, " +
+						"+page2/+page3 = SERP-Folge-Seiten, +consensus = konsensus-gewichtetes Ranking, " +
+						"+nofallback = Fallback-Auto-Switch aus)",
 					"warning",
 				);
 				return;
@@ -443,6 +508,9 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 				const response = await googleSearch(query, {
 					...(engines !== undefined ? { engines } : {}),
 					...(timeRange !== undefined ? { timeRange } : {}),
+					...(pages !== undefined ? { pages } : {}),
+					...(ranking !== undefined ? { ranking } : {}),
+					...(fallback !== undefined ? { fallback } : {}),
 				});
 				// Pro-Engine-Zeilen, falls die engines-Sektionen gefahren wurden.
 				const engineLines: string[] = [];
@@ -455,9 +523,13 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 				const lines = [
 					`Google-Suche: ${response.results.length} Treffer` +
 						(response.aiSummary ? " + KI-Zusammenfassung" : " (keine KI-Zusammenfassung)"),
+					...(response.ranking === "consensus" ? ["Ranking: consensus (Engine-Merge)"] : []),
 					...engineLines,
 					"",
-					...response.results.map((r) => `${r.position}. ${r.title}\n   ${r.url}`),
+					...response.results.map(
+						(r) =>
+							`${r.position}. ${r.title}${r.foundIn && r.foundIn.length > 1 ? ` [in: ${r.foundIn.join("+")}]` : ""}\n   ${r.url}`,
+					),
 				];
 				ctx.ui.notify(lines.join("\n"), "info");
 			} catch (err) {

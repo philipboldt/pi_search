@@ -32,6 +32,7 @@ import {
 	type EngineRunOutcome, type EngineRunner,
 } from "./engines.js";
 import { createEngineHealthStore } from "./health.js";
+import { rankConsensus } from "./consensus.js";
 import {
 	buildProviders, planProviders, runProvider,
 	classifyFallback, runFallbackChain,
@@ -297,6 +298,24 @@ export async function googleSearch(
 		status: refSection?.status ?? { level: "degraded", notes: [] },
 		engines: sections,
 	};
+
+	// R8b Consensus-Ranking (plan-r6-r8.md Teil 1.4): options.ranking ===
+	// "consensus" → top-level results = über alle Engine-Sektionen gemergte
+	// Liste (src/consensus.ts rankConsensus: URL-Dedupe per canonicalUrl,
+	// Score = Gewichtssumme + Consensus-Bonus, Domain-Cap als Reorder-Pass,
+	// foundIn je Treffer). Default "reference" (Rückwärtskompatibilität).
+	// Vor saveSnapshot(), damit der Cache-Snapshot das gerankte Ergebnis
+	// trägt; die Per-Engine-Sektionen bleiben unverändert.
+	if (run.options.ranking === "consensus") {
+		response.results = rankConsensus(sections, numResults).map((r, i) => ({
+			position: i + 1,
+			title: r.title,
+			url: r.url,
+			snippet: r.snippet,
+			foundIn: r.foundIn,
+		}));
+		response.ranking = "consensus";
+	}
 
 	// Phase "snapshot" (D2): Snapshot + Cache-JSON speichern (darf nie
 	// kippen; der jsonPath wandert in den Deferred-Job — upgradeSnapshot()
