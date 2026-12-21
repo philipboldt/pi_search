@@ -1,115 +1,115 @@
-# Agent-Report — Schritt V4: Extension typisieren + Kompat-Re-Exports auflösen
+# Agent Report — Step V4: type the extension + dissolve compat re-exports
 
-**Gate:** `npm run typecheck` (beide Projekte) ✅ · `npm run lint` ✅ ·
+**Gate:** `npm run typecheck` (both projects) ✅ · `npm run lint` ✅ ·
 `npm test` 115/115 ✅ · `npm run test:offline` ✅ · `npm run check` EXIT=0 ✅
-· tsx-Dry-Import der Extension ✅ (`dry-import ok: function`). Nicht committet.
+· tsx dry-import of the extension ✅ (`dry-import ok: function`). Not committed.
 
 ## 1. devDependencies (package.json + npm install)
 
-| Paket | Version | Quelle |
+| Package | Version | Source |
 |---|---|---|
-| `@earendil-works/pi-coding-agent` | `^1.10.0` (1.10.0) | globale Pi-Installation |
-| `@earendil-works/pi-ai` | `^1.10.0` (1.10.0) | Pi-dep (JsonValue-Typimport) |
-| `@earendil-works/pi-tui` | `^1.10.0` (1.10.0) | Pi-dep (Text-Component) |
-| `@earendil-works/pi-agent-core` | `^1.10.0` (1.10.0) | Pi-dep — **zusätzlich übernommen:** `AgentToolResult.structuredContent?: JsonValue` kommt aus pi-agent-core (pi-coding-agent re-exportiert den Typ nur); die Extension-Datei wird gegen dieses Paket typgeprüft. |
-| `typebox` | `^1.3.27` (1.3.27) | Pi-dep |
+| `@earendil-works/pi-coding-agent` | `^1.10.0` (1.10.0) | global Pi installation |
+| `@earendil-works/pi-ai` | `^1.10.0` (1.10.0) | Pi dep (JsonValue type import) |
+| `@earendil-works/pi-tui` | `^1.10.0` (1.10.0) | Pi dep (Text component) |
+| `@earendil-works/pi-agent-core` | `^1.10.0` (1.10.0) | Pi dep — **additionally adopted:** `AgentToolResult.structuredContent?: JsonValue` comes from pi-agent-core (pi-coding-agent only re-exports the type); the extension file is type-checked against this package. |
+| `typebox` | `^1.3.27` (1.3.27) | Pi dep |
 
-`npm install` läuft durch; package-lock aktualisiert.
+`npm install` runs through; package-lock updated.
 
-## 2. tsconfig.extension.json-Lösung
+## 2. tsconfig.extension.json solution
 
-- unverändert: `extends ./tsconfig.json`, `include: [".pi/**/*.ts", "src/**/*.ts"]`,
-  `exclude: ["node_modules"]` (`.pi`-Exclude der Basis-Config wird damit
-  wieder aufgehoben).
-- ergänzt: explizites `"compilerOptions": { "types": ["node"] }`
-  (Dokumentation/Explizitheit — erbt sonst schon aus der Basis).
-- `moduleResolution: nodenext` erbt → löst die Pi-Package-`exports`-Maps
-  (`types`-Felder) korrekt auf. `types`-Anpassung nötig/generisch genug.
+- unchanged: `extends ./tsconfig.json`, `include: [".pi/**/*.ts", "src/**/*.ts"]`,
+  `exclude: ["node_modules"]` (the base config's `.pi` exclude is thereby
+  lifted again).
+- added: explicit `"compilerOptions": { "types": ["node"] }`
+  (documentation/explicitness — otherwise it already inherits from the base).
+- `moduleResolution: nodenext` inherits → resolves the Pi package `exports` maps
+  (`types` fields) correctly. `types` adjustment needed/generic enough.
 - Script: `"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.extension.json"`.
 
-## 3. ESLint-Entscheidung (.pi/extensions-Block)
+## 3. ESLint decision (.pi/extensions block)
 
-- **Befund:** der projectService sucht pro Datei nur das nächstliegende
-  `tsconfig.json` (kein Per-File-Mapping; `defaultProject` gilt nur für
-  Dateien OHNE Projekt) → `tsconfig.extension.json` wird nie gefunden
-  („file not found in project").
-- **Gewählt:** explizites `parserOptions.project: ["./tsconfig.extension.json"]`
-  + `tsconfigRootDir` (programm-basiertes Type-Aware-Parsing statt
-  projectService) + `recommendedTypeChecked` (statt syntaktischem
-  recommended). Funktioniert — nachweislich: der Lauf fand den
-  `require-await`-Befund im Extension-Handler (type-aware) und ist sauber.
-- Kompromiss-Kommentar im Config-Kopf aktualisiert (inkl. Fallback-
-  Option „syntaktisch bei Bruch").
+- **Finding:** the projectService looks per file only for the nearest
+  `tsconfig.json` (no per-file mapping; `defaultProject` applies only to
+  files WITHOUT a project) → `tsconfig.extension.json` is never found
+  ("file not found in project").
+- **Chosen:** explicit `parserOptions.project: ["./tsconfig.extension.json"]`
+  + `tsconfigRootDir` (program-based type-aware parsing instead of
+  projectService) + `recommendedTypeChecked` (instead of syntactic
+  recommended). Works — proven: the run found the
+  `require-await` finding in the extension handler (type-aware) and is clean.
+- Compromise comment in the config header updated (incl. fallback
+  option "syntactic on breakage").
 
-## 4. Cast-Entscheidung (structuredContent, 2 Stellen)
+## 4. Cast decision (structuredContent, 2 sites)
 
-- **Cast bleibt** (`as unknown as JsonValue`), je 1-Zeilen-Kommentar am
-  Use-Case + Begründungsblock im Datei-Kopf:
-  `AgentToolResult.structuredContent` ist `JsonValue` (pi-ai);
-  `SearchResponse`/`SearchToolDetails` sind **Interfaces ohne
-  Index-Signatur**, und Interfaces bekommen (anders als Type-Aliasse)
-  keine implizite Index-Signatur → nicht direkt JsonValue-zuweisbar.
-  Sauber vermeidbar wäre nur ein Parallelschema/dump — mehr Drift-Kosten
-  als der Cast.
+- **Cast stays** (`as unknown as JsonValue`), 1-line comment each at
+  the use site + rationale block in the file header:
+  `AgentToolResult.structuredContent` is `JsonValue` (pi-ai);
+  `SearchResponse`/`SearchToolDetails` are **interfaces without
+  an index signature**, and interfaces get (unlike type aliases)
+  no implicit index signature → not directly assignable to JsonValue.
+  Cleanly avoidable would only be a parallel schema/dump — more drift cost
+  than the cast.
 
-## 5. Extension-Aufteilung (.pi/extensions/)
+## 5. Extension split (.pi/extensions/)
 
-- **NEU `schemas.ts` (121 Z.):** RESULT_ITEM_SCHEMA, PHASE_TIMING_SCHEMA,
+- **NEW `schemas.ts` (121 lines):** RESULT_ITEM_SCHEMA, PHASE_TIMING_SCHEMA,
   ENGINE_SECTION_SCHEMA, SEARCH_RESPONSE_SCHEMA + `parseGsearchArgs()`.
-  Nur typebox + `import type` aus src/types.js (EngineId/TimeRange) —
-  kein pi-coding-agent-Import. Schemas/Parser 1:1 (gleicher Code).
-- **`google-search.ts` (475 → 383 Z.):** reine Verdrahtung —
-  ExtensionAPI-Registrierung, beide Tool-Handler, renderCall/renderResult,
-  /gsearch + /cache Commands. Importiert Schemas aus `./schemas.js`.
-  Ein Verhaltens-Diff-Candidate gefunden und gegengeprüft: `session_start`-Handler
-  verlor sein `async` (hatte kein await — type-aware-Lint require-await);
-  semantisch identisch (Pi awaitet den Handler-Rückgabewert).
+  Only typebox + `import type` from src/types.js (EngineId/TimeRange) —
+  no pi-coding-agent import. Schemas/parser 1:1 (same code).
+- **`google-search.ts` (475 → 383 lines):** pure wiring —
+  ExtensionAPI registration, both tool handlers, renderCall/renderResult,
+  /gsearch + /cache commands. Imports schemas from `./schemas.js`.
+  One behavior-diff candidate found and counter-checked: the `session_start` handler
+  lost its `async` (had no await — type-aware lint require-await);
+  semantically identical (Pi awaits the handler return value).
 
-## 6. Kompat-Re-Exports → src/lifecycle.ts + Status-Umstellung
+## 6. Compat re-exports → src/lifecycle.ts + status switch-over
 
-- **NEU `src/lifecycle.ts` (27 Z.):** `registerShutdownHooks()` (1:1 aus
-  search.ts, Dünnschicht über state.ts) + Re-Export
-  `waitForDeferredResolutions`/`getDeferredStats` aus `./deferred.js`.
-- **`src/search.ts` (521 → 486 Z.):** raus: `registerShutdownHooks`,
-  Deferred-Re-Export, `GOTO_DEFERRED_NOTE_RE`-Re-Export,
-  `smoothCacheHitStatus`/`smoothCacheHitEngines`-Re-Export,
-  Response-Form-`classifyStatus` (→ NEU `status.ts classifyStatusResponse`,
-  1:1-Logik), `mapParsedResults`/`phase1CandidateHrefs`/`NUM_RESULTS_MAX`/
-  `GOTO_PHASE1_CAP_MS`/`GotoResolution`-Re-Exports (→ tests importieren
-  direkt aus goto.ts; Invariante erlaubt „Umstellen optional" — gemacht,
-  da sonst der Re-Export-Block allein geblieben wäre).
-- **engines.ts:** Eigen-Re-Export `classifyStatus`/`GOTO_DEFERRED_NOTE_RE`
-  bleibt (Brief: orchestrateEngines nutzt classifyStatus intern;
-  q2-Test importiert die Level-Form von dort weiter).
+- **NEW `src/lifecycle.ts` (27 lines):** `registerShutdownHooks()` (1:1 from
+  search.ts, thin layer over state.ts) + re-export
+  `waitForDeferredResolutions`/`getDeferredStats` from `./deferred.js`.
+- **`src/search.ts` (521 → 486 lines):** out: `registerShutdownHooks`,
+  deferred re-export, `GOTO_DEFERRED_NOTE_RE` re-export,
+  `smoothCacheHitStatus`/`smoothCacheHitEngines` re-export,
+  response-shape `classifyStatus` (→ NEW `status.ts classifyStatusResponse`,
+  1:1 logic), `mapParsedResults`/`phase1CandidateHrefs`/`NUM_RESULTS_MAX`/
+  `GOTO_PHASE1_CAP_MS`/`GotoResolution` re-exports (→ tests import
+  directly from goto.ts; the invariant allows "switching optional" — done,
+  since otherwise the re-export block alone would have stayed).
+- **engines.ts:** own re-export `classifyStatus`/`GOTO_DEFERRED_NOTE_RE`
+  stays (brief: orchestrateEngines uses classifyStatus internally;
+  the q2 test keeps importing the level shape from there).
 
-### Umgestellte Importstellen
+### Switched import sites
 
-| Datei | Änderung |
+| File | Change |
 |---|---|
 | `tools/bench-latency.ts` | `registerShutdownHooks` → `../src/lifecycle.js` |
-| `tools/test-ddg-parallel.ts` | dito + `waitForDeferredResolutions` → lifecycle.js |
-| `tools/validate-bundesliga.ts` | dito + `getDeferredStats` → lifecycle.js |
-| `test/live.ts` | dito (alle drei) → lifecycle.js |
-| `test/q2-deferred-honesty.test.ts` | `classifyStatusResponse`/`smoothStatus`/`smoothEngines` → `../src/status.js`; `GOTO_PHASE1_CAP_MS`/`phase1CandidateHrefs` → `../src/goto.js`; Regex/Level-Form bleiben via engines.js |
+| `tools/test-ddg-parallel.ts` | ditto + `waitForDeferredResolutions` → lifecycle.js |
+| `tools/validate-bundesliga.ts` | ditto + `getDeferredStats` → lifecycle.js |
+| `test/live.ts` | ditto (all three) → lifecycle.js |
+| `test/q2-deferred-honesty.test.ts` | `classifyStatusResponse`/`smoothStatus`/`smoothEngines` → `../src/status.js`; `GOTO_PHASE1_CAP_MS`/`phase1CandidateHrefs` → `../src/goto.js`; regex/level shape stay via engines.js |
 | `test/search-quality.test.ts` | `mapParsedResults`/`NUM_RESULTS_MAX` → `../src/goto.js` |
 | `test/query-filters.test.ts` | `parseGsearchArgs` → `../.pi/extensions/schemas.js` |
-| `test/state.test.ts` | **unverändert** — importiert `registerShutdownHooks` bereits direkt aus `../src/state.js` (nicht search.ts) |
+| `test/state.test.ts` | **unchanged** — already imports `registerShutdownHooks` directly from `../src/state.js` (not search.ts) |
 
-Kommentar-Drift-Fixes: `src/deferred.ts` (Re-Export-Vermerk),
-`src/types.ts` (SearchStatus-Kopf), Test-Kopfblobs.
+Comment drift fixes: `src/deferred.ts` (re-export note),
+`src/types.ts` (SearchStatus header), test header blobs.
 
-## 7. Invarianten-Check
+## 7. Invariant check
 
-- Tool-Schemas/Flagparser: identischer Code, nur Ort wechselt ✅
-- `tools/install-extension.ts`: unberührt (Pfadeinstieg bleibt) ✅
-- `test/state.test.ts`: direkt bei state.ts ✅
-- Laufzeitsmoke: tsx-Dry-Import von google-search.ts ok (Pi-Ladepfad
-  unverändert, kein teurer Browser-Lauf nötig) ✅
+- Tool schemas/flag parser: identical code, only location changes ✅
+- `tools/install-extension.ts`: untouched (path entry point stays) ✅
+- `test/state.test.ts`: directly at state.ts ✅
+- Runtime smoke: tsx dry-import of google-search.ts ok (Pi load path
+  unchanged, no expensive browser run needed) ✅
 
-## Endstand
+## Final state
 
 - `tsc --noEmit` ✅ · `tsc --noEmit -p tsconfig.extension.json` ✅
-- `eslint .` ✅ (0 Errors)
+- `eslint .` ✅ (0 errors)
 - `tsx --test test/*.test.ts`: 115 tests, 115 pass, 0 fail
-- `npm run test:offline` ✅ (Bosch-News-Smoke, AI-Overview-Flag wie üblich)
+- `npm run test:offline` ✅ (Bosch News smoke, AI-Overview flag as usual)
 - `npm run check`: EXIT=0
