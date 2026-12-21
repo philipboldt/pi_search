@@ -10,6 +10,7 @@ import { GoogleSearchError } from "./errors.js";
 import {
 	saveSnapshot, loadCachedResponse, cacheHitResponse, DEFAULT_CACHE_TTL_MS,
 } from "./persist.js";
+import { recordSearch } from "./stats.js";
 import { startDeferredResolution } from "./deferred.js";
 import { createDeadline, type DeadlineController } from "./deadline.js";
 import { PhaseTracker } from "./phases.js";
@@ -33,7 +34,7 @@ import {
 } from "./goto.js";
 import {
 	parseEngines, orchestrateEngines,
-	type EngineRunOutcome, type EngineRunner,
+	type EngineRunOutcome, type EngineRunner, type ParsedEngines,
 } from "./engines.js";
 import { createEngineHealthStore } from "./health.js";
 import { rankConsensus } from "./consensus.js";
@@ -131,14 +132,37 @@ export async function googleSearch(
 	const startedAt = Date.now();
 	const tracker = new PhaseTracker();
 
+	// Parse the engines option (D2): default DEFAULT_ENGINES
+	// (["google","duckduckgo","bing"]); duplicates/unknown values filtered
+	// out; empty after filtering → fallback + status note. Parsed BEFORE
+	// the cache check so the stats entry (src/stats.ts) can carry the
+	// effective engines list on ALL paths — cache hit included.
+	const enginesParsed = parseEngines(options.engines);
+
+	// Stats (src/stats.ts): constant entry context for all three call
+	// sites (cache hit / success / error) — raw query, effective options,
+	// normalized numResults, origin ("tool" default; "command" from
+	// /psearch via SearchOptions.source) and the search start (ts).
+	const statsBase = {
+		query,
+		options,
+		numResults,
+		source: options.source ?? "tool",
+		startedAtMs: startedAt,
+	};
+
 	// Cache: serve a fresh stored response directly (24 h TTL
 	// default, 0 = always fresh; upgradeSnapshot() already carries
 	// the deep links in the JSON). Response path (slice + smoothing +
-	// "cache" phase): persist.cacheHitResponse() (S2/V2).
+	// "cache" phase): persist.cacheHitResponse() (S2/V2). Stats
+	// (cache-hit path): minimal entry — cacheHit: true, no perEngine
+	// detail (the hotpath stays cheap).
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		step("Aus dem Cache…");
-		return cacheHitResponse(cached, numResults, Date.now() - startedAt, tracker);
+		const response = cacheHitResponse(cached, numResults, Date.now() - startedAt, tracker);
+		await recordSearch({ ...statsBase, engines: enginesParsed.engines, response, cacheHit: true });
+		return response;
 	}
 
 	const run: SearchRun = {
@@ -148,11 +172,61 @@ export async function googleSearch(
 		startedAt,
 	};
 
-	// Parse the engines option (D2): default ["google"]; duplicates/
-	// unknown values filtered out; empty after filtering → fallback
-	// google + status note. (bing is valid since A1 and registered as a runner since A3.)
-	const enginesParsed = parseEngines(options.engines);
+	// Engine-phase state for the ERROR path (stats): runEnginePhases()
+	// mirrors the sections + the failing reference engine into here,
+	// so the catch below can record whatever is known at throw time.
+	const state: EnginePhaseState = { sections: {}, failedEngine: null };
 
+	try {
+		const response = await runEnginePhases(run, enginesParsed, state);
+		// Stats (success path): after the deferred start — the entry
+		// carries the final (deferred-aware) response. Writer errors
+		// never flip the search (src/stats.ts swallows + logs).
+		await recordSearch({ ...statsBase, engines: enginesParsed.engines, response });
+		return response;
+	} catch (err) {
+		// Stats (error path): captcha/wall/parser throw — failed: true
+		// + whatever engine info is known at throw time.
+		await recordSearch({
+			...statsBase,
+			engines: enginesParsed.engines,
+			failure: {
+				error: err instanceof Error ? err : new Error(String(err)),
+				sections: state.sections,
+				...(state.failedEngine !== null ? { failedEngine: state.failedEngine } : {}),
+			},
+		});
+		throw err;
+	}
+}
+
+/**
+  * Engine-phase state of a search run, visible to the error path
+  * (stats wiring): runEnginePhases() mirrors the engine sections and
+  * the failing reference engine into here whenever they change, so the
+  * catch in googleSearch() records whatever is known at throw time.
+ */
+interface EnginePhaseState {
+	/** Engine sections known so far ({} before the orchestration). */
+	sections: Partial<Record<EngineId, EngineSearchSection>>;
+	/** Engine that threw (reference failure) — null when unknown. */
+	failedEngine: EngineId | null;
+}
+
+/**
+  * Engine phases of a search run (everything after the cache check):
+  * connect/warmup → parallel engine runs (D2) → provider layer (R8) →
+  * fallback auto-switch (R8a) → status notes → response assembly →
+  * ranking (R8b) → snapshot + deferred job → timings. Extracted from
+  * the former googleSearch() tail (stats wiring): the success and
+  * error call sites of recordSearch() stay thin in googleSearch().
+  * The orchestration comments travel with the code.
+  */
+async function runEnginePhases(
+	run: SearchRun,
+	enginesParsed: ParsedEngines,
+	state: EnginePhaseState,
+): Promise<SearchResponse> {
 	// Browser infrastructure (connect/warmup) runs ONCE before the
 	// engine runs — it belongs to the top-level (Google) timing
 	// array, not into an engine section.
@@ -215,6 +289,7 @@ export async function googleSearch(
 		const orch = await orchestrateEngines(plan.active, orchestrateRunners);
 		sections = orch.sections;
 		reference = orch.reference;
+		state.sections = sections;
 	} catch (err) {
 		// orchestrateEngines throws ONLY on reference failure — R8a:
 		// don't rethrow right away, but classify the fallback trigger
@@ -222,6 +297,7 @@ export async function googleSearch(
 		refError = err instanceof Error ? err : new Error(String(err));
 		sections = {};
 		reference = plan.reference;
+		state.sections = sections;
 	}
 
 	// R8a: fallback auto-switch (plan-r6-r8.md part 1.3): trigger →
@@ -229,7 +305,7 @@ export async function googleSearch(
 	// promote-if-successful; first follow-up run with ≥1 result becomes
 	// the new reference. Default: true when google is configured
 	// (fallback: false = previous hard throw path for comparison runs).
-	const fallbackEnabled = options.fallback ?? enginesParsed.engines.includes("google");
+	const fallbackEnabled = run.options.fallback ?? enginesParsed.engines.includes("google");
 	let fallbackNotes: string[] = [];
 	const trigger = classifyFallback(
 		refError !== null
@@ -253,8 +329,11 @@ export async function googleSearch(
 			sections = chain.sections;
 			reference = chain.reference;
 			fallbackNotes = chain.notes;
+			state.sections = sections;
 		} else if (refError !== null) {
-			// All fallbacks failed → previous throw behavior.
+			// All fallbacks failed → previous throw behavior. Stats
+			// (error path): the reference engine died — record it.
+			state.failedEngine = reference;
 			throw refError;
 		}
 	}
@@ -311,7 +390,7 @@ export async function googleSearch(
 	// Before saveSnapshot(), so the cache snapshot carries the ranked result;
 	// the per-engine sections stay unchanged.
 	if (run.options.ranking === "consensus") {
-		response.results = rankConsensus(sections, numResults).map((r, i) => ({
+		response.results = rankConsensus(sections, run.numResults).map((r, i) => ({
 			position: i + 1,
 			title: r.title,
 			url: r.url,

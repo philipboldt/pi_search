@@ -4,9 +4,10 @@
  *
  * Registers:
  *  - pi_search:    top results (default 10) as JSON + AI summary;
- *                      param `engines` (D2/D3, A4) additionally/alternatively
- *                      runs DuckDuckGo and/or Bing in parallel (default ["google"],
- *                      e.g. ["google","bing"] = parallel run of both);
+ *                      param `engines` (D2/D3, A4) is the ENGINE SWITCH:
+ *                      default/missing = ["google","duckduckgo","bing"]
+ *                      (all three in parallel), any subset (e.g. ["google"])
+ *                      switches down to fewer engines;
  *                      param `timeRange` (Q3) filters fresh results
  *                      (Google tbs=qdr:d|w|m|y); param `pages` (R6) loads
  *                      ?start=10 follow-up pages; param `ranking` (R8) consensus-
@@ -23,7 +24,8 @@
  *  - /psearch:         shortcut command for normal web search
  *                      (engine flags: +ddg / +both → google+duckduckgo,
  *                      +ddg-only → duckduckgo alone; +bing → google+bing,
- *                      +bing-only → bing alone, +all → all three;
+ *                      +bing-only → bing alone, +google → google alone,
+ *                      +all → all three (= default);
  *                      time flags (Q3): +day / +week / +month / +year →
  *                      timeRange; R8/R6: +page2/+page3 → pages, +consensus
  *                      → ranking, +nofallback → fallback off)
@@ -97,22 +99,25 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 		name: "pi_search",
 		label: "Google Search",
 		description:
-			"Websuche bei Google. Liefert die besten Treffer (Standard 10) als JSON-Struktur " +
-			"(Titel, URL, Snippet) sowie die Zusammenfassung aus der Google-KI-Suche (AI Overview). " +
-			"Über den Param `engines` lassen sich DuckDuckGo und Bing als weitere Quellen parallel " +
-			"fahren (Test-/Vergleichszwecke): ['google','duckduckgo','bing'] fährt alle Läufe parallel " +
-			"im selben Browser; die Antwort bekommt eine Sektion pro Engine (Feld `engines`). " +
-			"Param `timeRange` filtert auf frische Treffer (Google tbs): day/week/month/year.",
+			"Websuche bei Google, DuckDuckGo und Bing. Liefert die besten Treffer " +
+			"(Standard 10) als JSON-Struktur (Titel, URL, Snippet) sowie die " +
+			"Zusammenfassung aus der Google-KI-Suche (AI Overview). Standard: alle " +
+			"drei Engines laufen parallel im selben Browser (je eigener Page); die " +
+			"Antwort bekommt eine Sektion pro Engine (Feld `engines`). Über den " +
+			"Switch-Param `engines` lässt sich auf eine oder mehrere Engines " +
+			"eingrennen (z. B. ['google'] = nur Google, ['duckduckgo'] = nur DDG). " +
+			"Param `timeRange` filtert auf frische Treffer (Google tbs): " +
+			"day/week/month/year.",
 		promptSnippet:
-			"Websuche bei Google: Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Optional engines: 'google'|'duckduckgo'|'bing' beliebig kombiniert für parallele Läufe (Test/Vergleich); timeRange: 'day'|'week'|'month'|'year' für frische News.",
+			"Websuche (Google + DuckDuckGo + Bing parallel, Default): Top-Treffer (Titel, URL, Snippet) als JSON + Google-KI-Zusammenfassung. Identische Queries bis 24 h aus dem Cache. Switch-Param engines: 'google'|'duckduckgo'|'bing' beliebig kombiniert (Default = alle drei parallel); timeRange: 'day'|'week'|'month'|'year' für frische News.",
 		promptGuidelines: [
 			"Use pi_search when live web results or the Google AI Overview (KI-Zusammenfassung) are needed; the built-in websearch cannot provide the AI Overview.",
-			"Use pi_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting Google.",
+			"Use pi_search for German-language results or when cite-quality snippets matter; repeated queries within 24 h are served from cache without contacting the engines.",
+			"Default run: all three engines (google, duckduckgo, bing) run in parallel — top-level results/aiSummary stay the Google reference section, DDG/Bing add per-engine sections under `engines` (neither provides an AI Overview). A failing non-reference engine only degrades (status note).",
+			"Pass engines as the switch to narrow the default down: ['google'] for Google alone, ['duckduckgo'] or ['bing'] for a single alternative source, any combination for parallel comparison runs; the response then carries the per-engine sections under `engines`.",
 			"Pass timeRange: 'day' for fresh news (last 24 h, Google tbs=qdr:d), also 'week'/'month'/'year' for a wider time window; without it, legacy articles can dominate news queries.",
-			"Pass engines: ['google', 'duckduckgo'] to pi_search to run both engines in parallel (DuckDuckGo as a second, independent source for testing/comparison); the response then carries a per-engine section under `engines`. DuckDuckGo provides no AI Overview — only the google section has aiSummary.",
-			"Pass engines: ['google', 'bing'] (or any combination of 'google'/'duckduckgo'/'bing') to add Bing as a further parallel source; like DuckDuckGo, Bing provides no AI Overview — only the google section has aiSummary.",
 			"Pass pages: 2 when numResults > 10 (R6-Pagination): loads the second SERP page via ?start=10 on the same page with cross-page URL dedupe; the next page is only attempted if the deadline budget allows (≥2 s remaining), otherwise a partial result with a status note is returned. Google-only — DDG/Bing stay single-page.",
-			"Pass ranking: 'consensus' with engines: ['google', ...] to merge the engine sections into consensus-weighted top-level results (URL dedupe, score bonus for multi-engine hits, per-result `foundIn`); default 'reference' keeps the reference engine's list. Top-level results are then no longer the plain google list.",
+			"Pass ranking: 'consensus' to merge the engine sections into consensus-weighted top-level results (URL dedupe, score bonus for multi-engine hits, per-result `foundIn`); default 'reference' keeps the Google section's list. Top-level results are then no longer the plain google list.",
 			"Pass fallback: false for pure comparison runs where a dead reference engine (google captcha/wall, 0 hits) should throw as before instead of triggering the fallback chain (bing → duckduckgo); default: on when google is configured.",
 		],
 		parameters: Type.Object({
@@ -153,12 +158,15 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					]),
 					{
 						description:
-							"Engines, die parallel gefahren werden: Default/fehlend = ['google'] " +
-							"(Rückwärtskompatibilität); z. B. ['google','duckduckgo','bing'] = alle " +
-							"Läufe parallel (je eigener Page im selben Browser). Top-Level " +
-							"results/aiSummary bleiben die Referenz-Sektion (google, wenn konfiguriert, " +
-							"sonst erstes Element der Liste); Ausfall einer Engine degradiert nur " +
-							"(Status-Note). DDG und Bing liefern kein aiSummary.",
+							"Engine-Switch: Engines, die parallel gefahren werden. " +
+							"Default/fehlend = ['google','duckduckgo','bing'] " +
+							"(alle drei parallel, je eigener Page im selben Browser); " +
+							"ein Subset übergibt den Switch auf eine oder mehrere " +
+							"Engines (z. B. ['google'] = nur Google). Top-Level " +
+							"results/aiSummary bleiben die Referenz-Sektion (google, wenn " +
+							"konfiguriert, sonst erstes Element der Liste); Ausfall " +
+							"einer Engine degradiert nur (Status-Note). DDG und Bing " +
+							"liefern kein aiSummary.",
 					},
 				),
 			),
@@ -225,6 +233,9 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					...(params.fallback !== undefined ? { fallback: params.fallback } : {}),
 					...(params.pages !== undefined ? { pages: params.pages } : {}),
 					...(signal !== undefined ? { signal } : {}),
+					// Stats origin (src/stats.ts): the tool path is "tool"
+					// (explicit, mirroring the /psearch "command" below).
+					source: "tool",
 					onProgress: progress,
 				});
 				return {
@@ -484,20 +495,20 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 
 	pi.registerCommand("psearch", {
 		description:
-			"Google-Websuche: /psearch <query> [+ddg] [+ddg-only] [+bing] [+bing-only] [+all] " +
+			"Websuche (Default: google+duckduckgo+bing parallel): /psearch <query> [+ddg] [+ddg-only] [+bing] [+bing-only] [+google] [+all] " +
 			"[+day|+week|+month|+year] [+page2|+page3] [+consensus] [+nofallback]  " +
 			"(+ddg/+both = google+duckduckgo parallel, +ddg-only = nur " +
-			"DuckDuckGo, +bing = google+bing parallel, +bing-only = nur Bing, +all = alle drei, " +
+			"DuckDuckGo, +bing = google+bing parallel, +bing-only = nur Bing, +google = nur Google, +all = alle drei (= Default), " +
 			"+day/+week/+month/+year = Zeitfilter tbs, +page2/+page3 = SERP-Folge-Seiten (R6), " +
 			"+consensus = konsensus-gewichtetes Ranking (R8), +nofallback = Fallback-Auto-Switch aus (R8))",
 		handler: async (args, ctx: ExtensionCommandContext) => {
 			const { query, engines, timeRange, pages, ranking, fallback } = parseGsearchArgs(args);
 			if (!query) {
 				ctx.ui.notify(
-					"Verwendung: /psearch <suchbegriff> [+ddg] [+ddg-only] [+bing] [+bing-only] [+all] " +
+					"Verwendung: /psearch <suchbegriff> [+ddg] [+ddg-only] [+bing] [+bing-only] [+google] [+all] " +
 						"[+day|+week|+month|+year] [+page2|+page3] [+consensus] [+nofallback]  (+ddg/+both = google+duckduckgo parallel, " +
 						"+ddg-only = nur DuckDuckGo, +bing = google+bing parallel, +bing-only = nur " +
-						"Bing, +all = alle drei Engines, +day/+week/+month/+year = Zeitfilter tbs, " +
+						"Bing, +google = nur Google, +all = alle drei Engines (= Default), +day/+week/+month/+year = Zeitfilter tbs, " +
 						"+page2/+page3 = SERP-Folge-Seiten, +consensus = konsensus-gewichtetes Ranking, " +
 						"+nofallback = Fallback-Auto-Switch aus)",
 					"warning",
@@ -511,6 +522,8 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					...(pages !== undefined ? { pages } : {}),
 					...(ranking !== undefined ? { ranking } : {}),
 					...(fallback !== undefined ? { fallback } : {}),
+					// Stats origin (src/stats.ts): /psearch is "command".
+					source: "command",
 				});
 				// Per-engine lines, if the engine sections were run.
 				const engineLines: string[] = [];
@@ -521,7 +534,7 @@ export default function piSearchExtension(pi: ExtensionAPI) {
 					);
 				}
 				const lines = [
-					`Google-Suche: ${response.results.length} Treffer` +
+					`Suche: ${response.results.length} Treffer` +
 						(response.aiSummary ? " + KI-Zusammenfassung" : " (keine KI-Zusammenfassung)"),
 					...(response.ranking === "consensus" ? ["Ranking: consensus (Engine-Merge)"] : []),
 					...engineLines,

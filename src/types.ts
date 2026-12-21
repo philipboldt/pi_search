@@ -596,6 +596,13 @@ export interface SearchOptions {
 	  *    carries foundIn (the delivering engines).
 	 */
 	ranking?: RankingMode;
+	/**
+	  * Origin of the search (stats entry, src/stats.ts): "tool" = pi_search
+	  * tool call (default), "command" = /psearch. Threaded by the extension
+	  * layer (.pi/extensions/pi-search.ts); direct callers (tools, tests)
+	  * get "tool" when omitted.
+	 */
+	source?: "tool" | "command";
 }
 
 // ---------------------------------------------------------------------------
