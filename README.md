@@ -445,6 +445,15 @@ npm run test:offline   # Parser gegen gespeicherten Snapshot (kein Google-Besuch
 npm run test:live      # erst jetzt echter Besuch gegen google.com
 ```
 
+## CI
+
+`.github/workflows/check.yml` fährt `npm run check` bei jedem Push/PR auf
+`master` (Node 22, `npm ci` aus `package-lock.json`, ohne Browser-Lane).
+`.github/workflows/validate-bundesliga.yml` ist manuell ausgelöst
+(`workflow_dispatch`, optional `--stagger`/`--serial`), installiert Chrome
+per Playwright und fährt die 18-Team-Validierung headless
+(`GOOGLESEARCH_HEADLESS=1`) — der Report landet als Workflow-Artefakt.
+
 ## Anti-Erkennung (Was Google „menschlich" findet)
 
 Angelehnt an die Evasions-Module von puppeteer-extra-plugin-stealth /

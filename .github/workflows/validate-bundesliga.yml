@@ -1,0 +1,66 @@
+name: Validate Bundesliga
+
+# Manuell ausgelöste Live-Validierung: 1 News-Suche pro Team der 1.
+# Bundesliga (18 Suchen, gestaggert parallel), Parser-Checks + Wall-Time-
+# Report, Artefakt test-artifacts/bundesliga-validation.json.
+#
+# Braucht echten Chrome: der Code startet zuerst channel: "chrome"
+# (Playwright-Broker-Pfad) und fällt auf Playwright-Chromium zurück —
+# `playwright install --with-deps chrome` liefert beides (Chromium als
+# Abhängigkeit + System-Libs). Headless: CI hat keinen sichtbaren
+# Browser, GOOGLESEARCH_HEADLESS=1 ist explizit gesetzt ( Headless ist
+# im Code ohnehin der Default; =0 schaltet auf headed zurück).
+
+on:
+  workflow_dispatch:
+    inputs:
+      stagger:
+        description: "Stagger pro Suche in ms (0 = alles gleichzeitig)"
+        required: false
+        default: "1500"
+      serial:
+        description: "Serial-Modus (Legacy: ein Team nach dem anderen)"
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  validate:
+    name: npm run validate:bundesliga
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Echter Chrome + System-Abhängigkeiten (Headless-Lane braucht
+      # dieselben Libs wie headed; --with-deps holt sie mit).
+      - name: Install Chrome (Playwright)
+        run: npx playwright install --with-deps chrome
+
+      - name: Validate Bundesliga (Headless)
+        env:
+          GOOGLESEARCH_HEADLESS: "1"
+        run: |
+          ARGS="--stagger ${{ inputs.stagger }}"
+          if [ "${{ inputs.serial }}" = "true" ]; then
+            ARGS="$ARGS --serial"
+          fi
+          npm run validate:bundesliga -- $ARGS
+
+      - name: Upload validation artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundesliga-validation
+          path: test-artifacts/bundesliga-validation.json
+          if-no-files-found: warn
