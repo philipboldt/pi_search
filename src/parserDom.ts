@@ -18,7 +18,6 @@
   *    (NodeFilter constants as literals 4/2/1 directly in the kernels),
   *  - DOM access structurally typed (ElementLike/TextLike below — no
   *    lib.dom, no Node imports).
- *    kein lib.dom, keine Node-Imports).
  *
   * Convention contract for DOM evaluate kernel files (parserDom.ts +
   * ddgDom.ts): erasable syntax only, no module-scope constants in kernel

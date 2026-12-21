@@ -1,13 +1,12 @@
-/** Ein einzelner Suchtreffer aus den Google-Ergebnissen. */
+/** A single search result from the Google results. */
 export interface SearchResult {
-	/** Position in der Ergebnisliste, beginnend bei 1. */
+	/** Position in the result list, starting at 1. */
 	position: number;
 	title: string;
 	/**
 	  * Target URL of the result. May be `""`: a result without a resolvable
 	  * URL, but with title/snippet, is RESCUED as a partial hit (resolvedVia:
 	  * "title") instead of dropped — position and text are not lost anyway.
-	 * trotzdem verloren.
 	 */
 	url: string;
 	snippet: string;

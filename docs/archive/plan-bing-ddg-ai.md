@@ -4,7 +4,7 @@ third parallel engine) + B0–B2 (DuckDuckGo AI search) — closing smoke
 >
 # Plan: Bing engine + DuckDuckGo AI search
 
-**As of:** 2026-12-20. Predecessor: [`plan-refactor-v2.md`](plan-refactor-v2.md)
+**As of:** 2026-12-20. Predecessor: [`plan-refactor-v2.md`](../../plan-refactor-v2.md)
 (V1–V8 done). Open-items file: [`next.md`](../../next.md).
 
 **Goal:** Two new capabilities, both built on the existing

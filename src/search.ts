@@ -544,7 +544,6 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 		query: run.query,
 		numResults: run.numResults,
 		language: run.hl,
-		// exactOptionalPropertyTypes: timeRange/signal/onProgress nur
 		// exactOptionalPropertyTypes: only write timeRange/signal/onProgress
 		// when set (BingSearchOptions declares them without |undefined).
 		...(run.options.timeRange !== undefined ? { timeRange: run.options.timeRange } : {}),
