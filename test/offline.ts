@@ -7,11 +7,19 @@
  */
 import { chromium } from "playwright";
 import * as fs from "node:fs/promises";
+import { existsSync } from "node:fs";
+import * as path from "node:path";
 import { latestSnapshotHtml } from "../src/persist.js";
 import { extractSerpFromDom } from "../src/parser.js";
 
 const query = process.argv[2];
-const snapshot = await latestSnapshotHtml(query);
+let snapshot = await latestSnapshotHtml(query);
+if (!snapshot) {
+	// Fresh checkout (CI): no .cache snapshots — fall back to the
+	// committed live-SERP fixture so the offline lane stays runnable.
+	const fixture = path.join(__dirname, "fixtures", "google-live-serp.html");
+	if (existsSync(fixture)) snapshot = fixture;
+}
 if (!snapshot) {
 	console.error("Kein Snapshot gefunden. Erst einmal `npm run test:live` ausführen.");
 	process.exit(1);
