@@ -25,7 +25,7 @@ import {
 import { duckDuckGoSearch } from "./duckduckgo.js";
 import {
 	bingSearch, BING_RETRY_MIN_REMAINING_MS,
-	type BingSearchResponse, type BingQsNsRetry,
+	type BingSearchResponse, type BingQsNsRetry, type BingVertical,
 } from "./bing.js";
 import { serpRelevance } from "./serp-quality.js";
 import {
@@ -44,11 +44,12 @@ import {
 } from "./provider.js";
 import {
 	classifyStatus as classifyStatusLevel,
-	buildRunNotes,
+	buildRunNotes, bingNewsVerticalNote,
 } from "./status.js";
 import type { Page } from "playwright";
 import type {
 	EngineId, EngineSearchSection, SearchOptions, SearchResponse, SearchResult, ParsedSerp,
+	TimeRange,
 } from "./types.js";
 
 /** Default total budget of a single search (L4, hard deadline). */
@@ -566,6 +567,15 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
   *    ZERO_HIT_DRIFT_RE (provider.ts) — same failure semantics as the
   *    plain filler note. On canary=drift/0-results after the retry,
   *    drift/0-results keep priority (no retry note).
+  *  2c. NEW (s2, news vertical): `vertical` (4th argument, from
+  *    BingSearchResponse.vertical) — "news" (timeRange query): the
+  *    marker INFO note \"bing: News-Vertical (timeRange=…)\" lands FIRST
+  *    (exempt from classifyStatus(), see NEWS_VERTICAL_NOTE_RE in
+  *    status.ts — the level stays "ok"), the drift note names the
+  *    news-card selector, and the filler guard is SKIPPED (the filler
+  *    rule is web-vertical specific — news article titles legitimately
+  *    diverge from the query; the qs=ns retry is skipped runner-side
+  *    too). 5th argument `timeRange` (only read on vertical="news").
   *  3. dropped-Note unchanged (digit-boundary lookbehind in
   *    ZERO_HIT_DRIFT_RE covers „10 Treffer … verworfen").
  */
@@ -573,18 +583,32 @@ export function bingDegradeNotes(
 	query: string,
 	res: Pick<BingSearchResponse, "canary" | "results" | "stats">,
 	qsNsRetry: BingQsNsRetry = "none",
+	/** Vertical of the run (s2): "news" → marker note + news drift wording + no filler guard. */
+	vertical: BingVertical = "web",
+	/** timeRange (s2): only read on vertical="news" — the marker note carries it. */
+	timeRange: TimeRange | undefined = undefined,
 ): string[] {
 	const notes: string[] = [];
+	if (vertical === "news" && timeRange !== undefined) {
+		// Marker note (INFO — exempt from classifyStatus() via
+		// NEWS_VERTICAL_NOTE_RE): the bing section came from the NEWS
+		// vertical (timeRange query). First note, level stays "ok".
+		notes.push(bingNewsVerticalNote(timeRange));
+	}
 	if (res.canary === "drift") {
 		notes.push(
-			"bing: Selector-Drift oder Turnstile-Wall (keine li.b_algo-Blöcke)",
+			vertical === "news"
+				? "bing: Selector-Drift oder Turnstile-Wall (keine news-card-Blöcke)"
+				: "bing: Selector-Drift oder Turnstile-Wall (keine li.b_algo-Blöcke)",
 		);
 	} else if (res.results.length === 0) {
 		notes.push("bing: 0 Treffer extrahiert");
-	} else {
+	} else if (vertical === "web") {
 		// Filler guard: only interesting with parsed results (drift/0
 		// results are already reported; < FILLER_MIN_TITLES titles leaves
 		// the guard nothing to judge → serpRelevance judgeable: false).
+		// WEB vertical only (s2): news article titles legitimately
+		// diverge from the query — no filler judgement on news cards.
 		const rel = serpRelevance(query, res.results.map((r) => r.title));
 		const filler = rel.judgeable && rel.hits * 3 <= rel.checked;
 		// Retry notes (s3): only when the (possibly second) run is still
@@ -616,6 +640,9 @@ export function bingDegradeNotes(
   * section). onProgress passes through unfiltered (prefix "Bing:"
   * already in the text). Graceful-degrade notes: canary drift (Turnstile wall/selector drift),
   * 0 results, filler SERP (s2), unresolvable URLs — mirror of ddgEngineRun().
+  * Vertical (s2): timeRange queries run the NEWS vertical —
+  * BingSearchResponse.vertical ("web"|"news") + timeRange flow into
+  * bingDegradeNotes() (marker note + news drift wording, no filler guard).
  */
 async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
 	const tracker = new PhaseTracker();
@@ -632,11 +659,15 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
 	});
 
-	const notes = bingDegradeNotes(run.query, res, res.qsNsRetry);
+	const notes = bingDegradeNotes(
+		run.query, res, res.qsNsRetry, res.vertical, run.options.timeRange,
+	);
 
 	return {
 		// BingResult → SearchResult: structurally identical (position is
-		// already mapped sequentially from 1 in bingSearch()).
+		// already mapped sequentially from 1 in bingSearch(); news vertical:
+		// mapped by mapBingNewsResults() — snippet = freshness label,
+		// source/publishedAgo ride along as optional fields).
 		results: res.results,
 		notes,
 		phaseTimings: tracker.timings,

@@ -72,19 +72,22 @@ function toResults(titles: string[]): SearchResult[] {
 // ---------------------------------------------------------------------------
 
 test("buildBingUrl: qs=ns-Variante haengt qs=ns an (Base ohne qs)", () => {
-	const base = buildBingUrl(QUERY, { language: "de", timeRange: "week" });
+	// WEB vertical (s2): qs=ns is a web-vertical-specific rule — the news
+	// vertical (timeRange set) runs WITHOUT retry, so the base URL here
+	// carries no timeRange (test/bing-news.test.ts covers the news shape):
+	const base = buildBingUrl(QUERY, { language: "de" });
 	assert.ok(!/[?&]qs=/.test(base), `Base-URL darf keinen qs-Param tragen: ${base}`);
-	const retry = buildBingUrl(QUERY, { language: "de", timeRange: "week", qsNs: true });
+	const retry = buildBingUrl(QUERY, { language: "de", qsNs: true });
 	const retryParams = new URL(retry).searchParams;
 	assert.equal(retryParams.get("qs"), "ns");
-	// All base params stay preserved (Turnstile bypass, mkt, filters):
+	// All base params stay preserved (Turnstile bypass, mkt):
 	const baseParams = new URL(base).searchParams;
 	for (const [key, value] of baseParams) {
 		assert.equal(retryParams.get(key), value, `Param ${key} muss erhalten bleiben`);
 	}
 	assert.equal(retryParams.get("count"), "30");
 	// qsNs: false / omitted → like base:
-	assert.equal(buildBingUrl(QUERY, { language: "de", timeRange: "week", qsNs: false }), base);
+	assert.equal(buildBingUrl(QUERY, { language: "de", qsNs: false }), base);
 });
 
 // ---------------------------------------------------------------------------

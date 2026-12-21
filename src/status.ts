@@ -1,4 +1,4 @@
-import type { EngineId, SearchResponse } from "./types.js";
+import type { EngineId, SearchResponse, TimeRange } from "./types.js";
 
 /**
  * Q2 status semantics (plan-search-quality.md, deferred honesty) — SSOT.
@@ -12,6 +12,10 @@ import type { EngineId, SearchResponse } from "./types.js";
  *    real partial-failure note (canary drift, 0 results, parse/deadline
  *    error, engine failure, …). The notes array stays untouched
  *    (info notes stay visible).
+ *  - The Bing NEWS-vertical marker note („bing: News-Vertical
+ *    (timeRange=…)„, s2) is an INFO note too — it tells the consumer
+ *    WHICH vertical delivered the bing section, not that something
+ *    failed (NEWS_VERTICAL_NOTE_RE; producer: bingDegradeNotes()).
  *  - Cache-hit honesty: a snapshot carries the status from the search time;
  *    a later upgradeSnapshot() can only have SMOOTHED it toward "degraded"
  *    — the cache-hit path smooths the level with
@@ -31,11 +35,26 @@ import type { EngineId, SearchResponse } from "./types.js";
  */
 export const GOTO_DEFERRED_NOTE_RE = /^\d+ \/goto-Token(s)? deferred \(Hintergrund-Job\)$/;
 
+/**
+ * The Bing NEWS-vertical marker-note pattern (s2): the bing engine
+ * section came from the NEWS vertical (timeRange query). INFO note —
+ * like the /goto deferred notes it does NOT degrade the level (the
+ * marker says WHICH vertical delivered, not that something failed).
+ * Producer: bingNewsVerticalNote() (below), consumed by
+ * bingDegradeNotes() (src/search.ts).
+ */
+export const NEWS_VERTICAL_NOTE_RE =
+	/^bing: News-Vertical \(timeRange=(?:day|week|month|year)\)$/;
+
 /** Notes → status level (Q2: deferred-only stays "ok"). */
 export function classifyStatus(
 	notes: string[],
 ): "ok" | "degraded" {
-	return notes.some((n) => !GOTO_DEFERRED_NOTE_RE.test(n)) ? "degraded" : "ok";
+	return notes.some(
+		(n) => !GOTO_DEFERRED_NOTE_RE.test(n) && !NEWS_VERTICAL_NOTE_RE.test(n),
+	)
+		? "degraded"
+		: "ok";
 }
 
 /**
@@ -107,6 +126,15 @@ export function smoothEngines(
 /** Deferred info note (Q2: does NOT degrade the level — see RE above). */
 export function deferredNote(count: number): string {
 	return `${count} /goto-Token deferred (Hintergrund-Job)`;
+}
+
+/**
+ * Bing NEWS-vertical marker info note (s2: does NOT degrade the level —
+ * see NEWS_VERTICAL_NOTE_RE above). Producer: bingDegradeNotes()
+ * (src/search.ts).
+ */
+export function bingNewsVerticalNote(timeRange: TimeRange): string {
+	return `bing: News-Vertical (timeRange=${timeRange})`;
 }
 
 /** Real partial-failure note: /goto hrefs without target URL (cite fallback). */

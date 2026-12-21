@@ -1,11 +1,14 @@
 import { handleConsentPage, newPage, scheduleIdleClose } from "./browser.js";
 import { extractBingSerp } from "./bingDom.js";
+import { extractBingNewsSerp } from "./bingNewsDom.js";
 import type { DeadlineController } from "./deadline.js";
 import { GoogleSearchError } from "./errors.js";
 import { PhaseTracker } from "./phases.js";
 import { combinedSignal, makeStep, raceAbort } from "./runtime.js";
 import { serpRelevance } from "./serp-quality.js";
-import type { BingParseResult, BingParseStats, BingResult, TimeRange } from "./types.js";
+import type {
+	BingNewsParseResult, BingParseResult, BingParseStats, BingResult, TimeRange,
+} from "./types.js";
 import type { Page } from "playwright";
 
 /**
@@ -83,10 +86,51 @@ import type { Page } from "playwright";
   *  - The retry runs INSIDE one EngineRun → the health store sees
   *    only the final result (filler AFTER retry = failure). Deliberate: one
   *    run = one Bing lane grading (plan-bing-repair.md D).
+  *
+  * NEWS vertical (s2 — news-intent queries with options.timeRange):
+  *  - `options.timeRange` set to a KNOWN value (day|week|month|year) → the
+  *    run uses the Bing NEWS vertical `bing.com/news/search` instead of
+  *    the web vertical: the web vertical serves topic/overview pages
+  *    (spiegel/thema/vw …) with NO news module for news-intent queries
+  *    (live probe, Dec 2026), the NEWS vertical serves real article cards
+  *    (src/bingNewsDom.ts). timeRange unset/unknown-at-runtime → web
+  *    vertical, unchanged (bingVertical()).
+  *  - News URL: q + count=30 (same Turnstile bypass) + mkt/setlang —
+  *    NO `filters=` param (the news vertical IS the freshness view;
+  *    the qft sortbydate filter is unnecessary — the live probe shows
+  *    date-ordered cards without it) and NO qs=ns (the filler rule is
+  *    web-vertical specific → the retry is skipped for news, and
+  *    bingDegradeNotes() skips the filler guard for news too).
+  *  - loadBingSerpAttempt() switches per vertical: selector
+  *    `div.news-card.newsitem` resp. `li.b_algo`, kernel
+  *    extractBingNewsSerp resp. extractBingSerp. Phase names stay
+  *    `bing-*` (navigate/wait/extract) for BOTH verticals.
+  *  - Mapping (mapBingNewsResults): BingNewsResult → BingResult —
+  *    snippet = the freshness label as-is („Vor 5 Stunden“; "" if the
+  *    card carries none), source/publishedAgo ride along as optional
+  *    fields (SearchResult does not declare them, but BingResult is
+  *    structurally assignable and the fields survive JSON serialization
+  *    into the engine section). News stats {entries, canary} normalize
+  *    to BingParseStats (dropped/ads: 0 — not applicable).
+  *  - Engine-section marker: response field `vertical` ("web"|"news")
+  *    + the INFO note „bing: News-Vertical (timeRange=…)“ (built by
+  *    bingDegradeNotes(), exempt from classifyStatus() like the /goto
+  *    deferred notes — see src/status.ts NEWS_VERTICAL_NOTE_RE).
+  *  - Degrade mirrors the web vertical: 0 news cards / drift canary →
+  *    partial result (drift note „keine news-card-Blöcke“), the
+  *    user-signal abort still flies through.
  */
 
 /** Bing endpoint (DOM SERP; see module doc + bingDom.ts). */
 const BING_ENDPOINT = "https://www.bing.com/search";
+/**
+  * Bing NEWS endpoint (NEWS vertical; see module doc + bingNewsDom.ts):
+  * article cards for news-intent queries — the web vertical serves only
+  * topic/overview pages there.
+ */
+const BING_NEWS_ENDPOINT = "https://www.bing.com/news/search";
+/** Result selector of the NEWS vertical (mirror of "li.b_algo"). */
+const NEWS_RESULT_SELECTOR = "div.news-card.newsitem";
 /** Timeout of the navigation (domcontentloaded; Bing renders fast). */
 const GOTO_TIMEOUT_MS = 20_000;
 /**
@@ -120,6 +164,13 @@ export const BING_RETRY_MIN_REMAINING_MS = 12_000;
   * BING_RETRY_MIN_REMAINING_MS (retry not allowed).
  */
 export type BingQsNsRetry = "none" | "attempted" | "skipped";
+
+/**
+  * Bing vertical of a run (s2): "web" = bing.com/search (li.b_algo),
+  * "news" = bing.com/news/search (news-card blocks). Derived from
+  * timeRange (bingVertical()): a known timeRange → news, else web.
+ */
+export type BingVertical = "web" | "news";
 
 export interface BingSearchOptions {
 		/** The search query. */
@@ -170,6 +221,13 @@ export interface BingSearchResponse {
 	  * SECOND run (unless it was cut off by the deadline).
 	 */
 	qsNsRetry: BingQsNsRetry;
+	/**
+	 * Vertical of the run (s2): "web" (bing.com/search) | "news"
+	 * (bing.com/news/search, timeRange queries). The engine-section
+	 * marker note („bing: News-Vertical (timeRange=…)“, built by
+	 * bingDegradeNotes()) is derived from this field.
+	 */
+	vertical: BingVertical;
 		/** Wall time of the run in milliseconds. */
 	wallMs: number;
 	/**
@@ -234,14 +292,38 @@ export function bingTimeRangeFilter(
   * language + optional filters from timeRange. Deliberately www.bing.com
   * (not bing.de) — an indulgent endpoint like Google's.
  */
+/**
+  * Vertical decision (s2): a KNOWN timeRange → the NEWS vertical
+  * (the vertical IS the freshness view); unset or unknown-at-runtime
+  * (raw tool input, e. g. "fortnight") → the web vertical with NO
+  * filters param (Google default rule, mirror of timeRangeToTbs()).
+ */
+export function bingVertical(timeRange: TimeRange | undefined): BingVertical {
+	return bingTimeRangeFilter(timeRange) !== undefined ? "news" : "web";
+}
+
+/**
+  * Build the Bing SERP direct URL (mirror of buildSearchUrl() from navigate.ts):
+  * q + count=30 (Turnstile bypass, A0 finding §5.2) + mkt/setlang from
+  * language. VERTICAL (s2, bingVertical()):
+  *  - timeRange known → NEWS endpoint (bing.com/news/search): NO
+  *    `filters=` param (the news vertical IS the freshness view — the
+  *    qft sortbydate filter is unnecessary) and NO `qs=ns` (the filler
+  *    rule is web-vertical specific; qsNs is ignored on this branch).
+  *  - else → WEB endpoint (bing.com/search), unchanged: the timeRange
+  *    `filters` value applies only when the vertical is web (a known
+  *    timeRange never reaches this branch — defensive keep).
+  * Deliberately www.bing.com (not bing.de) — an indulgent endpoint like
+  * Google's.
+ */
 export function buildBingUrl(
 	query: string,
 		// `| undefined` explicitly: exactOptionalPropertyTypes — the runner
-		// passes opts.language/opts.timeRange straight through.
+	// passes opts.language/opts.timeRange straight through.
 	opts: {
 		language?: string | undefined;
 		timeRange?: TimeRange | undefined;
-			/** Retry variant (s3): append `&qs=ns` (the only proven filler killer). */
+			/** Retry variant (s3): append `&qs=ns` (the only proven filler killer; web vertical only). */
 		qsNs?: boolean | undefined;
 	} = {},
 ): string {
@@ -249,10 +331,43 @@ export function buildBingUrl(
 	const { mkt, setlang } = bingMktFromLanguage(opts.language ?? "de");
 	params.set("mkt", mkt);
 	params.set("setlang", setlang);
+	if (bingVertical(opts.timeRange) === "news") {
+		// NEWS vertical: freshness comes from the vertical itself —
+		// no filters=, no qs=ns (qsNs ignored by contract).
+		return `${BING_NEWS_ENDPOINT}?${params.toString()}`;
+	}
 	const filter = bingTimeRangeFilter(opts.timeRange);
 	if (filter !== undefined) params.set("filters", filter);
 	if (opts.qsNs === true) params.set("qs", "ns");
 	return `${BING_ENDPOINT}?${params.toString()}`;
+}
+
+/**
+  * Map the NEWS-vertical kernel result → engine-section results (s2):
+  * BingNewsResult → BingResult. Snippet decision: the freshness label
+  * AS-IS („Vor 5 Stunden“ / „24.11.2026“; "" if the card carries none)
+  * — the news cards have no snippet text, and the freshness label is
+  * what the news vertical is FOR. Source + publishedAgo ride along as
+  * optional fields (exactOptionalPropertyTypes: only written when
+  * present); SearchResult does not declare them, but BingResult is
+  * structurally assignable and the fields survive serialization into
+  * the engine section.
+ */
+export function mapBingNewsResults(
+	parsed: BingNewsParseResult,
+	numResults: number,
+): BingResult[] {
+	return parsed.results.slice(0, numResults).map((r, i) => {
+		const result: BingResult = {
+			position: i + 1,
+			title: r.title,
+			url: r.url,
+			snippet: r.publishedAgo ?? "",
+		};
+		if (r.source !== null) result.source = r.source;
+		if (r.publishedAgo !== null) result.publishedAgo = r.publishedAgo;
+		return result;
+	});
 }
 
 /**
@@ -304,6 +419,7 @@ async function loadBingSerpAttempt(
 	opts: BingSearchOptions,
 	numResults: number,
 	step: (message: string) => void,
+	vertical: BingVertical,
 ): Promise<BingSerpAttempt | undefined> {
 		/** End phase + report to the deadline (capped flag for the timing). */
 	const endPhase = (name: string, capped: boolean): void => {
@@ -345,9 +461,10 @@ async function loadBingSerpAttempt(
 	opts.tracker?.start();
 	step("Bing: Treffer abwarten…");
 	const waitCap = opts.deadline ? opts.deadline.phaseCap(RESULT_SELECTOR_CAP_MS) : RESULT_SELECTOR_CAP_MS;
+	const resultSelector = vertical === "news" ? NEWS_RESULT_SELECTOR : "li.b_algo";
 	try {
 		await raceAbort(
-			page.waitForSelector("li.b_algo", { timeout: Math.max(1, waitCap) }),
+			page.waitForSelector(resultSelector, { timeout: Math.max(1, waitCap) }),
 			signal,
 		);
 	} catch (err) {
@@ -357,8 +474,30 @@ async function loadBingSerpAttempt(
 
 	// Phase bing-extract: the kernel runs even after a deadline abort
 	// AT LEAST once (partial result beats throw, as in search.ts).
+	// Per vertical: the NEWS kernel (news-card blocks) resp. the WEB
+	// kernel (li.b_algo); phase names stay bing-* for both.
 	opts.tracker?.start();
 	step("Bing: Treffer extrahieren…");
+	const html = await page.content();
+	if (vertical === "news") {
+		const parsed: BingNewsParseResult = await page.evaluate(extractBingNewsSerp);
+		opts.tracker?.end("bing-extract", (opts.deadline?.remainingMs() ?? 1) <= 0);
+		opts.deadline?.notePhase("bing-extract");
+		return {
+			results: mapBingNewsResults(parsed, numResults),
+			canary: parsed.stats.canary,
+			// News stats {entries, canary} → BingParseStats: dropped/ads
+			// do not apply on the news vertical (the kernel drops
+			// URL-less cards internally, uncounted).
+			stats: {
+				entries: parsed.stats.entries,
+				dropped: 0,
+				ads: 0,
+				canary: parsed.stats.canary,
+			},
+			html,
+		};
+	}
 	const parsed: BingParseResult = await page.evaluate(extractBingSerp);
 	opts.tracker?.end("bing-extract", (opts.deadline?.remainingMs() ?? 1) <= 0);
 	opts.deadline?.notePhase("bing-extract");
@@ -369,7 +508,6 @@ async function loadBingSerpAttempt(
 		url: r.url,
 		snippet: r.snippet,
 	}));
-	const html = await page.content();
 	return { results, canary: parsed.stats.canary, stats: parsed.stats, html };
 }
 
@@ -397,13 +535,18 @@ export async function runBingSerp(
 		language: opts.language,
 		timeRange: opts.timeRange,
 	});
-	let attempt = await loadBingSerpAttempt(page, url, opts, numResults, step);
+	// Vertical (s2): known timeRange → NEWS vertical, else web.
+	const vertical = bingVertical(opts.timeRange);
+	let attempt = await loadBingSerpAttempt(page, url, opts, numResults, step, vertical);
 
 	// Filler guard + qs=ns retry (s3, plan-bing-repair.md D): interesting
 	// only on the first throw if it arrived at all (undefined =
 	// deadline partial result of the navigation → drift note suffices).
+	// WEB vertical ONLY (s2): the filler rule is web-vertical specific —
+	// news article titles legitimately diverge from the query, and the
+	// qs=ns filler killer was proven on bing.com/search.
 	let qsNsRetry: BingQsNsRetry = "none";
-	if (attempt !== undefined) {
+	if (attempt !== undefined && vertical === "web") {
 		qsNsRetry = bingQsNsRetryDecision(
 			trimmed,
 			attempt.results.map((r) => r.title),
@@ -416,7 +559,7 @@ export async function runBingSerp(
 				timeRange: opts.timeRange,
 				qsNs: true,
 			});
-			const second = await loadBingSerpAttempt(page, retryUrl, opts, numResults, step);
+			const second = await loadBingSerpAttempt(page, retryUrl, opts, numResults, step, vertical);
 					// Second throw cut off by the deadline (undefined): the first
 					// throw stands — partial-result semantics apply per throw.
 			if (second !== undefined) attempt = second;
@@ -428,6 +571,7 @@ export async function runBingSerp(
 		canary: attempt?.canary ?? "drift",
 		stats: attempt?.stats ?? { entries: 0, dropped: 0, ads: 0, canary: "drift" },
 		qsNsRetry,
+		vertical,
 		wallMs: wallMs(),
 		html: attempt?.html ?? "",
 	};

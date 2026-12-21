@@ -346,9 +346,22 @@ export interface BingResult {
 	/** Position in the result list, starting at 1. */
 	position: number;
 	title: string;
-	/** Plaintext target URL (ck/a redirect decoded in the parser). */
+	/** Plaintext target URL (ck/a redirect decoded in the parser; news vertical: plaintext data-url). */
 	url: string;
 	snippet: string;
+	/**
+	 * Publishing source (NEWS vertical only, s2: data-author, e. g. „DER SPIEGEL“).
+	 * Not set by the WEB vertical. SearchResult does not declare it, but
+	 * BingResult is structurally assignable — the field rides along into
+	 * the engine section (serialization keeps it).
+	 */
+	source?: string;
+	/**
+	 * Freshness string as-is (NEWS vertical only, s2: „Vor 5 Stunden“).
+	 * Not set by the WEB vertical; the news runner additionally mirrors
+	 * it into `snippet` (see mapBingNewsResults()).
+	 */
+	publishedAgo?: string;
 }
 
 // ---------------------------------------------------------------------------
