@@ -5,85 +5,85 @@ import { config } from "./config.js";
 import { pickHumanViewport } from "./human.js";
 
 /**
- * Kombinierte Launch-/Context-Optionen (launchPersistentContext akzeptiert
- * beide in einem Objekt; extraHTTPHeaders ist dabei eine Context-Option).
+  * Combined launch/context options (launchPersistentContext accepts
+  * both in one object; extraHTTPHeaders is thereby a context option).
  */
 export interface StealthOptions extends Partial<LaunchOptions> {
 	args: string[];
 	ignoreDefaultArgs: string[];
 	extraHTTPHeaders: Record<string, string>;
 	/**
-	 * Context-Option (nicht in Playwrights LaunchOptions typisiert, aber von
-	 * launchPersistentContext akzeptiert): UA-Override ohne „HeadlessChrome"-
-	 * Token, NUR im Headless-Zweig gesetzt (s. sharedLaunchOptions). Playwright
-	 * leitet die Client-Hint-Metadata (sec-ch-ua) daraus ab.
+	  * Context option (not typed in Playwright's LaunchOptions, but accepted by
+	  * launchPersistentContext): UA override without a „HeadlessChrome"
+	  * token, set ONLY in the headless branch (see sharedLaunchOptions).
+	  * Playwright derives the client-hint metadata (sec-ch-ua) from it.
 	 */
 	userAgent?: string;
 }
 
 /**
- * Anti-Erkennungs-Grundausstattung (angelehnt an die Evasions-Module von
- * puppeteer-extra-plugin-stealth / playwright-stealth, adaptiert für
- * Playwright + Google):
+  * Anti-detection basics (modeled on the evasion modules of
+  * puppeteer-extra-plugin-stealth / playwright-stealth, adapted for
+  * Playwright + Google):
  *
- *  - navigator.webdriver (CDP-Automation-Controlled-Flag)  -> undefined
- *  - window.chrome-Emulation (runtime, csi, loadTimes, app)
- *  - navigator.languages (passend zur DE-Locale)
- *  - navigator.vendor ("Google Inc.")
- *  - navigator.plugins (5 Einträge statt leerer Liste)
- *  - Permissions-API (konsistente Notification-Queries)
- *  - iframe.contentWindow (cross-origin-Fehler wie bei echtem Chrome)
- *  - Launch-Flags: --enable-automation raus, --disable-blink-features rein,
- *    DevToolsPrivacyUI + srgb-Color-Profil explizit rein
- *  - Accept-Language-Header konsistent zur Locale (Consistency-Check)
- *  - Headless (Default, GOOGLESEARCH_HEADLESS=0 schaltet auf headed): UA-
- *    Override ohne „HeadlessChrome"-Token + --window-size (s.
- *    sharedLaunchOptions, H1 §4 P0/P2)
+  *  - navigator.webdriver (CDP automation-controlled flag)  -> undefined
+  *  - window.chrome emulation (runtime, csi, loadTimes, app)
+  *  - navigator.languages (matching the DE locale)
+  *  - navigator.vendor ("Google Inc.")
+  *  - navigator.plugins (5 entries instead of empty list)
+  *  - Permissions API (consistent notification queries)
+  *  - iframe.contentWindow (cross-origin error like real Chrome)
+  *  - Launch flags: --enable-automation out, --disable-blink-features in,
+  *    DevToolsPrivacyUI + srgb color profile explicitly in
+  *  - Accept-Language header consistent with the locale (consistency check)
+  *  - Headless (default, GOOGLESEARCH_HEADLESS=0 switches to headed): UA-
+  *    override without „HeadlessChrome" token + --window-size (see
+  *    sharedLaunchOptions, H1 §4 P0/P2)
  *
- * Kein aggressives Spoofing (WebGL/GPU/Media-Codecs bleiben echt, da der
- * Browser ein sichtbarer, realer Chrome auf echter Hardware ist – dort
- * stimmt das Reporting ohnehin).
+  * No aggressive spoofing (WebGL/GPU/media codecs stay real, since the
+  * browser is a visible, real Chrome on real hardware — there the
+  * reporting is correct anyway).
  */
 
-/** Launch-Args, die den Chrome „ungefärbt" starten (beide Modi). */
+/** Launch args that start Chrome „ungefärbt" (both modes). */
 const stealthLaunchArgs: string[] = [
-	// Entfernt das Blink-Feature-Flag, das navigator.webdriver auf true setzt.
+	// Removes the Blink feature flag that sets navigator.webdriver to true.
 	"--disable-blink-features=AutomationControlled",
-	// Kein „Chrome wird getestet"-Dialog / First-Run.
+	// No „Chrome is being tested" dialog / first run.
 	"--no-first-run",
 	"--no-default-browser-check",
-	// Deutsche Chrome-Locale wie bei einem normalen DE-Nutzer.
+	// German Chrome locale like a normal DE user.
 	"--lang=de-DE",
-	// Unterdrückt Googles „Remote debugging erlauben?"-Dialog/Infobar
-	// (Chrome ≥138): unser Broker hängt --remote-debugging-port selbst dran
-	// (webaio-Learned aus dem Raw-Spawn).
+	// Suppresses Google's „Allow remote debugging?" dialog/infobar
+	// (Chrome ≥138): our broker hangs --remote-debugging-port on itself
+	// (webaio-learned from the raw spawn).
 	"--disable-features=DevToolsPrivacyUI",
-	// Deterministische Farbwerte (Canvas-Fingerprint-Konsistenz). Playwright
-	// 1.66+ fährt das Flag bereits selbst mit – explizit wie webaio, damit
-	// es den Fallback-Pfad (Playwright-Chromium älterer Builds) nicht verliert.
+	// Deterministic color values (canvas fingerprint consistency). Playwright
+	// 1.66+ already ships the flag itself — explicit like webaio, so it
+	// doesn't lose the fallback path (older Playwright-Chromium builds).
 	"--force-color-profile=srgb",
 ];
 
 // ---------------------------------------------------------------------------
-// Chrome-Major-Ermittlung (Vorbild webaio bin/launch.mjs getChromeVersion)
+// Chrome major detection (model: webaio bin/launch.mjs getChromeVersion)
 // ---------------------------------------------------------------------------
 
-/** Versioniertes Chrome-Subverzeichnis, z. B. „159.0.8154.58". */
+/** Versioned Chrome subdirectory, e.g. „159.0.8154.58". */
 const CHROME_VERSION_DIR_RE = /^\d{1,10}\.\d{1,10}\.\d{1,10}\.\d{1,10}$/;
 
-/** Memoisierter Major-Cache (null: nicht ermittelbar; undefined: noch nicht). */
+/** Memoized major cache (null: not determinable; undefined: not yet). */
 let chromeMajorCache: string | null | undefined;
 
 /**
- * Major-Version des installierten echten Chrome (ohne ihn zu starten).
+  * Major version of the installed real Chrome (without starting it).
  *
- * Primärweg (webaio getChromeVersion): versioniertes Subverzeichnis im
- * Chrome-Application-Ordner – Chrome legt dort immer genau eines an
- * (Update-Reste können ältere dirs hinterlassen → höchstes nehmen).
- * Fallback: `chrome --version` per execFileSync (macOS/Linux, wo Chrome ein
- * CLI-Prozess ist; kein Shell-String → keine Injection). null, wenn weder
- * Ordner-Lesart noch --version funktionieren (dann Playwright-Chromium-
- * Fallback ohne echtes Chrome → „136" wie webaio).
+  * Primary path (webaio getChromeVersion): versioned subdirectory in the
+  * Chrome application folder — Chrome always creates exactly one there
+  * (update leftovers can leave older dirs → take the highest).
+  * Fallback: `chrome --version` via execFileSync (macOS/Linux, where Chrome is
+  * a CLI process; no shell string → no injection). null, if neither
+  * folder scan nor --version works (then Playwright-Chromium
+  * fallback without real Chrome → „136" like webaio).
  */
 function getChromeMajor(): string | null {
 	if (chromeMajorCache !== undefined) return chromeMajorCache;
@@ -92,7 +92,7 @@ function getChromeMajor(): string | null {
 }
 
 function detectChromeMajor(): string | null {
-	// Primär: versioniertes Subverzeichnis (Windows-Installationspfade).
+		// Primary: versioned subdirectory (Windows install paths).
 	const appDirs =
 		process.platform === "win32"
 			? [
@@ -105,19 +105,19 @@ function detectChromeMajor(): string | null {
 		try {
 			entries = fs.readdirSync(appDir);
 		} catch {
-			continue; // Ordner fehlt – nächsten Kandidaten versuchen
+			continue; // folder missing – try the next candidate
 		}
 		const versions = entries.filter((e) => CHROME_VERSION_DIR_RE.test(e));
 		if (versions.length === 0) continue;
-		// Höchstes Version-Verzeichnis (neuestes Update gewinnt).
+			// Highest version directory (newest update wins).
 		const latest = versions.sort(compareVersionsDesc)[0];
-		// noUncheckedIndexedAccess: der Length-Check narrowed kein Element.
+			// noUncheckedIndexedAccess: the length check narrows no element.
 		if (latest === undefined) continue;
 		const major = latest.split(".")[0];
 		if (major) return major;
 	}
 
-	// Fallback: `chrome --version` (macOS/Linux; execFileSync ohne Shell).
+		// Fallback: `chrome --version` (macOS/Linux; execFileSync without shell).
 	const candidates =
 		process.platform === "darwin"
 			? [
@@ -141,13 +141,13 @@ function detectChromeMajor(): string | null {
 			const major = out.match(/(\d{1,10})\.\d{1,10}\.\d{1,10}/)?.[1];
 			if (major !== undefined) return major;
 		} catch {
-			// Binary nicht ausführbar – nächsten Kandidaten versuchen
+					// binary not executable – try the next candidate
 		}
 	}
 	return null;
 }
 
-/** Zwei Dotted-Version-Strings numerisch pro Segment absteigend sortieren. */
+/** Sort two dotted version strings numerically per segment, descending. */
 function compareVersionsDesc(a: string, b: string): number {
 	const pa = a.split(".").map(Number);
 	const pb = b.split(".").map(Number);
@@ -158,10 +158,10 @@ function compareVersionsDesc(a: string, b: string): number {
 }
 
 /**
- * Plattform-Token im UA-String je nach Launch-Plattform: der UA darf nicht
- * der Plattform der Launch-Args widersprechen (navigator.platform meldet
- * Win32 auf Windows-Hosts → Windows-UA; webaio hardcodet Windows, wir leiten
- * ab, damit ein Linux/macOS-Host keinen Fremd-Plattform-UA bekommt).
+  * Platform token in the UA string per launch platform: the UA must not
+  * contradict the platform of the launch args (navigator.platform reports
+  * Win32 on Windows hosts → Windows UA; webaio hardcodes Windows, we derive
+  * it so a Linux/macOS host doesn't get a foreign-platform UA).
  */
 function uaPlatformToken(): string {
 	switch (process.platform) {
@@ -175,15 +175,15 @@ function uaPlatformToken(): string {
 }
 
 /**
- * Headless-UA ohne „HeadlessChrome"-Token (webaio-Bauart): Headless-Chrome
- * schreibt den Token in navigator.userAgent UND in den HTTP-Header – der
- * billigste Detection-Check überhaupt (Intoli/Arcjet). Major aus dem
- * Chrome-Installationsordner (getChromeMajor), Fallback „136".
+  * Headless UA without „HeadlessChrome" token (webaio style): headless Chrome
+  * writes the token into navigator.userAgent AND into the HTTP header — the
+  * cheapest detection check ever (Intoli/Arcjet). Major from the
+  * Chrome installation folder (getChromeMajor), fallback „136".
  *
- * Setzt sharedLaunchOptions() als Playwright-CONTEXT-Option `userAgent`
- * (nicht als rohes --user-agent-Flag): Playwright leitet daraus die
- * userAgentMetadata ab → sec-ch-ua zieht automatisch nach (keine
- * UA↔Client-Hint-Widersprüche, H1 §4 P0).
+  * Sets sharedLaunchOptions() as Playwright CONTEXT option `userAgent`
+  * (not as a raw --user-agent flag): Playwright derives the
+  * userAgentMetadata from it → sec-ch-ua follows automatically (no
+  * UA↔client-hint contradictions, H1 §4 P0).
  */
 export function headlessUserAgent(): string {
 	const major = getChromeMajor() ?? "136";
@@ -191,9 +191,9 @@ export function headlessUserAgent(): string {
 }
 
 /**
- * Standard-Launch-Optionen (viewport kommt vom Caller).
- * extraHTTPHeaders: Accept-Language muss zur Locale/navigator.languages
- * passen – Header-vs-JS-Mismatches sind ein klassischer Consistency-Check.
+  * Standard launch options (viewport comes from the caller).
+  * extraHTTPHeaders: Accept-Language must match the locale/navigator.languages
+  * — header-vs-JS mismatches are a classic consistency check.
  */
 function stealthLaunchOptions(): StealthOptions {
 	return {
@@ -206,43 +206,43 @@ function stealthLaunchOptions(): StealthOptions {
 }
 
 /**
- * Gemeinsame Launch-Optionen für den CDP-Broker (Daemon, tools/broker.ts)
- * UND den lokalen launchPersistentContext-Fallback (browser.ts): Chrome
- * (Standard headless=new; GOOGLESEARCH_HEADLESS=0 schaltet auf headed
- * zurück), menschliche Viewport-Größe, DE-Locale, Stealth-Args/Headers. Der Daemon hängt nur den
- * --remote-debugging-port dazu; browser.ts/Daemon wählen den Browser-Channel
- * selbst (erst echtes Chrome, dann Playwright-Chromium als Fallback).
+  * Common launch options for the CDP broker (daemon, tools/broker.ts)
+  * AND the local launchPersistentContext fallback (browser.ts): Chrome
+  * (default headless=new; GOOGLESEARCH_HEADLESS=0 switches back to
+  * headed), human viewport size, DE locale, stealth args/headers. The daemon
+  * only adds --remote-debugging-port; browser.ts/daemon choose the browser
+  * channel themselves (real Chrome first, then Playwright-Chromium as fallback).
  *
- * Headless-Quelle: config.headless (beim Modul-Load aus process.env
- * geparst – s. src/config.ts). Option `opts.headless` überschreibt das:
- * nötig, weil tools/broker.ts die --headed/--headless-Flags erst NACH
- * dem Modul-Load liest (früher verankerte das Flag in process.env und
- * sharedLaunchOptions las die Env zur Aufrufzeit).
+  * Headless source: config.headless (parsed from process.env at module
+  * load — see src/config.ts). Option `opts.headless` overrides it:
+  * needed because tools/broker.ts reads the --headed/--headless flags only
+  * AFTER module load (earlier the flag anchored in process.env and
+  * sharedLaunchOptions read the env at call time).
  *
- * Headless-Härtung (H2, nur im Headless-Zweig):
- *  - UA-Override als Context-Option (headlessUserAgent): entfernt den
- *    „HeadlessChrome"-Token aus navigator.userAgent UND HTTP-Header;
- *    Playwright leitet die Client-Hint-Metadata daraus ab (sec-ch-ua).
- *    Im Headed-Modus stimmt der Default-UA ohnehin → kein Override.
- *  - --window-size=1920,1080: setzt Viewport UND Fenster-Geometrie
- *    (headless=new); webaio-Bauart. H1 §4 P2: im Headed-Modus liefert der
- *    Window-Manager eh plausibles Delta →headed bleibt unverändert.
+  * Headless hardening (H2, headless branch only):
+  *  - UA override as context option (headlessUserAgent): removes the
+  *    „HeadlessChrome" token from navigator.userAgent AND HTTP header;
+  *    Playwright derives the client-hint metadata from it (sec-ch-ua).
+  *    In headed mode the default UA is correct anyway → no override.
+  *  - --window-size=1920,1080: sets viewport AND window geometry
+  *    (headless=new); webaio style. H1 §4 P2: in headed mode the
+  *    window manager delivers a plausible delta anyway → headed stays unchanged.
  */
 export function sharedLaunchOptions(opts?: {
-	/** Expliziter Headless-Override (z. B. Daemon-Flag --headed/--headless). */
+		/** Explicit headless override (e.g. daemon flag --headed/--headless). */
 	headless?: boolean;
 }): StealthOptions & {
-	/** Entschiedener Launch-Modus (tools/broker.ts loggt ihn). */
+		/** Decided launch mode (tools/broker.ts logs it). */
 	headless: boolean;
 	viewport: { width: number; height: number };
 	locale: string;
 } {
-	// Headless ist Default (H3-Validierung: produktionsreif); Opt-out via
-	// GOOGLESEARCH_HEADLESS=0/false (config.headless) bzw. `broker -- --headed`.
+	// Headless is the default (H3 validation: production-ready); opt-out via
+	// GOOGLESEARCH_HEADLESS=0/false (config.headless) resp. `broker -- --headed`.
 	const headless = opts?.headless ?? config.headless;
-	// satisfies: die inferierte Basis-Form muss die volle Launch-/Context-
-	// Schnittstelle erfüllen, bevor sie in beide Rückgabe-Zweige fließt
-	// (R7: Typ-Schärfe für den Spread in den Headless-Zweig).
+	// satisfies: the inferred base shape must fulfill the full launch/context
+	// interface before it flows into both return branches
+	// (R7: type sharpness for the spread in the headless branch).
 	const base = {
 		headless,
 		viewport: pickHumanViewport(),
@@ -262,20 +262,20 @@ export function sharedLaunchOptions(opts?: {
 }
 
 /**
- * Init-Script (läuft vor jedem Seiten-Script): patcht die Fingerabdruck-
- * Punkte, die Google prüft. Reines JS, damit context.addInitScript() es
- * sauber serialisieren kann.
+  * Init script (runs before every page script): patches the fingerprint
+  * points Google checks. Pure JS, so context.addInitScript() can
+  * serialize it cleanly.
  */
 export const stealthInitScript = `(() => {
-	// 1) navigator.webdriver -> undefined (wichtigster Single-Bit-Check;
-	//    echter Chrome ohne Automation liefert undefined, nicht false)
+	// 1) navigator.webdriver -> undefined (the most important single-bit
+	//    check; real Chrome without automation delivers undefined, not false)
 	Object.defineProperty(navigator, "webdriver", {
 		get: () => undefined,
 		configurable: true,
 	});
 
-	// 2) window.chrome-Emulation: bei echtem Chrome immer vorhanden
-	//    (runtime, csi, loadTimes, app). Fehlend = automatisierter Kontext.
+	// 2) window.chrome emulation: always present on real Chrome
+	//    (runtime, csi, loadTimes, app). Missing = automated context.
 	if (!window.chrome) {
 		window.chrome = {};
 	}
@@ -283,7 +283,7 @@ export const stealthInitScript = `(() => {
 		window.chrome.runtime = {};
 	}
 	if (!window.chrome.csi) {
-		// csi(): Ladezeit-Messung wie in echtem Chrome
+			// csi(): load-time measurement like in real Chrome
 		window.chrome.csi = () => ({
 			onloadT: String(Date.now()),
 			startE: Math.round(performance.now()),
@@ -304,20 +304,20 @@ export const stealthInitScript = `(() => {
 		});
 	}
 
-	// 3) Sprachen: leere/nicht-deutsche Liste wäre bei DE-Locale auffällig
+	// 3) Languages: an empty/non-German list would stand out with DE locale
 	Object.defineProperty(navigator, "languages", {
 		get: () => ["de-DE", "de", "en-US", "en"],
 		configurable: true,
 	});
 
-	// 4) Vendor: jedes Chromium meldet "Google Inc." – konsistent halten
+	// 4) Vendor: every Chromium reports "Google Inc." – keep consistent
 	Object.defineProperty(navigator, "vendor", {
 		get: () => "Google Inc.",
 		configurable: true,
 	});
 
-	// 5) Plugins: normaler Chrome meldet 5 PDF-Plugin-Einträge,
-	//    Automation-Chrome meldet eine leere Liste.
+	// 5) Plugins: normal Chrome reports 5 PDF plugin entries,
+	//    automation Chrome reports an empty list.
 	const mkPlugin = (name, filename, description) => {
 		const plugin = { name, filename, description, length: 2 };
 		plugin[0] = { type: "application/pdf", suffixes: "pdf", description };
@@ -336,8 +336,8 @@ export const stealthInitScript = `(() => {
 		configurable: true,
 	});
 
-	// 6) Permissions-API: notifications-Query konsistent machen
-	//    (Automation liefert hier inkonsistente States).
+	// 6) Permissions API: make notifications query consistent
+	//    (automation delivers inconsistent states here).
 	try {
 		const originalQuery = window.navigator.permissions.query.bind(window.navigator.permissions);
 		window.navigator.permissions.query = (parameters) =>
@@ -345,12 +345,12 @@ export const stealthInitScript = `(() => {
 				? Promise.resolve({ state: Notification.permission })
 				: originalQuery(parameters);
 	} catch {
-		// permissions nicht verfügbar – egal
+			// permissions not available – doesn't matter
 	}
 
-	// 7) iframe.contentWindow: cross-origin-Zugriff wirft bei Playwright
-	//    einen spezifischen SecurityError; bei echtem Chrome ist der
-	//    contentWindow-Getter immer da. Prototype-Getter fixen.
+	// 7) iframe.contentWindow: cross-origin access throws a specific
+	//    SecurityError in Playwright; on real Chrome the contentWindow
+	//    getter is always there. Fix prototype getters.
 	try {
 		const contentWindowDescriptor = Object.getOwnPropertyDescriptor(
 			window.HTMLIFrameElement.prototype,
@@ -369,6 +369,6 @@ export const stealthInitScript = `(() => {
 			});
 		}
 	} catch {
-		// Getter nicht patchbar – egal
+			// getter not patchable – doesn't matter
 	}
 })();`;

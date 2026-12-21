@@ -7,42 +7,42 @@ import { engineHealthSkipNote, type EngineHealthStore } from "./health.js";
 import type { EngineId, EngineSearchSection } from "./types.js";
 
 /**
- * SearchProvider-Interface + Fallback-Plan (R8, plan-r6-r8.md Teil 1.1/1.3).
+  * SearchProvider interface + fallback plan (R8, plan-r6-r8.md parts 1.1/1.3).
  *
- * Schicht ÜBER engines.ts: engines.ts bleibt die Merge-Regel der
- * PARALLELEN Sektionen (Promise.allSettled, Referenz-Zuordnung,
- * Degrade-Notes); provider.ts wird die Schicht darüber — Provider-
- * Auswahl (Cooldown-Health), Fallback-Trigger-Klassifikation und die
- * Fallback-Kette. Die bestehenden Runner (googleEngineRun/
- * ddgEngineRun/bingEngineRun in search.ts) bleiben unverändert;
- * search.ts verpackt sie als SearchProvider[] (Gewichte
- * PROVIDER_WEIGHTS, webaio-Muster) und orchestrateEngines() bekommt
- * weiterhin Runner (aus den Providern abgeleitet, per runProvider()
- * health-verpackt — der Fallback-Nachlauf nutzt denselben Wrapper).
+  * Layer ABOVE engines.ts: engines.ts stays the merge rule of the
+  * PARALLEL sections (Promise.allSettled, reference assignment,
+  * degrade notes); provider.ts becomes the layer above — provider
+  * selection (cooldown health), fallback-trigger classification and the
+  * fallback chain. The existing runners (googleEngineRun/
+  * ddgEngineRun/bingEngineRun in search.ts) stay unchanged;
+  * search.ts packs them as SearchProvider[] (weights
+  * PROVIDER_WEIGHTS, webaio pattern) and orchestrateEngines() receives
+  * runners as before (derived from the providers, health-wrapped via
+  * runProvider() — the fallback follow-up uses the same wrapper).
  *
- * Alle Bausteine sind browser-/playwright-frei und damit unit-testbar
- * (test/provider.test.ts, Stub-Runner + Fake-Clock):
+  * All building blocks are browser-/playwright-free and thus unit-testable
+  * (test/provider.test.ts, stub runner + fake clock):
  *
- *  1. buildProviders(): Runner-Record → SearchProvider-Record.
- *  2. planProviders(): Cooldown-Skips vor orchestrateEngines() —
- *     ProviderPlan { active, providers, skipped (mit Note-Text),
- *     reference }. Alle Engines im Cooldown → die Referenz wird
- *     ERZWUNGEN gefahren (Stillstand schlägt erzwungene Fahrt nicht).
- *  3. runProvider(): Runner-Aufruf mit Health-Recording — Wurf ODER
- *     Teilergebnis mit 0 Treffern/Selector-Drift (outcomeFailureReason)
- *     zählt als Failure; reine Deferred-Notes nicht (Q2-Semantik).
- *  4. classifyFallback(): Fallback-Trigger aus dem Referenz-Resultat —
- *     CaptchaError → "captcha", sonstiger Wurf → "error: <msg>",
- *     degraded-Sektion mit Zero-Hit-/Drift-Note → "degraded: <note>".
- *     Nur Deadline-Cut-/Deferred-Notes → KEIN Trigger.
- *  5. runFallbackChain(): sequenzieller Nachlauf der Fallback-
- *     Reihenfolge (FALLBACK_ORDER: bing vor duckduckgo — stabilere
- *     Wall-Story) innerhalb des Rest-Budgets; promote-if-successful
- *     (eine Sektion mit Treffern wird ohne zweiten Lauf promote);
- *     erster Lauf mit ≥1 Treffer wird die neue Referenz.
+  *  1. buildProviders(): runner record → SearchProvider record.
+  *  2. planProviders(): cooldown skips before orchestrateEngines() —
+  *     ProviderPlan { active, providers, skipped (with note text),
+  *     reference }. All engines in cooldown → the reference is
+  *     FORCED to run (standstill doesn't beat a forced run).
+  *  3. runProvider(): runner call with health recording — throw OR
+  *     partial result with 0 hits/selector drift (outcomeFailureReason)
+  *     counts as failure; pure deferred notes don't (Q2 semantics).
+  *  4. classifyFallback(): fallback trigger from the reference result —
+  *     CaptchaError → "captcha", other throw → "error: <msg>",
+  *     degraded section with zero-hit/drift note → "degraded: <note>".
+  *     Only deadline-cut/deferred notes → NO trigger.
+  *  5. runFallbackChain(): sequential follow-up of the fallback
+  *     order (FALLBACK_ORDER: bing before duckduckgo — steadier
+  *     wall story) within the remaining budget; promote-if-successful
+  *     (a section with hits is promoted without a second run);
+  *     first run with ≥1 hit becomes the new reference.
  */
 
-/** Ranking-/Provider-Gewichte je Engine (webaio-Muster; Consensus s4). */
+/** Ranking/provider weights per engine (webaio pattern; consensus s4). */
 export const PROVIDER_WEIGHTS: Record<EngineId, number> = {
 	google: 10,
 	bing: 3,
@@ -50,29 +50,29 @@ export const PROVIDER_WEIGHTS: Record<EngineId, number> = {
 };
 
 /**
- * Fallback-Reihenfolge (plan-r6-r8.md Teil 1.3): Bing VOR DuckDuckGo
- * (stabilere Wall-Story — DDG hat die Anomaly-Challenge, Bing den
- * Turnstile; im webaio-Betrieb war Bing der zuverlässigere Nachlauf).
+  * Fallback order (plan-r6-r8.md part 1.3): Bing BEFORE DuckDuckGo
+  * (steadier wall story — DDG has the anomaly challenge, Bing the
+  * Turnstile; in webaio operation Bing was the more reliable follow-up).
  */
 export const FALLBACK_ORDER: EngineId[] = ["bing", "duckduckgo"];
 
-/** Ein Such-Provider: Engine-Id + Ranking-Gewicht + Runner-Contract. */
+/** One search provider: engine id + ranking weight + runner contract. */
 export interface SearchProvider {
 	readonly id: EngineId;
-	/** Ranking-Gewicht (PROVIDER_WEIGHTS; Consensus-Ranking s4). */
+		/** Ranking weight (PROVIDER_WEIGHTS; consensus ranking s4). */
 	readonly weight: number;
 	/**
-	 * Runner-Contract aus engines.ts (search.ts registriert ihn). Der
-	 * Health-Recording-Wrapper liegt NICHT hier, sondern in
-	 * runProvider() — so bleibt der Provider ein reiner Runner-Träger.
+	  * Runner contract from engines.ts (search.ts registers it). The
+	  * health-recording wrapper does NOT sit here, but in
+	  * runProvider() — that way the provider stays a pure runner carrier.
 	 */
 	readonly run: EngineRunner;
 }
 
 /**
- * Runner-Record → SearchProvider-Record (Gewichte aus
- * PROVIDER_WEIGHTS). Engines ohne registrierten Runner fehlen im
- * Record (orchestrateEngines wirft dann wie bisher „Kein Runner…").
+  * Runner record → SearchProvider record (weights from
+  * PROVIDER_WEIGHTS). Engines without a registered runner are missing
+  * from the record (orchestrateEngines then throws as before „Kein Runner…").
  */
 export function buildProviders(
 	engines: EngineId[],
@@ -87,30 +87,30 @@ export function buildProviders(
 	return providers;
 }
 
-/** Resultat der Provider-Planung (vor den Läufen). */
+/** Result of the provider planning (before the runs). */
 export interface ProviderPlan {
-	/** Aktive Provider (nicht im Cooldown), in Engine-Reihenfolge. */
+		/** Active providers (not in cooldown), in engine order. */
 	active: EngineId[];
-	/** Aktive Provider je Engine (Schlüssel = active). */
+		/** Active providers per engine (keys = active). */
 	providers: Partial<Record<EngineId, SearchProvider>>;
-	/** Im Cooldown übersprungene Engines (+ Status-Note je Engine). */
+		/** Engines skipped in cooldown (+ status note per engine). */
 	skipped: { id: EngineId; note: string }[];
-	/** Referenz-Engine (referenceEngine()-Regel auf den AKTIVEN Engines). */
+		/** Reference engine (referenceEngine() rule over the ACTIVE engines). */
 	reference: EngineId;
 }
 
 /**
- * Provider-Planung: Cooldown-Skips vor orchestrateEngines().
+  * Provider planning: cooldown skips before orchestrateEngines().
  *
- * - pro Engine: health.isAvailable() → aktiv, sonst skipped (+ Note
- *   „engine-health: <id> im Cooldown übersprungen"; search.ts hängt
- *   die Notes an die Referenz-Sektion),
- * - Referenz-Regel (referenceEngine) auf den AKTIVEN Engines: google
- *   im Cooldown ⇒ die nächste aktive Engine wird Referenz,
- * - ALLE Engines im Cooldown ⇒ die Referenz wird erzwungen aktiv
- *   (ihr Skip-Eintrag entfällt; die übrigen Skips bleiben als Notes).
+  * - per engine: health.isAvailable() → active, else skipped (+ note
+  *   „engine-health: <id> im Cooldown übersprungen"; search.ts hangs
+  *   the notes on the reference section),
+  * - reference rule (referenceEngine) over the ACTIVE engines: google
+  *   in cooldown ⇒ the next active engine becomes reference,
+  * - ALL engines in cooldown ⇒ the reference is forced active
+  *   (its skip entry drops out; the remaining skips stay as notes).
  *
- * @param now injizierbare Uhr (Fake-Clock-Tests); Default: Store-Uhr.
+  * @param now injectable clock (fake-clock tests); default: store clock.
  */
 export function planProviders(
 	engines: EngineId[],
@@ -122,12 +122,12 @@ export function planProviders(
 	let active: EngineId[] = [];
 	for (const id of engines) {
 		const provider = providers[id];
-		if (provider === undefined) continue; // kein Runner → orchestrateEngines meldet es
+		if (provider === undefined) continue; // no runner → orchestrateEngines reports it
 		if (health.isAvailable(id, now?.())) active.push(id);
 		else skipped.push({ id, note: engineHealthSkipNote(id) });
 	}
 	if (active.length === 0 && engines.length > 0) {
-		// Alle im Cooldown: Referenz erzwingen (Cooldown ist Empfehlung).
+			// All in cooldown: force the reference (cooldown is a recommendation).
 		active = [referenceEngine(engines)];
 		for (let i = skipped.length - 1; i >= 0; i--) {
 			if (skipped[i]?.id === active[0]) skipped.splice(i, 1);
@@ -147,25 +147,25 @@ export function planProviders(
 }
 
 // ---------------------------------------------------------------------------
-// Health-Recording: Runner-Aufruf + Failure-Semantik
+// Health recording: runner call + failure semantics
 // ---------------------------------------------------------------------------
 
 /**
- * Zero-Hit-/Drift-/Filler-Note-Muster (Spiegel der Erzeuger: status.ts
- * buildRunNotes, ddgEngineRun/bingEngineRun, assembleResults):
- * „0 Treffer extrahiert…", „…Selector-Drift…" und (S2,
- * plan-bing-repair.md C) „Filler-SERP erkannt…" (bingDegradeNotes
- * search.ts — Bing füllt die b_algo-Slots bei intent-ambiguen Queries
- * pro Ladung mit fremden Titeln). Nutzt classifyFallback() UND
- * outcomeFailureReason() (eine Quelle).
+  * Zero-hit/drift/filler note patterns (mirror of the producers: status.ts
+  * buildRunNotes, ddgEngineRun/bingEngineRun, assembleResults):
+  * „0 Treffer extrahiert…", „…Selector-Drift…" and (S2,
+  * plan-bing-repair.md C) „Filler-SERP erkannt…" (bingDegradeNotes
+  * search.ts — Bing fills the b_algo slots per load with foreign
+  * titles for intent-ambiguous queries). Uses classifyFallback() AND
+  * outcomeFailureReason() (one source).
  */
 const ZERO_HIT_DRIFT_RE = /(?<!\d)0 Treffer|Selector-Drift|Filler-SERP/i;
 
 /**
- * Failure-Grund eines fulfilten Outcomes (null = Success):
- *  - 0 Treffer ⇒ Failure („0 Treffer"),
- *  - Zero-Hit-/Selector-Drift-/Filler-Note ⇒ Failure (die Note selbst),
- *  - reine Deferred-Notes ⇒ KEIN Failure (Q2-Semantik).
+  * Failure reason of a fulfilled outcome (null = success):
+  *  - 0 hits ⇒ failure („0 Treffer"),
+  *  - zero-hit/selector-drift/filler note ⇒ failure (the note itself),
+  *  - pure deferred notes ⇒ NO failure (Q2 semantics).
  */
 export function outcomeFailureReason(outcome: EngineRunOutcome): string | null {
 	if (outcome.results.length === 0) return "0 Treffer";
@@ -175,7 +175,7 @@ export function outcomeFailureReason(outcome: EngineRunOutcome): string | null {
 	return null;
 }
 
-/** Wurf-Grund normalisieren (CaptchaError → "captcha", sonst Message). */
+/** Normalize the throw reason (CaptchaError → "captcha", else message). */
 export function errorReason(err: unknown): string {
 	if (err instanceof CaptchaError) return "captcha";
 	if (err instanceof Error) return err.message;
@@ -183,11 +183,11 @@ export function errorReason(err: unknown): string {
 }
 
 /**
- * Provider laufen lassen + Health recording: Wurf oder
- * outcomeFailureReason() ≠ null → recordFailure, sonst recordSuccess.
- * Der Wurf wird durchgereicht (Referenz-Ausfall wirft weiter).
- * search.ts verpackt damit JEDE Fahrt (Parallellauf UND
- * Fallback-Nachlauf) identisch.
+  * Run a provider + health recording: throw or
+  * outcomeFailureReason() ≠ null → recordFailure, else recordSuccess.
+  * The throw is passed through (reference failure still throws).
+  * search.ts wraps EVERY run (parallel run AND
+  * fallback follow-up) identically with it.
  */
 export async function runProvider(
 	provider: SearchProvider,
@@ -206,26 +206,26 @@ export async function runProvider(
 }
 
 // ---------------------------------------------------------------------------
-// Fallback-Trigger-Klassifikation
+// Fallback trigger classification
 // ---------------------------------------------------------------------------
 
-/** Klassifikation des Referenz-Resultats (Fallback-Trigger, Teil 1.3). */
+/** Classification of the reference result (fallback trigger, part 1.3). */
 export type FallbackTrigger =
 	| { trigger: false }
-	/** Trigger: <reason> z. B. "captcha", "error: <msg>", "degraded: <note>". */
+		/** Trigger: <reason> e.g. "captcha", "error: <msg>", "degraded: <note>". */
 	| { trigger: true; reason: string };
 
 /**
- * Referenz-Resultat → Fallback-Trigger.
+  * Reference result → fallback trigger.
  *
- *  1. Referenz wirft (err gesetzt): CaptchaError → reason "captcha",
- *     sonstiger Wurf → "error: <msg>" — immer Trigger (der Budget-
- *     Gate läuft separat in runFallbackChain via remainingMs()).
- *  2. Referenz degraded mit Zero-Hit-/Canary-Drift-Note
- *     (ZERO_HIT_DRIFT_RE gegen section.status.notes) → "degraded: <note>".
- *  3. Nur Deadline-Cut-/Deferred-Notes → KEIN Trigger (keine Zeit für
- *     Fallback bzw. reines Info-Note-Muster).
- *  4. Neither err noch section → kein Trigger (Defensive).
+  *  1. Reference throws (err set): CaptchaError → reason "captcha",
+  *     other throw → "error: <msg>" — always trigger (the budget
+  *     gate runs separately in runFallbackChain via remainingMs()).
+  *  2. Reference degraded with zero-hit/canary-drift note
+  *     (ZERO_HIT_DRIFT_RE against section.status.notes) → "degraded: <note>".
+  *  3. Only deadline-cut/deferred notes → NO trigger (no time for a
+  *     fallback resp. pure info-note pattern).
+  *  4. Neither err nor section → no trigger (defensive).
  */
 export function classifyFallback(
 	outcome: { err?: unknown; section?: EngineSearchSection },
@@ -249,72 +249,72 @@ export function classifyFallback(
 }
 
 // ---------------------------------------------------------------------------
-// Fallback-Kette (Nachlauf nach orchestrateEngines)
+// Fallback chain (follow-up after orchestrateEngines)
 // ---------------------------------------------------------------------------
 
-/** Status-Note des Fallbacks (an der neuen Referenz-Sektion). */
+/** Status note of the fallback (on the new reference section). */
 export function fallbackNote(from: EngineId, to: EngineId, reason: string): string {
 	return `fallback: ${from} → ${to} (${reason})`;
 }
 
-/** Was der Chain-Lauf je Kandidat unternommen hat (Tests + Diagnostik). */
+/** What the chain run did per candidate (tests + diagnostics). */
 export interface FallbackAttempt {
 	id: EngineId;
 	/**
-	 *  - "promoted":  Sektion mit Treffern schon vorhanden → ohne
-	 *                 zweiten Lauf promoted (neue Referenz),
-	 *  - "delivered": Nachlauf mit ≥1 Treffer → neue Referenz,
-	 *  - "empty":     Nachlauf gelaufen, 0 Treffer (Health: Failure),
-	 *  - "failed":    Nachlauf geworfen (Health: Failure),
-	 *  - "cooldown":  Provider im Cooldown übersprungen,
-	 *  - "budget":    Rest-Budget ≤ 0 — weitere Kandidaten entfallen.
+	  *  - "promoted":  section with hits already present → promoted
+	  *                 without a second run (new reference),
+	  *  - "delivered": follow-up with ≥1 hit → new reference,
+	  *  - "empty":     follow-up ran, 0 hits (health: failure),
+	  *  - "failed":    follow-up threw (health: failure),
+	  *  - "cooldown":  provider skipped in cooldown,
+	  *  - "budget":    remaining budget ≤ 0 — further candidates drop out.
 	 */
 	outcome: "promoted" | "delivered" | "empty" | "failed" | "cooldown" | "budget";
 }
 
-/** Input der Fallback-Kette (search.ts-Verdrahtung oder Tests). */
+/** Input of the fallback chain (search.ts wiring or tests). */
 export interface FallbackChainInput {
-	/** Aktive (konfigurierte, nicht cooldown-geskippte) Engines. */
+		/** Active (configured, not cooldown-skipped) engines. */
 	engines: EngineId[];
-	/** Sektionen nach orchestrateEngines() (Referenz wirft: leer). */
+		/** Sections after orchestrateEngines() (reference threw: empty). */
 	sections: Partial<Record<EngineId, EngineSearchSection>>;
-	/** Bisherige Referenz (google, bzw. erste aktive Engine). */
+		/** Previous reference (google, resp. first active engine). */
 	reference: EngineId;
-	/** Trigger-Grund (classifyFallback().reason). */
+		/** Trigger reason (classifyFallback().reason). */
 	reason: string;
-	/** Provider-Record (buildProviders(); Nachlauf via runProvider()). */
+		/** Provider record (buildProviders(); follow-up via runProvider()). */
 	providers: Partial<Record<EngineId, SearchProvider>>;
-	/** Health-Store (isAvailable-Gate + runProvider-Recording). */
+		/** Health store (isAvailable gate + runProvider recording). */
 	health: EngineHealthStore;
-	/** Rest-Budget der Suche (Gate vor jedem Nachlauf). */
+		/** Remaining budget of the search (gate before every follow-up). */
 	remainingMs: () => number;
 }
 
-/** Resultat der Fallback-Kette. */
+/** Result of the fallback chain. */
 export interface FallbackChainResult {
-	/** true = neuer Provider übernommen (accepted). */
+		/** true = new provider took over (accepted). */
 	accepted: boolean;
-	/** Neue Referenz (bei accepted ≠ input.reference). */
+		/** New reference (on accepted ≠ input.reference). */
 	reference: EngineId;
-	/** Sektionen inkl. Nachlauf-Sektionen (Kopie, Original unberührt). */
+		/** Sections incl. follow-up sections (copy, original untouched). */
 	sections: Partial<Record<EngineId, EngineSearchSection>>;
-	/** Status-Notes ("fallback: <ref> → <new> (<Grund>)"; leer bei !accepted). */
+		/** Status notes ("fallback: <ref> → <new> (<Grund>)"; empty on !accepted). */
 	notes: string[];
-	/** Je Kandidat, was passiert ist (Reihenfolge = Chain-Lauf). */
+		/** Per candidate, what happened (order = chain run). */
 	attempts: FallbackAttempt[];
 }
 
 /**
- * Fallback-Kette (plan-r6-r8.md Teil 1.3): sequenzieller Nachlauf der
- * FALLBACK_ORDER-Kandidaten (bing → duckduckgo), die (a) nicht die
- * Referenz sind, (b) konfiguriert/registriert sind, (c) nicht schon
- * erfolgreich gelaufen sind (Sektion mit Treffern → direkt promote,
- * kein zweiter Lauf) und (d) isAvailable() sind. Vor jedem Nachlauf:
- * Budget-Gate (remainingMs() > 0). runProvider() healtht jeden Lauf;
- * erster Lauf mit ≥1 Treffer wird die neue Referenz, die übrigen
- * Sektionen bleiben erhalten. Fallen alle aus ⇒ accepted = false —
- * search.ts wirft den Referenz-Fehler erneut (bisheriges Verhalten)
- * bzw. behält das degrade-Referenz-Teilergebnis.
+  * Fallback chain (plan-r6-r8.md part 1.3): sequential follow-up of the
+  * FALLBACK_ORDER candidates (bing → duckduckgo) that (a) are not the
+  * reference, (b) are configured/registered, (c) haven't run
+  * successfully yet (section with hits → promote directly,
+  * no second run) and (d) are isAvailable(). Before every follow-up:
+  * budget gate (remainingMs() > 0). runProvider() healths every run;
+  * first run with ≥1 hit becomes the new reference, the remaining
+  * sections stay. All fail ⇒ accepted = false —
+  * search.ts re-throws the reference error (previous behavior)
+  * resp. keeps the degrade reference partial result.
  */
 export async function runFallbackChain(
 	input: FallbackChainInput,
@@ -327,26 +327,26 @@ export async function runFallbackChain(
 	for (const id of FALLBACK_ORDER) {
 		if (id === reference || !input.engines.includes(id)) continue;
 		const provider = input.providers[id];
-		if (provider === undefined) continue; // kein Runner registriert
+		if (provider === undefined) continue; // no runner registered
 
-		// (a) promote-if-successful: Sektion mit Treffern schon da.
+			// (a) promote-if-successful: section with hits already there.
 		const existing = sections[id];
 		if (existing !== undefined && existing.results.length > 0) {
 			reference = id;
 			attempts.push({ id, outcome: "promoted" });
 			break;
 		}
-		// (b) Cooldown-Gate.
+			// (b) Cooldown gate.
 		if (!input.health.isAvailable(id)) {
 			attempts.push({ id, outcome: "cooldown" });
 			continue;
 		}
-		// (c) Budget-Gate: kein Rest-Budget → Kette beenden.
+			// (c) Budget gate: no remaining budget → end the chain.
 		if (input.remainingMs() <= 0) {
 			attempts.push({ id, outcome: "budget" });
 			break;
 		}
-		// (d) Nachlauf (runProvider healtht den Lauf).
+			// (d) Follow-up (runProvider healths the run).
 		try {
 			const outcome = await runProvider(provider, input.health);
 			sections[id] = sectionFromOutcome(outcome);

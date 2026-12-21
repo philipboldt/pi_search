@@ -3,181 +3,181 @@ import { searchLog } from "./log.js";
 import { sleep } from "./runtime.js";
 
 /**
- * Node-seitige Auflösung von google.com/goto?url=CAES…-Redirects.
+  * Node-side resolution of google.com/goto?url=CAES… redirects.
  *
- * Der CAES-Blob ist nicht dekodierbar (opaker Verweis) —Google nennt das Ziel
- * ausschließlich im `Location`-Header des Redirects (automdev/google-goto-url-fix).
- * Deshalb: NICHT den Redirect folgen, sondern mit `redirect: "manual"` fragen
- * und `Location` lesen — gilt auch für Nicht-3xx-Antworten mit Location.
- * Referer/Accept/Accept-Language werden wie beim Browser mitgeschickt.
+  * The CAES blob is not decodable (opaque reference) — Google names the target
+  * only in the `Location` header of the redirect (automdev/google-goto-url-fix).
+  * Therefore: do NOT follow the redirect, but ask with `redirect: "manual"`
+  * and read `Location` — also applies to non-3xx responses with Location.
+  * Referer/Accept/Accept-Language are sent along like the browser does.
  *
- * Warum NICHT im Page-Kontext (page.evaluate + fetch)?
- *  Der /goto-Redirect endet auf einer FREMDEN Domain ohne CORS-Header ->
- *  der In-Page-Fetch stirbt an "TypeError: Failed to fetch". Node-fetch
- *  kennt kein CORS; die Chrome-Profil-Cookies kommen per Header mit.
+  * Why NOT in the page context (page.evaluate + fetch)?
+  *  The /goto redirect ends on a FOREIGN domain without CORS headers ->
+  *  the in-page fetch dies at "TypeError: Failed to fetch". Node-fetch
+  *  knows no CORS; the Chrome profile cookies come along per header.
  *
- * "Verifying your request"-Interstitial (Frisch-Tokens, Diagnose 7/9/10):
- *  Frische CAES-Tokens werden gehalten: der Interstitial nennt seine eigene
- *  Wartezeit im Script (`delayMillis=` + `autoContinueMillis=`; Diagnose 10:
- *  42–87 s über 10Tokens, meta-refresh-Variante fehlt bei uns) — dazu ein
- *  LEERER `challengeString=''`, der keine echte Challenge ist (serpmaven
- *  checkt truthy, nicht bloß presence). Vorgehen nach serpmaven
- *  (nodemaven/serpmaven, src/serpmaven/links.py):
- *   - Phase 1: alle Tokens sofort fragen; 302+Location -> Ziel,
- *     Interstitial -> Delay parsen, nicht-leerer challengeString -> aufgeben.
- *   - Phase 2: gehaltene Tokens parallel (max. 4 Ketten) in eigenen
- *     Rounds erneut fragen — jeweils nach dem im Interstitial genannten
- *     Delay (+ Margin), max. 4 Runden pro Token, Delay-Cap 120 s,
- *     Budget 400 s.
- *  Diagnose 9: mit redirect=manual + Referer lösten ALLE 27 Tokens
- *  (auch die in Diagnose 8 hangenden) sauber mit 302 — der Blind-Poll
- *  von v2 (30/90 s) entfällt zugunsten des page-deklarierten Delays.
- *  Diagnose 13: delayMillis = Resthaltedauer beim Ask-Zeitpunkt (der Hold
- *  wird nicht pro Ask neu ausgestellt); Ask nach delay+1 s -> 302.
- *  Smoke v3.2 (2/8): der Re-Fetch wird mit 25–44 s NEU gehalten —
- *  jeder Ask verlängert das Fenster. Ab Runde 2 wird deshalb mit
- *  +5 s Slack gefragt (diag13s 302 hatte 2 s Slack, der Smoke 1.5 s).
- *  Diag15/Smoke v3.4 (6/10, 190 s): die Re-Arm-Delays laufen gegen Ende
- *  ihrer Fenster gegen null — "held 29937ms" in Runde 4, Sekunden später
- *  derselbe Token mit 302 -> Mop-Up-Phase (8 s + letzter Ask).
- *  Challenge-Variante (challengeString ~595 Zeichen, Fenster ~10 min):
- *  wird nicht gewartet, sondern gemeldet (cite-Fallback) — Backlog:
- *  Browser-Tab-Resolution oder Deferred Resolution.
- *  Jeder Ask loggt sein Outcome per stderr (serpmaven-artige
- *  Outcomes-Telemetrie), damit hängende Läufe sich selbst erklären.
+  * "Verifying your request" interstitial (fresh tokens, diagnostics 7/9/10):
+  *  Fresh CAES tokens are held: the interstitial names its own wait time in
+  *  the script (`delayMillis=` + `autoContinueMillis=`; diagnostics 10:
+  *  42–87 s over 10 tokens, the meta-refresh variant is missing for us) —
+  *  plus an EMPTY `challengeString=''`, which is no real challenge (serpmaven
+  *  checks truthy, not mere presence). Procedure per serpmaven
+  *  (nodemaven/serpmaven, src/serpmaven/links.py):
+  *   - Phase 1: ask all tokens immediately; 302+Location -> target,
+  *     interstitial -> parse delay, non-empty challengeString -> give up.
+  *   - Phase 2: ask held tokens again in parallel (max. 4 chains) in their
+  *     own rounds — each after the delay the interstitial names
+  *     (+ margin), max. 4 rounds per token, delay cap 120 s,
+  *     budget 400 s.
+  *  Diagnostics 9: with redirect=manual + Referer all 27 tokens resolved
+  *  cleanly with 302 (including the ones hanging in diagnostics 8) — the
+  *  blind poll of v2 (30/90 s) is dropped in favor of the page-declared delay.
+  *  Diagnostics 13: delayMillis = remaining hold duration at ask time (the
+  *  hold is not re-issued per ask); ask after delay+1 s -> 302.
+  *  Smoke v3.2 (2/8): the re-fetch is held AFRESH for 25–44 s —
+  *  every ask extends the window. From round 2 on, ask with
+  *  +5 s slack (diag13s 302 had 2 s slack, the smoke 1.5 s).
+  *  Diag15/Smoke v3.4 (6/10, 190 s): the re-arm delays run toward null
+  *  at the end of their windows — "held 29937ms" in round 4, seconds later
+  *  the same token with 302 -> mop-up phase (8 s + last ask).
+  *  Challenge variant (challengeString ~595 chars, window ~10 min):
+  *  is not waited out but reported (cite fallback) — backlog:
+  *  browser-tab resolution or deferred resolution.
+  *  Every ask logs its outcome via stderr (serpmaven-like
+  *  outcomes telemetry), so hanging runs explain themselves.
  *
- * Refusal: Location zeigt auf /sorry (oder fehlt ganz) -> Google blockt
- * diesen Exit; weitere Fragen sparen (Resolver wird für den Lauf ab).
+  * Refusal: Location points to /sorry (or is missing entirely) -> Google blocks
+  * this exit; further asks save (resolver is switched off for the run).
  *
- * Dedupe: identische CAES-Tokens (kommen mehrfach auf einer SERP vor)
- * werden nur einmal aufgelöst.
+  * Dedupe: identical CAES tokens (occur multiple times on one SERP)
+  * are only resolved once.
  *
- * Split (S4): resolveGotoTargets() ist nur noch Phase 1 (sofort-Fragen);
- * gehaltene Tokens wandern als pending-Liste in resolveDeferred()
- * (Runden-/Slack-/Mop-Up-Logik unverändert). S6 hängt resolveDeferred
- * non-blocking dahinter (Job-Registry in deferred.ts, seit R3). L4: Phase 1 ist
- * abortfähig (signal wird per AbortSignal.any in search.ts mit dem
- * Deadline-Signal verkettet); abgebrochene Tokens zählen als pending.
- * L6 (Goto-Phase-1-Tuning): Phase 1 ist REIN ein sofort-Fragen — pro
- * Token genau EIN Fetch mit ~2-s-Timeout, Gesamt-Cap PHASE1_DEADLINE_MS
- * (intern, unabhängig vom äußeren Signal). 302+Location -> map; alles
- * andere (Interstitial mit heldDelayMs, Timeout, Abbruch) -> SOFORT in
- * den Deferred-Job (pending mit dueAt) — keine Held-Runden mehr
- * blocking in Phase 1. Der Deferred-Job pollt nach Reife (genau dafür
- * gebaut): Due-At-Semantik unverändert (resolveDeferred wartet bis
- * dueAt + Margin und fragt dann).
+  * Split (S4): resolveGotoTargets() is only phase 1 (immediate-ask)
+  * now; held tokens travel as pending list into resolveDeferred()
+  * (round/slack/mop-up logic unchanged). S6 hangs resolveDeferred
+  * non-blocking behind it (job registry in deferred.ts, since R3). L4: phase 1 is
+  * abortable (signal chained with the deadline signal via AbortSignal.any in
+  * search.ts); aborted tokens count as pending.
+  * L6 (goto phase-1 tuning): phase 1 is PURELY an immediate-ask — per
+  * token exactly ONE fetch with ~2-s timeout, overall cap PHASE1_DEADLINE_MS
+  * (internal, independent of the outer signal). 302+Location -> map;
+  * everything else (interstitial with heldDelayMs, timeout, abort) ->
+  * IMMEDIATELY into the deferred job (pending with dueAt) — no held rounds
+  * blocking in phase 1 anymore. The deferred job polls until ripeness
+  * (built for exactly that): due-at semantics unchanged (resolveDeferred
+  * waits until dueAt + margin and then asks).
  */
 
 /**
- * Max. Parallelität (mapLimit) — Phase 1 UND Deferred-Ketten (Q2):
- * 4→6. Phase 1 ist reines Sofort-Fragen (~2 s Timeout), Phase 2 läuft
- * ohnehin über eigene Ketten — 6 parallel straffen die Durchlaufzeit,
- * ohne Google spürbar mehr Last aufzuhalten.
+  * Max. parallelism (mapLimit) — phase 1 AND deferred chains (Q2):
+  * 4→6. Phase 1 is pure immediate-ask (~2 s timeout), phase 2 runs
+  * over its own chains anyway — 6 in parallel tighten the runtime
+  * without noticeably holding more load on Google.
  */
 export const MAX_PARALLEL = 6;
 const TIMEOUT_MS = 8_000;
 /**
- * Phase-1-Fetch-Timeout pro Ask (L6): Phase 1 ist reines Sofort-Fragen —
- * ein Ask, der in ~2 s nicht antwortet, gilt als „nicht sofortauflösbar"
- * und wandert in den Deferred-Job (aborted-Semantik, Fallback-Reifezeit).
- * Phase 2 (resolveDeferred) behält den großzügigeren TIMEOUT_MS.
+  * Phase-1 fetch timeout per ask (L6): phase 1 is pure immediate-ask —
+  * an ask that doesn't answer in ~2 s counts as „nicht sofortauflösbar"
+  * and travels into the deferred job (aborted semantics, fallback ripeness).
+  * Phase 2 (resolveDeferred) keeps the more generous TIMEOUT_MS.
  */
 const PHASE1_FETCH_TIMEOUT_MS = 2_000;
 /**
- * Gesamt-Cap von Phase 1 (L6): nach PHASE1_DEADLINE_MS stirbt jeder
- * offene Ask (aborted -> pending mit Fallback-Reifezeit). Der Cap wird
- * INTERN in resolveGotoTargets verkettet (AbortSignal.any) — gilt auch
- * für Aufrufer ohne eigenes Signal (z.B. Tests/Bench). search.ts cappt
- * Phase 1 zusätzlich gegen das Rest-Deadline-Budget (GOTO_PHASE1_CAP_MS).
+  * Overall cap of phase 1 (L6): after PHASE1_DEADLINE_MS every open
+  * ask dies (aborted -> pending with fallback ripeness). The cap is
+  * chained INTERNALLY in resolveGotoTargets (AbortSignal.any) — it also
+  * applies to callers without their own signal (e.g. tests/bench).
+  * search.ts caps phase 1 additionally against the remaining deadline budget (GOTO_PHASE1_CAP_MS).
  */
 const PHASE1_DEADLINE_MS = 2_500;
 /**
- * Fallback-Reifezeit für /goto-Tokens, deren Phase-1-Fragi per Abort-
- * Signal abgebrochen wurde (L4: Deadline-Cap der Goto-Phase). Der
- * Interstitial nennt die Haltedauer nicht (Ask starb vor der Antwort) —
- * frische Tokens werden typischerweise 42–87 s gehalten (Diagnose 10),
- * also ein mittlerer Wert angesetzt; die Runden-Logik von resolveDeferred()
- * fragt nach und korrigiert via deklariertem Delay.
+  * Fallback ripeness for /goto tokens whose phase-1 ask was aborted by
+  * abort signal (L4: deadline cap of the goto phase). The interstitial
+  * doesn't name the hold duration (ask died before the answer) —
+  * fresh tokens are typically held 42–87 s (diagnostics 10), so a
+  * medium value is assumed; the round logic of resolveDeferred()
+  * follows up and corrects via declared delay.
  */
 export const ABORTED_HELD_FALLBACK_MS = 60_000;
 /**
- * Längstes Delay, das der Interstitial nennt und wir noch abwarten.
- * Diagnose 10 (frische Tokens): delayMillis liefen 42–87 s — serpmavens
- * 60-s-Cap kam von ihrem Ping-Pfad; unser direkter Pfad braucht mehr Kopf.
+  * Longest delay the interstitial names and we still wait out.
+  * Diagnostics 10 (fresh tokens): delayMillis ran 42–87 s — serpmavens
+  * 60-s cap came from their ping path; our direct path needs more headroom.
  */
 const HELD_WAIT_MAX_MS = 120_000;
 /**
- * Runden pro gehaltenem Token (erneuter Versuch nach Delay).
- * Smoke v3.3: die Delays schrumpfen pro Runde (42 s -> 27 s -> 14 s ->
- * 302); die bei Runde 3 Gelösten hatten die kleinsten Runde-2-Delays,
- * die Übrigen hängen mit 4–14 s in Runde 3 — Runde 4 holt sie nach.
+  * Rounds per held token (retry after delay).
+  * Smoke v3.3: the delays shrink per round (42 s -> 27 s -> 14 s ->
+  * 302); those released in round 3 had the smallest round-2 delays,
+  * the rest hang with 4–14 s in round 3 — round 4 collects them.
  */
 const HELD_ROUNDS = 4;
 /**
- * Sicherheitsabstand zum im Interstitial genannten Delay (erster Re-Fetch).
- * Diagnose 13 löste mit +1 s; im Smoke (Margin 0.5 s) blieben Tokens hängen —
- * Re-Fetch knapp vor Reife hängt Google ggf. neu. 1.5 s Kosten, die keinen.
+  * Safety margin to the delay the interstitial names (first re-fetch).
+  * Diagnostics 13 resolved with +1 s; in the smoke (margin 0.5 s) tokens
+  * stayed hanging — a re-fetch just before ripeness may get held afresh by Google. 1.5 s cost that saves none.
  */
 const HELD_MARGIN_MS = 1500;
 /**
- * Zusätzlicher Slack ab dem zweiten Re-Fetch: der Re-Fetch wird mit
- * 25–44 s NEU gehalten (Smoke v3.2), jeder Ask verlängert das Fenster.
- * diag13s 302 hatten 2 s Slack über das deklarierte Delay hinaus —
- * Runde 2+ fragt mit +5 s, damit der Ask sicher JENSEITIGS Fenster landet.
+  * Additional slack from the second re-fetch on: the re-fetch is held
+  * AFRESH for 25–44 s (smoke v3.2), every ask extends the window.
+  * diag13s 302s had 2 s slack beyond the declared delay —
+  * round 2+ asks with +5 s so the ask lands safely BEYOND the window.
  */
 const HELD_SLACK_MS = 5000;
-/** Gesamtbudget für Phase 2: drei Runden à ≤120 s Delay + Margin/Slack. */
+/** Overall budget for phase 2: three rounds à ≤120 s delay + margin/slack. */
 const PHASE2_BUDGET_MS = 400_000;
 /**
- * Mop-Up: unverändert gehaltene Tokens nach den Runden noch einmal fragen.
- * Diag15: ein Token meldete in Runde 4 "held 29937ms" — Sekunden später
- * lieferte derselbe Token 302. Die Re-Arm-Delays laufen gegen Ende der
- * Fenster gegen null; 8 s Warten + ein Ask holen die Reste.
+  * Mop-up: ask still-held tokens once more after the rounds.
+  * Diag15: one token reported "held 29937ms" in round 4 — seconds later
+  * the same token delivered 302. The re-arm delays run toward null at
+  * the end of the windows; 8 s of waiting + one ask collect the rest.
  */
 const MOPUP_WAIT_MS = 8_000;
 const USER_AGENT =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REFERER = "https://www.google.com/search";
 
-/** Interstitial-Deklarationen (serpmaven links.py): meta-refresh ODER Script. */
+/** Interstitial declarations (serpmaven links.py): meta-refresh OR script. */
 const RE_META_REFRESH = /<meta[^>]*content="(\d+);url=(\/goto\?[^"]+)"/i;
 const RE_DELAY_MILLIS = /\bdelayMillis=(\d+)/;
 const RE_CONTINUE_MILLIS = /\bautoContinueMillis=(\d+)/;
 const RE_CHALLENGE = /\bchallengeString='([^']*)'/;
 const RE_REDIRECT_URL = /\bredirectUrl='([^']+)'/;
 
-/** Cookie-Header der laufenden Browser-Session (google.com-Domain). */
+/** Cookie header of the running browser session (google.com domain). */
 async function googleCookieHeader(): Promise<string> {
 	try {
 		const context = await getBrowserContext();
 		const cookies = await context.cookies("https://www.google.com");
 		return cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 	} catch {
-		return ""; // Browser noch nicht da -> ohne Cookies versuchen
+		return ""; // browser not there yet -> try without cookies
 	}
 }
 
-/** Eine /goto-Antwort, ausgewertet. */
+/** One /goto response, evaluated. */
 interface GotoAnswer {
-	/** Finales Ziel (externer Host aus Location). */
+		/** Final target (external host from Location). */
 	link?: string;
-	/** Vom Interstitial deklarierte Wartezeit in ms (gehalten). */
+		/** Wait time declared by the interstitial in ms (held). */
 	heldDelayMs?: number;
 	/**
-	 * Ask wurde per Signal abgebrochen (L4: Deadline-Cap der Goto-Phase
-	 * oder Esc) — kein Refusal und kein Hold, sondern „später wieder
-	 * fragen" (zählt als pending in den Deferred-Job).
+	  * Ask was aborted via signal (L4: deadline cap of the goto phase
+	  * or Esc) — neither refusal nor hold, but „später wieder fragen"
+	  * (counts as pending in the deferred job).
 	 */
 	aborted?: boolean;
 }
 
-/** Refusal-Zustand über den gesamten Lauf (serpmaven: disables resolver). */
+/** Refusal state across the entire run (serpmaven: disables resolver). */
 interface ResolveState {
-	/** Exit blockiert (/sorry o.ä.) — weitere Fragen sparen. */
+		/** Exit blocked (/sorry or similar) — further asks save. */
 	refused: boolean;
 }
 
-/** Location-Wert = Blockade-Redirect (/sorry, consent.*)? */
+/** Is the Location value a block redirect (/sorry, consent.*)? */
 function isRefusalLocation(location: string): boolean {
 	try {
 		const u = new URL(location);
@@ -187,14 +187,14 @@ function isRefusalLocation(location: string): boolean {
 	}
 }
 
-/** Location-Wert nur dann ein Ziel, wenn extern (nicht google/Google-eigen). */
+/** Location value counts as target only if external (not google/Google-own). */
 function isDestination(url: string): boolean {
 	try {
 		const parts = new URL(url);
 		if (!/^https?:$/i.test(parts.protocol)) return false;
-		// about.google (Feedback-Links etc.): nie ein Ziel (diag15).
+			// about.google (feedback links etc.): never a target (diag15).
 		if (/^about\.google$/i.test(parts.hostname)) return false;
-		// Google-eigene Hopper: /goto, /url, /sorry, consent-* — keine Ziele.
+			// Google-own hoppers: /goto, /url, /sorry, consent-* — no targets.
 		if (/^google\.[a-z.]+$/i.test(parts.hostname) && /\/(goto|url|sorry)\//i.test(parts.pathname)) {
 			return false;
 		}
@@ -207,34 +207,34 @@ function isDestination(url: string): boolean {
 	}
 }
 
-/** Kurzzungengriff für Logs: CAES-Token-Anfang statt 200-Zeichen-URL. */
+/** Short-grip for logs: CAES token head instead of a 200-char URL. */
 function shortHref(href: string): string {
 	const token = href.match(/goto\?url=([^&]+)/)?.[1] ?? href;
 	return `${token.slice(0, 10)}…(${token.length})`;
 }
 
-/** Outcome-Log eines /goto-Asks (serpmaven: outcomes-Telemetrie). */
+/** Outcome log of a /goto ask (serpmaven: outcomes telemetry). */
 function logAnswer(href: string, outcome: string): void {
 	searchLog(`[goto] ${shortHref(href)} ${outcome}`);
 }
 
 /**
- * Ein /goto fragen (redirect=manual). Liefert link, heldDelayMs, aborted
- * oder leer. Refusal (Exit blockiert) wird im geteilten `state` vermerkt:
- * Location zeigt auf /sorry, oder der Body nennt weder Ziel noch
- * Interstitial. `tag` steht im Outcome-Log (z.B. p1 / p2#2) und macht den
- * Lauf lesbar.
+  * Ask one /goto (redirect=manual). Delivers link, heldDelayMs, aborted
+  * or empty. Refusal (exit blocked) is noted in the shared `state`:
+  * Location points to /sorry, or the body names neither target nor
+  * interstitial. `tag` sits in the outcome log (e.g. p1 / p2#2) and makes
+  * the run readable.
  *
- * Abort (L4): `signal` wird per AbortSignal.any() mit dem ask-internen
- * Fetch-Timeout verkettet — bricht das äußere Signal (Deadline-Cap oder
- * Esc), stirbt der Ask als `{ aborted: true }` statt als Fehler/Refusal.
- * Dasselbe gilt für den ask-internen Timeout (L6, Phase 1: ~2 s): ein
- * nicht sofort Antwortender ist „später wieder fragen" (pending), nicht
- * „nicht auflösbar". Der Aufrufer zählt abgebrochene Tokens als pending
- * (Deferred-Job), nie als „nicht auflösbar".
+  * Abort (L4): `signal` is chained with the ask-internal fetch timeout
+  * via AbortSignal.any() — if the outer signal breaks (deadline cap or
+  * Esc), the ask dies as `{ aborted: true }` instead of error/refusal.
+  * The same applies to the ask-internal timeout (L6, phase 1: ~2 s): one
+  * that doesn't answer immediately is „später wieder fragen" (pending), not
+  * „nicht auflösbar". The caller counts aborted tokens as pending
+  * (deferred job), never as „nicht auflösbar".
  *
- * @param timeoutMs Fetch-Timeout dieses Asks (Phase 1: ~2 s, L6;
- *        Phase 2/Mop-Up: TIMEOUT_MS).
+  * @param timeoutMs fetch timeout of this ask (phase 1: ~2 s, L6;
+  *        phase 2/mop-up: TIMEOUT_MS).
  */
 async function askGoto(
 	href: string,
@@ -248,9 +248,9 @@ async function askGoto(
 		logAnswer(href, `${tag} skip(refused)`);
 		return {};
 	}
-	// Ask-interner Timeout + äußeres Signal in EIN Signal verkettet —
-	// so unterscheidet der catch-Block „Timeout/Abbruch" (-> pending)
-	// von einem echten Fetch-Fehler (-> unresolved).
+	// Ask-internal timeout + outer signal chained into ONE signal —
+	// the catch block then distinguishes „timeout/abort" (-> pending)
+	// from a real fetch error (-> unresolved).
 	const fetchTimeout = AbortSignal.timeout(timeoutMs);
 	const fetchSignal = signal ? AbortSignal.any([fetchTimeout, signal]) : fetchTimeout;
 	try {
@@ -272,20 +272,20 @@ async function askGoto(
 				logAnswer(href, `${tag} refused(sorry)`);
 				return {};
 			}
-			// Relativ-Auflösung absichern (Google nutzt absolute Location, aber sicher ist sicher).
+					// Secure relative resolution (Google uses absolute Location, but sure is sure).
 			const abs = new URL(location, href).toString();
 			if (isDestination(abs)) {
 				logAnswer(href, `${tag} 302 -> ${abs.slice(0, 64)}`);
 				return { link: abs };
 			}
-			// Redirect auf Google-eigene Seite: kein Ziel, aber auch kein Hold.
+					// Redirect onto a Google-own page: no target, but also no hold.
 			logAnswer(href, `${tag} hop(google)`);
 		}
-		// 200/402/…: Body auf Interstitial-Deklarationen prüfen.
+			// 200/402/…: check the body for interstitial declarations.
 		const body = await res.text();
-		// Substance-Gate (serpmaven: no-Location-without-destination = refusal):
-		// nur refusal, wenn der Body KEINEN Interstitial-Marker trägt —
-		// Body-Varianten ohne das Literal "/goto?" dürfen nicht fälschen.
+			// Substance gate (serpmaven: no-Location-without-destination = refusal):
+			// refusal only if the body carries NO interstitial marker —
+			// body variants without the literal "/goto?" must not misfire.
 		const interstitial =
 			body.includes("/goto?") || body.includes("delayMillis") || body.includes("challengeString");
 		if (!interstitial) {
@@ -293,9 +293,9 @@ async function askGoto(
 			logAnswer(href, `${tag} refused(body ${body.length}B)`);
 			return {};
 		}
-		// JS-Challenge NUR bei nicht-lehem challengeString werten — Diagnose 10:
-		// die Halted-Seiten tragen challengeString='' (leer), und ein leerer
-		// Challenge-String ist keine Challenge (serpmaven: group(1) truthy-Check).
+			// JS challenge evaluated ONLY with non-empty challengeString — diagnostics 10:
+			// the hold pages carry challengeString='' (empty), and an empty
+			// challenge string is no challenge (serpmaven: group(1) truthy check).
 		const challengeGroup = body.match(RE_CHALLENGE)?.[1];
 		if (challengeGroup !== undefined && challengeGroup.length > 0) {
 			logAnswer(href, `${tag} challenge(${challengeGroup.length})`);
@@ -335,9 +335,9 @@ async function askGoto(
 		logAnswer(href, `${tag} empty(${body.length}B)`);
 		return {};
 	} catch (err) {
-		// Abbruch (Phase-1-Cap/Esc) ODER ask-interner Timeout (L6) sind
-		// keine Fehler-Outcomes: der Aufrufer stuft den Token als pending
-		// ein (Deferred-Job fragt nach).
+			// Abort (phase-1 cap/Esc) OR ask-internal timeout (L6) are no
+			// error outcomes: the caller grades the token as pending
+			// (deferred job asks again).
 		if (signal?.aborted || fetchTimeout.aborted) {
 			logAnswer(href, `${tag} ${signal?.aborted && !fetchTimeout.aborted ? "aborted" : "timeout"}`);
 			return { aborted: true };
@@ -347,7 +347,7 @@ async function askGoto(
 	}
 }
 
-/** map mit begrenzter Parallelität. */
+/** map with bounded parallelism. */
 export async function mapLimit<T, R>(
 	items: T[],
 	limit: number,
@@ -359,8 +359,8 @@ export async function mapLimit<T, R>(
 		while (next < items.length) {
 			const i = next++;
 			const item = items[i];
-			// noUncheckedIndexedAccess: Loop-Invariante sichert den Bereich,
-			// narrowed aber kein Array-Element.
+					// noUncheckedIndexedAccess: the loop invariant secures the range,
+					// but doesn't narrow an array element.
 			if (item !== undefined) out[i] = await fn(item);
 		}
 	}
@@ -368,48 +368,48 @@ export async function mapLimit<T, R>(
 	return out;
 }
 
-// sleep() kommt aus src/runtime.ts (S5/V5: Rand-Duplikat zusammengezogen;
-// identische "done"|"aborted"-Semantik, hier als Basis gewählt).
+// sleep() comes from src/runtime.ts (S5/V5: edge duplicate consolidated;
+// identical "done"|"aborted" semantics, chosen here as the base).
 
-/** Ein in Phase 1 gehaltenes Token mit Due-Zeit (ms seit Epoch). */
+/** One token held in phase 1 with due time (ms since epoch). */
 export interface PendingGoto {
 	href: string;
 	dueAt: number;
 }
 
-/** Optionen von resolveDeferred(). */
+/** Options of resolveDeferred(). */
 interface DeferredOptions {
-	/** Wird bei jedem Erfolg gefeuert (href -> finale Ziel-URL). */
+		/** Fired on every success (href -> final target URL). */
 	onResolved: (href: string, link: string) => void;
 	signal?: AbortSignal;
 }
 
 /**
- * Phase 1 (L6, reines Sofort-Fragen): alle /goto-hrefs werden GENAU EIN
- * Mal gefragt (Dedupe, max. MAX_PARALLEL parallel, ~2-s-Fetch-Timeout
- * pro Ask; Q2: 4→6).
- * 302+Location -> map; Interstitial mit heldDelayMs -> pending mit der
- * im Interstitial deklarierten Reifezeit (dueAt; Margin/Slack kommen
- * erst in resolveDeferred); sonst -> unresolved. Gesamt-Cap:
- * PHASE1_DEADLINE_MS (intern verkettet) — danach stirbt jeder offene
- * Ask und zählt als pending mit Fallback-Reifezeit.
- * Refusal (Exit blockiert) -> pending bleibt leer.
- * Am Ende: Outcome-Summary auf stderr.
+  * Phase 1 (L6, pure immediate-ask): all /goto hrefs are asked EXACTLY
+  * ONCE (dedupe, max. MAX_PARALLEL in parallel, ~2-s fetch timeout
+  * per ask; Q2: 4→6).
+  * 302+Location -> map; interstitial with heldDelayMs -> pending with the
+  * ripeness declared in the interstitial (dueAt; margin/slack come only
+  * in resolveDeferred); otherwise -> unresolved. Overall cap:
+  * PHASE1_DEADLINE_MS (chained internally) — after that every open
+  * ask dies and counts as pending with fallback ripeness.
+  * Refusal (exit blocked) -> pending stays empty.
+  * At the end: outcome summary on stderr.
  *
- * Held-Runden-Blocking entfällt (L6): gehaltene Tokens machen in Phase 1
- * keinen zweiten Rundenlauf mehr — sie wandern SOFORT in den
- * Deferred-Job (resolveDeferred pollt nach Reife, genau dafür gebaut).
+  * Held-round blocking is gone (L6): held tokens make no second round
+  * in phase 1 anymore — they travel IMMEDIATELY into the
+  * deferred job (resolveDeferred polls until ripeness, built for exactly that).
  *
- * Abort (L4): `signal` ist ab Phase 1 SCHARF — search.ts verkettet das
- * Such-Signal mit dem Deadline-Signal (AbortSignal.any) und cappt Phase 1
- * damit. Abgebrochene + getimeoute Asks zählen als pending mit der
- * Fallback-Reifezeit (ABORTED_HELD_FALLBACK_MS) in den Deferred-Job,
- * NIEMALS als „nicht auflösbar" — der cite-Fallback soll sie nicht
- * verdrängen.
- * @param signal Abbruch-/Deadline-Signal (Esc oder Phase-1-Cap).
- * @returns { map, pending } — map: href -> Ziel (nur Erfolge; der Rest
- *          fällt über den cite-Fallback auf parserDom.ts zurück), pending:
- *          gehaltene + abgebrochene/getimeoute Tokens für resolveDeferred().
+  * Abort (L4): `signal` is SHARP from phase 1 on — search.ts chains the
+  * search signal with the deadline signal (AbortSignal.any) and caps phase 1
+  * with it. Aborted + timed-out asks count as pending with the
+  * fallback ripeness (ABORTED_HELD_FALLBACK_MS) in the deferred job,
+  * NEVER as „nicht auflösbar" — the cite fallback shall not
+  * displace them.
+  * @param signal abort/deadline signal (Esc or phase-1 cap).
+  * @returns { map, pending } — map: href -> target (successes only; the rest
+  *          falls back to the cite fallback in parserDom.ts), pending:
+  *          held + aborted/timed-out tokens for resolveDeferred().
  */
 export async function resolveGotoTargets(
 	hrefs: string[],
@@ -422,13 +422,13 @@ export async function resolveGotoTargets(
 	const resolved = new Map<string, string>();
 	const state: ResolveState = { refused: false };
 
-	// Phase-1-Cap (L6): interne Deadline + äußeres Signal in EIN Signal
-	// verkettet — jeder offene Ask stirbt spätestens PHASE1_DEADLINE_MS
-	// nach Start und zählt dann als pending (Deferred-Job).
+	// Phase-1 cap (L6): internal deadline + outer signal chained into ONE
+	// signal — every open ask dies at the latest PHASE1_DEADLINE_MS
+	// after start and then counts as pending (deferred job).
 	const phaseDeadline = AbortSignal.timeout(PHASE1_DEADLINE_MS);
 	const phaseSignal = signal ? AbortSignal.any([phaseDeadline, signal]) : phaseDeadline;
 
-	// Phase 1: alle Tokens sofort fragen — pro Token genau EIN Ask.
+	// Phase 1: ask all tokens immediately — per token exactly ONE ask.
 	const first = await mapLimit(unique, MAX_PARALLEL, (href) =>
 		askGoto(href, cookie, state, "p1", phaseSignal, PHASE1_FETCH_TIMEOUT_MS),
 	);
@@ -438,9 +438,9 @@ export async function resolveGotoTargets(
 		if (ans?.link) resolved.set(href, ans.link);
 		else if (ans?.heldDelayMs) pending.push({ href, dueAt: Date.now() + ans.heldDelayMs });
 		else if (ans?.aborted) {
-			// Phase-1-Cap/Deadline/Esc/Ask-Timeout hat den Ask gekillt:
-			// als pending treaten (Deferred-Job), nicht als Refusal/
-			// nicht auflösbar.
+					// Phase-1 cap/deadline/Esc/ask timeout killed the ask:
+					// treat as pending (deferred job), not as refusal/
+					// unresolvable.
 			pending.push({ href, dueAt: Date.now() + ABORTED_HELD_FALLBACK_MS });
 		}
 	});
@@ -454,11 +454,11 @@ export async function resolveGotoTargets(
 }
 
 /**
- * Phase 2 (Deferred): gehaltene Tokens nach ihrem deklarierten Delay
- * erneut fragen (Due-Zeit-Reihenfolge, je Token eine eigene Kette,
- * max. MAX_PARALLEL parallel, max. 4 Runden, Budget 400 s, Esc-abrechbar), dann
- * Mop-Up-Runde. Jeder Erfolg wird per onResolved() gemeldet.
- * Am Ende: Outcome-Summary auf stderr.
+  * Phase 2 (deferred): ask held tokens again after their declared delay
+  * (due-time order, one own chain per token, max. MAX_PARALLEL in
+  * parallel, max. 4 rounds, budget 400 s, abortable via Esc), then
+  * mop-up round. Every success is reported via onResolved().
+  * At the end: outcome summary on stderr.
  */
 export async function resolveDeferred(
 	pending: PendingGoto[],
@@ -475,17 +475,17 @@ export async function resolveDeferred(
 		);
 	};
 
-	// Due-Zeit-Reihenfolge, aber je Token eine eigene Kette, max. MAX_PARALLEL
-	// parallel (Q2: 4→6; sequentielle Fassung = Summe aller Waits statt
-	// Maximum; Smoke v3.3).
+	// Due-time order, but one own chain per token, max. MAX_PARALLEL in
+	// parallel (Q2: 4→6; a sequential take = sum of all waits instead of
+	// maximum; smoke v3.3).
 	const held = [...pending].sort((a, b) => a.dueAt - b.dueAt);
 	const budgetEnd = Date.now() + PHASE2_BUDGET_MS;
-	/** Eine Token-Kette: Runden bis 302, Refusal oder Runden-Ende. */
+	/** One token chain: rounds until 302, refusal or round end. */
 	async function resolveHeldChain(href: string, startDueAt: number): Promise<string | undefined> {
 		let dueAt = startDueAt;
 		for (let round = 1; round <= HELD_ROUNDS; round++) {
-			// Ab dem zweiten Re-Fetch (+5 s Slack): der Ask soll sicher
-			// JENSEITIGS (vom letzten Ask verlängerte) Fenster landen.
+					// From the second re-fetch on (+5 s slack): the ask should land
+					// safely BEYOND the (extended by the last ask) window.
 			const slack = round > 1 ? HELD_SLACK_MS : 0;
 			const waitMs = Math.max(0, dueAt - Date.now()) + HELD_MARGIN_MS + slack;
 			if (Date.now() + waitMs > budgetEnd) return undefined;
@@ -509,9 +509,9 @@ export async function resolveDeferred(
 		}
 	});
 
-	// Mop-Up: die Re-Arm-Delays laufen gegen Ende ihrer Fenster gegen null
-	// (diag15: "held 29937ms" in Runde 4 -> Sekunden später 302). Ungelöste
-	// Tokens 8 s reifen lassen und ein letztes Mal fragen.
+	// Mop-up: the re-arm delays run toward null at the end of their windows
+	// (diag15: "held 29937ms" in round 4 -> seconds later 302). Let unresolved
+	// tokens ripen 8 s and ask one last time.
 	const unresolved = held.filter((h) => !resolved.has(h.href) && !state.refused);
 	if (unresolved.length > 0) {
 		const outcome = await sleep(MOPUP_WAIT_MS, signal);

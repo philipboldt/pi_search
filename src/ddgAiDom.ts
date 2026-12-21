@@ -1,83 +1,83 @@
 /**
- * DOM-Extraktion für die DuckDuckGo-AI-Oberflächen (DuckAssist + Duck.ai).
+  * DOM extraction for the DuckDuckGo AI surfaces (DuckAssist + Duck.ai).
  *
- * WICHTIG: Diese Datei ist bewusst „erasable TS" — Typen, Interfaces und
- * Annotationen werden von tsx/esbuild nur weggestrippt (tsconfig:
- * `erasableSyntaxOnly`), die Laufzeitstruktur bleibt identisch zu Plain JS.
- * Nur so serialisiert sich der Kernel für `page.evaluate()` sauber in den
- * Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt NUR
- * die übergebene Funktion — Module-Scope-Werte überleben die
- * Serialisierung nicht. Deshalb:
- *  - keine Imports in KERNEL-RÜMPFEN (der einzige Import unten ist ein
- *    node-seitiger Top-Level-Aufruf beim Modul-Ladezeitpunkt — Muster
- *    src/ddgDom.ts; Datenfluss-Doku: src/domKernel.ts);
- *  - DOM-Zugriffe strukturell typisiert (ElementLike unten — kein
- *    lib.dom, keine Node-Imports);
- *  - Kernel-Rümpfe enthalten NUR Funktions-DEKLARATIONEN (keine
- *    Pfeilfunktionen): tsx ≥ 4.21 minifiziert Pfeilfunktionen zu
- *    `__name(...)`-AUSDRÜCKEN im Rumpf, und die scrubKernel-Regex erfasst
- *    verschachtelte Klammern nicht (A0-Befund §4; B0-Hinweis an B1:
- *    „nur Funktions-DEKLARATIONEN in fn.toString()-Rümpfen, Array.from()
- *    um jedes querySelectorAll").
+  * IMPORTANT: this file is deliberately „erasable TS" — types, interfaces and
+  * annotations are only stripped by tsx/esbuild (tsconfig:
+  * `erasableSyntaxOnly`), the runtime structure stays identical to plain JS.
+  * Only then does the kernel serialize cleanly into the browser via
+  * `page.evaluate()`. page.evaluate takes `fn.toString()` literally and carries
+  * only the given function over — module-scope values do NOT survive the
+  * serialization. Therefore:
+  *  - no imports in KERNEL BODIES (the only import below is a node-side
+  *    top-level call at module-load time — pattern
+  *    src/ddgDom.ts; data-flow docs: src/domKernel.ts);
+  *  - DOM access structurally typed (ElementLike below — no
+  *    lib.dom, no Node imports);
+  *  - kernel bodies contain ONLY function DECLARATIONS (no
+  *    arrow functions): tsx ≥ 4.21 minifies arrow functions to
+  *    `__name(...)` EXPRESSIONS in the body, and the scrubKernel regex
+  *    doesn't catch nested parens (A0 finding §4; B0 note to B1:
+  *    „nur Funktions-DEKLARATIONEN in fn.toString()-Rümpfen, Array.from()
+  *    um jedes querySelectorAll").
  *
- * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts,
- * ddgDom.ts, bingDom.ts): erasable Syntax only, keine Module-Scope-
- * Konstanten in Kernel-Rümpfen, Scrub-Helpers nur node-seitig —
- * gemeinsamer Ort + Begründung: src/domKernel.ts.
+  * Convention contract for DOM evaluate kernel files (parserDom.ts,
+  * ddgDom.ts, bingDom.ts): erasable syntax only, no module-scope
+  * constants in kernel bodies, scrub helpers only node-side —
+  * common place + rationale: src/domKernel.ts.
  *
  * ---------------------------------------------------------------------------
- * Live-Befund der Quellen (Dez 2026, Probe tools/probe-ddg-ai.ts; volles
- * Dossier: test-artifacts/probe-ddg-ai.md):
+  * Live findings of the sources (Dec 2026, probe tools/probe-ddg-ai.ts; full
+  * dossier: test-artifacts/probe-ddg-ai.md):
  * ---------------------------------------------------------------------------
- * A) DuckAssist — AI-Antwort-Modul im JS-SERP `https://duckduckgo.com/?q=…`
- *  - Canary / Antwort-Modul: `[data-testid="duckassist-answer-content"]`
- *    (stabil in 9/9 Pass-Dumps; fehlt beim Miss → dafür
- *    `[data-testid="duckassist-action-button"]`).
- *  - Antwort-Textblock: erstes `div[class*="space-y-4"]` INNERHALB des
- *    answer-content (textContent = sauberer Fließtext); Fallback =
- *    answer-content selbst.
- *  - Busy-Wrapper: `div[aria-live="polite"]` mit `aria-busy="true|false"`
- *    (Parent-Chain ≤ 8 hoch); "false" = Stream fertig, null = Modul fehlt.
- *  - Quellen: `answer-content a[href^="http"]` (dedupliziert, 1–3/Antwort).
- *  - Markdown-Struktur: `p`, `ul/ol`, `h1–h4`, `[data-streamdown]`.
- *  - Organische Treffer (Canary-B): `[data-testid="result"]`.
- *  - Stabilitäts-Regel: Textblock > 80 Zeichen + 2×1 s unverändert → fertig.
+  * A) DuckAssist — AI answer module in the JS SERP `https://duckduckgo.com/?q=…`
+  *  - Canary / answer module: `[data-testid="duckassist-answer-content"]`
+  *    (stable in 9/9 pass dumps; missing on a miss → instead
+  *    `[data-testid="duckassist-action-button"]`).
+  *  - Answer text block: first `div[class*="space-y-4"]` INSIDE the
+  *    answer-content (textContent = clean running text); fallback =
+  *    answer-content itself.
+  *  - Busy wrapper: `div[aria-live="polite"]` with `aria-busy="true|false"`
+  *    (parent chain ≤ 8 up); "false" = stream done, null = module missing.
+  *  - Sources: `answer-content a[href^="http"]` (deduplicated, 1–3/answer).
+  *  - Markdown structure: `p`, `ul/ol`, `h1–h4`, `[data-streamdown]`.
+  *  - Organic hits (canary B): `[data-testid="result"]`.
+  *  - Stability rule: text block > 80 characters + 2×1 s unchanged → done.
  *
- * B) Duck.ai-Chat — `https://duckduckgo.com/chat` (Redirect auf duck.ai)
- *  - Assistenten-Message: `div[id*="assistant-message"]` (id-Muster
- *    `<uuid>-assistant-message-<n>-<m>`; H3 „Duck.ai sagte" + Modell-Badge
- *    + ggf. „Im Web suchen"-Block + Antwort).
- *  - Antwort-Block: DIRECT-Child-DIV mit größter textContent-Länge.
- *  - Modell-Badge: erstes `<strong>` der Assistant-MESSAGE (Default „GPT-6
- *    Luna"; der Picker trägt KEIN data-testid, sondern
- *    aria-label="Modell wechseln" → Badge aus dem Antwort-Header scrapen;
- *    das Header-DIV ist ein Geschwister-DIV des Antwort-Blocks).
- *  - Finish-Signal (B0 §2): INHALTSSTABILITÄT — amMax > 100 + 8×0.3 s
- *    unverändert + kein Button aria-label="Abbrechen". Der
- *    „Aufhören zu generieren"-Button verweilt auch nach FINISH im DOM,
- *    aria-busy fehlt im Chat-DOM, Lottie-Count nur Telemetrie.
+  * B) Duck.ai chat — `https://duckduckgo.com/chat` (redirect to duck.ai)
+  *  - Assistant message: `div[id*="assistant-message"]` (id pattern
+  *    `<uuid>-assistant-message-<n>-<m>`; H3 „Duck.ai sagte" + model badge
+  *    + possibly „Im Web suchen" block + answer).
+  *  - Answer block: DIRECT-Child-DIV with largest textContent length.
+  *  - Model badge: first `<strong>` of the assistant MESSAGE (default „GPT-6
+  *    Luna"; the picker carries NO data-testid, but
+  *    aria-label="Modell wechseln" → scrape badge from the answer header;
+  *    the header DIV is a sibling DIV of the answer block).
+  *  - Finish signal (B0 §2): CONTENT STABILITY — amMax > 100 + 8×0.3 s
+  *    unchanged + no button aria-label="Abbrechen". The
+  *    „Aufhören zu generieren" button stays in the DOM even after FINISH,
+  *    aria-busy is missing in the chat DOM, Lottie count only telemetry.
  *
- * Extraktions-Strategie (ein Kombi-Kernel, `extractDdgAiAnswer`):
- *  - BEIDE Oberflächen in einem page.evaluate-Rundlauf (eine Seite trägt
- *    typischerweise nur eine; die fehlende Flanke liefert Zero-Stats),
- *  - Assist: answer-content → space-y-4-Block → Text + Quellen + busy;
- *    Canary = Modul ODER organische Treffer präsent ("drift" nur wenn
- *    keins von beiden — Challenge-Hülle/Layout-Drift),
- *  - Chat: größte Assistant-Message → größtes Direct-Child-DIV → Text +
- *    Modell-Badge; Canary = Message präsent,
- *  - zwei schlanke Poll-Kernel (assistPoll/chatPoll) für die
- *    Stabilitäts-Polls im Runner (src/ddgAi.ts) — reine Lese-Snapshots.
+  * Extraction strategy (one combined kernel, `extractDdgAiAnswer`):
+  *  - BOTH surfaces in one page.evaluate round (a page typically carries
+  *    only one; the missing flanking side delivers zero stats),
+  *  - Assist: answer-content → space-y-4 block → text + sources + busy;
+  *    canary = module OR organic hits present ("drift" only if
+  *    neither — challenge shell/layout drift),
+  *  - Chat: largest assistant message → largest direct-child DIV → text +
+  *    model badge; canary = message present,
+  *  - two lean poll kernels (assistPoll/chatPoll) for the
+  *    stability polls in the runner (src/ddgAi.ts) — pure read snapshots.
  */
 
 // ---------------------------------------------------------------------------
-// Schmale strukturelle DOM-Form (läuft im Browser, wird aber node-seitig
-// von tsc geprüft — daher eigene Minimalform statt lib.dom/@types/node).
+// Narrow structural DOM shape (runs in the browser, but is checked node-side
+// by tsc — hence own minimal shape instead of lib.dom/@types/node).
 // ---------------------------------------------------------------------------
 
-/** DOM-Element (strukturelle Minimalform; nur was die Kernel nutzen). */
+/** DOM element (structural minimal shape; only what the kernels use). */
 interface ElementLike {
 	tagName: string;
-	/** Direct Children (echt: HTMLCollection — iterierbar wie ein Array). */
+		/** Direct children (real: HTMLCollection — iterable like an array). */
 	children: ElementLike[];
 	parentElement: ElementLike | null;
 	textContent: string | null;
@@ -87,8 +87,8 @@ interface ElementLike {
 }
 
 /**
- * Browser-Global des Kernels (document): strukturelles Deklarieren
- * (tsconfig hat kein lib.dom; zur Laufzeit stellt sie der Browser).
+  * Browser global of the kernel (document): structural declaration
+  * (tsconfig has no lib.dom; the browser provides it at runtime).
  */
 declare const document: {
 	querySelector(selector: string): ElementLike | null;
@@ -96,13 +96,13 @@ declare const document: {
 };
 
 // ---------------------------------------------------------------------------
-// Ergebnis-Typen (Spiegel der kanonischen Typen in src/types.ts; ddgAiDom.ts
-// bleibt serialisierungsfest OHNE Imports — wie ddgDom.ts werden die Typen
-// hier lokal definiert; src/ddgAi.ts typisiert gegen types.ts, strukturell
-// deckungsgleich).
+// Result types (mirror of the canonical types in src/types.ts; ddgAiDom.ts
+// stays serialization-safe WITHOUT imports — like ddgDom.ts the types are
+// defined locally here; src/ddgAi.ts types against types.ts, structurally
+// identical).
 // ---------------------------------------------------------------------------
 
-/** Diagnose-Zähler der DuckAssist-Seite (Spiegel DdgAiAssistStats). */
+/** Diagnostics counters of the DuckAssist page (mirror of DdgAiAssistStats). */
 interface DdgAiAssistStatsLocal {
 	modules: number;
 	answerLen: number;
@@ -111,7 +111,7 @@ interface DdgAiAssistStatsLocal {
 	canary: "ok" | "drift";
 }
 
-/** DuckAssist-Flanke (Spiegel DdgAiAssistExtraction). */
+/** DuckAssist flank (mirror of DdgAiAssistExtraction). */
 interface DdgAiAssistExtractionLocal {
 	answer: string | null;
 	sources: string[];
@@ -119,14 +119,14 @@ interface DdgAiAssistExtractionLocal {
 	stats: DdgAiAssistStatsLocal;
 }
 
-/** Diagnose-Zähler der Duck.ai-Chat-Seite (Spiegel DdgAiChatStats). */
+/** Diagnostics counters of the Duck.ai chat page (mirror of DdgAiChatStats). */
 interface DdgAiChatStatsLocal {
 	messages: number;
 	answerLen: number;
 	canary: "ok" | "drift";
 }
 
-/** Duck.ai-Flanke (Spiegel DdgAiChatExtraction). */
+/** Duck.ai flank (mirror of DdgAiChatExtraction). */
 interface DdgAiChatExtractionLocal {
 	answer: string | null;
 	model: string | null;
@@ -134,19 +134,19 @@ interface DdgAiChatExtractionLocal {
 	stats: DdgAiChatStatsLocal;
 }
 
-/** Kombi-Ergebnis (Spiegel DdgAiExtractResult). */
+/** Combined result (mirror of DdgAiExtractResult). */
 interface DdgAiExtractResultLocal {
 	assist: DdgAiAssistExtractionLocal;
 	chat: DdgAiChatExtractionLocal;
 }
 
-/** Assist-Poll-Snapshot (Spiegel DdgAiAssistPoll). */
+/** Assist poll snapshot (mirror of DdgAiAssistPoll). */
 interface DdgAiAssistPollLocal {
 	len: number;
 	busy: string | null;
 }
 
-/** Chat-Poll-Snapshot (Spiegel DdgAiChatPoll). */
+/** Chat poll snapshot (mirror of DdgAiChatPoll). */
 interface DdgAiChatPollLocal {
 	amMax: number;
 	abort: boolean;
@@ -154,33 +154,33 @@ interface DdgAiChatPollLocal {
 }
 
 // ---------------------------------------------------------------------------
-// Kombi-Kernel: Assist-Modul UND Chat-Antwort aus einem Rundlauf.
-// Bewusst SYNCHRON (wie extractDdgSerp): reiner DOM-Lesepfad ohne eigene
-// Asynchronität — der page.evaluate-Contract bleibt Promise-förmig.
+// Combined kernel: assist module AND chat answer from one round.
+// Deliberately SYNCHRONOUS (like extractDdgSerp): pure DOM read path without
+// own asynchronicity — the page.evaluate contract stays Promise-shaped.
 // ---------------------------------------------------------------------------
 
 /**
- * Extrahiert beide DDG-AI-Oberflächen aus dem DOM. Ein Kombi-Export
- * (domKernel-Vertrag „ein Kernel-Export pro Engine-Zweck" — der Zweck
- * hier ist die DDG-AI-Suche; die beiden Oberflächen living auf
- * verschiedenen Seiten liefern die jeweils fehlende Flanke als
- * Zero-Stats/answer:null).
+  * Extracts both DDG AI surfaces from the DOM. One combined export
+  * (domKernel contract „one kernel export per engine purpose" — the purpose
+  * here is the DDG AI search; the two surfaces living on
+  * different pages deliver the missing flank as
+  * zero-stats/answer:null).
  */
 function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
-	/** Kollider-freie Text-Glättung (INNERHALB der Funktion: keine
-	 * Module-Scope-Helpers — page.evaluate serialisiert nur diese Funktion). */
+		/** Collider-free text smoothing (INSIDE the function: no
+	 	 * module-scope helpers — page.evaluate serializes only this function). */
 	function normText(text: string | null | undefined): string {
 		return (text || "").replace(/\s+/g, " ").trim();
 	}
 
-	/** Antwort-Textblock: erstes div.space-y-4 IM Container, sonst Container. */
+		/** Answer text block: first div.space-y-4 in the container, else container. */
 	function answerBlock(container: ElementLike): ElementLike {
 		const blocks = Array.from(container.querySelectorAll('div[class*="space-y-4"]'));
 		if (blocks.length > 0 && blocks[0] !== undefined) return blocks[0];
 		return container;
 	}
 
-	/** aria-busy des Busy-Wrappers (Parent-Chain ≤ 8 hoch; null = kein Fund). */
+		/** aria-busy of the busy wrapper (parent chain ≤ 8 up; null = no find). */
 	function busyState(el: ElementLike): string | null {
 		let node: ElementLike | null = el.parentElement;
 		let steps = 0;
@@ -193,7 +193,7 @@ function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
 		return null;
 	}
 
-	// ── Flanke A: DuckAssist ───────────────────────────────────────────
+		// ── Flank A: DuckAssist ───────────────────────────────────────────
 	const ac = document.querySelector('[data-testid="duckassist-answer-content"]');
 	const resultCount = Array.from(document.querySelectorAll('[data-testid="result"]')).length;
 
@@ -214,7 +214,7 @@ function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
 		}
 	}
 
-	// ── Flanke B: Duck.ai-Chat ─────────────────────────────────────────
+		// ── Flank B: Duck.ai chat ─────────────────────────────────────────
 	const messages = Array.from(document.querySelectorAll('div[id*="assistant-message"]'));
 	let am: ElementLike | null = null;
 	let amLen = -1;
@@ -231,9 +231,9 @@ function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
 	let chatAnswerLen = 0;
 	let webSearchBlock = false;
 	if (am !== null) {
-		// Antwort-Block = DIRECT-Child-DIV mit größter textContent-Länge
-		// (Struktur: H3 „Duck.ai sagte" + Modell-Badge + ggf. [Web-Suche]
-		// + Antwort + „2. Meinung").
+			// Answer block = DIRECT-Child-DIV with largest textContent length
+			// (structure: H3 „Duck.ai sagte" + model badge + possibly [Web-Suche]
+			// + answer + „2. Meinung").
 		let best: ElementLike | null = null;
 		let bestLen = -1;
 		for (const kid of Array.from(am.children)) {
@@ -249,11 +249,11 @@ function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
 			chatAnswer = normText(best.textContent) || null;
 		}
 	}
-	// Modell-Badge aus dem Antwort-Header: erstes <strong> der MESSAGE
-	// (verschachtelt, z. B. <strong>…<strong>GPT-6</strong> Luna</strong>).
-	// Bewusst am Message-Container statt am Antwort-Block gesucht: das
-	// Header-DIV mit dem Badge ist ein GESCHWISTER-DIV des Antwort-Blocks
-	// (Fixture-Befund B1) — der Antwort-Block selbst trägt kein <strong>.
+	// Model badge from the answer header: first <strong> of the MESSAGE
+	// (nested, e.g. <strong>…<strong>GPT-6</strong> Luna</strong>).
+	// Deliberately looked up at the message container instead of the answer
+	// block: the header DIV with the badge is a SIBLING DIV of the answer
+	// block (fixture finding B1) — the answer block itself carries no <strong>.
 	if (am !== null) {
 		const badge = am.querySelector("strong");
 		if (badge !== null) chatModel = normText(badge.textContent) || null;
@@ -269,10 +269,10 @@ function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
 				answerLen: assistAnswerLen,
 				sources: assistSources.length,
 				results: resultCount,
-				// Canary: Assist-Modul ODER organische Treffer präsent → "ok";
-				// nur wenn keins von beiden da ist (Challenge-Hülle,
-				// Layout-Drift) → "drift". Modul fehlt bei intakter SERP ist
-				// ein transitiver Miss (B0 §1), KEIN Drift.
+							// Canary: assist module OR organic hits present → "ok";
+							// only if neither is there (challenge shell,
+							// layout drift) → "drift". Module missing on an intact
+							// SERP is a transitive miss (B0 §1), NOT drift.
 				canary: ac !== null || resultCount > 0 ? "ok" : "drift",
 			},
 		},
@@ -290,13 +290,13 @@ function extractDdgAiAnswerImpl(): DdgAiExtractResultLocal {
 }
 
 // ---------------------------------------------------------------------------
-// Poll-Kernel für die Stabilitäts-Polls im Runner (src/ddgAi.ts) —
-// reine Lese-Snapshots, 1:1 die Mechanismen aus dem B0-Befund.
+// Poll kernels for the stability polls in the runner (src/ddgAi.ts) —
+// pure read snapshots, 1:1 the mechanisms from the B0 finding.
 // ---------------------------------------------------------------------------
 
 /**
- * Assist-Poll: Länge des Antwort-Textblocks + aria-busy des Wrappers.
- * Der Runner stoppt bei len > 80 + 2×1 s unverändert (B0 §1).
+  * Assist poll: length of the answer text block + aria-busy of the wrapper.
+  * The runner stops at len > 80 + 2×1 s unchanged (B0 §1).
  */
 function pollDdgAssistAnswerImpl(): DdgAiAssistPollLocal {
 	function normText(text: string | null | undefined): string {
@@ -325,9 +325,9 @@ function pollDdgAssistAnswerImpl(): DdgAiAssistPollLocal {
 }
 
 /**
- * Chat-Poll: Streaming-Snapshot (amMax + „Abbrechen"-Button + Lottie-
- * Telemetrie). Der Runner erkennt FINISH über Inhaltsstabilität
- * (amMax > 100 + 8×0.3 s unverändert + kein abort; B0 §2).
+  * Chat poll: streaming snapshot (amMax + „Abbrechen" button + Lottie
+  * telemetry). The runner detects FINISH via content stability
+  * (amMax > 100 + 8×0.3 s unchanged + no abort; B0 §2).
  */
 function pollDdgChatAnswerImpl(): DdgAiChatPollLocal {
 	let amMax = 0;
@@ -343,13 +343,13 @@ function pollDdgChatAnswerImpl(): DdgAiChatPollLocal {
 }
 
 // ---------------------------------------------------------------------------
-// Export: gescrubte, typisierte Kernel (Muster aus src/ddgDom.ts) —
-// tsx-__name-Scrub + new-Function-Rebuild, damit die Exporte direkt an
-// page.evaluate() gehen können (selfenthaltender Browser-Quelltext).
+// Export: scrubbed, typed kernels (pattern from src/ddgDom.ts) —
+// tsx-__name scrub + new-Function rebuild, so the exports can go
+// directly to page.evaluate() (self-contained browser source).
 // ---------------------------------------------------------------------------
 
-// Node-seitiger Import (top-level, nie in einem Kernel-Rumpf): gemeinsamer
-// __name-Scrub, SSOT src/domKernel.ts.
+// Node-side import (top-level, never inside a kernel body): common
+// __name scrub, SSOT src/domKernel.ts.
 import { scrubKernel } from "./domKernel.js";
 import type {
 	DdgAiAssistPoll,
@@ -358,17 +358,17 @@ import type {
 } from "./types.js";
 
 /**
- * DDG-AI-Kombi-Kernel: { assist, chat } aus einem page.evaluate-Rundlauf
- * (src/ddgAi.ts). Eager gebaut + bereinigt (siehe Modul-Doc: __name-Falle,
- * scrubKernel aus domKernel.ts).
+  * DDG-AI combined kernel: { assist, chat } from one page.evaluate round
+  * (src/ddgAi.ts). Built eagerly + cleaned (see module doc: __name trap,
+  * scrubKernel from domKernel.ts).
  */
 export const extractDdgAiAnswer: () => Promise<DdgAiExtractResult> =
 	scrubKernel<() => Promise<DdgAiExtractResult>>(extractDdgAiAnswerImpl.toString());
 
-/** Assist-Stabilitäts-Poll (1-s-Raster; Runner-Stop: len > 80 + 2× stabil). */
+/** Assist stability poll (1-s cadence; runner stop: len > 80 + 2× stable). */
 export const pollDdgAssistAnswer: () => Promise<DdgAiAssistPoll> =
 	scrubKernel<() => Promise<DdgAiAssistPoll>>(pollDdgAssistAnswerImpl.toString());
 
-/** Chat-Streaming-Poll (0,3-s-Raster; Finish = Inhaltsstabilität). */
+/** Chat streaming poll (0.3-s cadence; finish = content stability). */
 export const pollDdgChatAnswer: () => Promise<DdgAiChatPoll> =
 	scrubKernel<() => Promise<DdgAiChatPoll>>(pollDdgChatAnswerImpl.toString());

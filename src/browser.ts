@@ -9,82 +9,82 @@ import { ensureBroker, connectToBrokerBrowser } from "./broker.js";
 import { searchLog } from "./log.js";
 import { setBrokerWasCold, armIdleClose, clearIdleClose } from "./state.js";
 
-// Cold-Start-Flag-Re-Export (R6, wie der Deferred-Re-Export in R3): der
-// State lebt in state.ts — search.ts/aiSearch.ts (und künftige Tools)
-// dürfen ihn weiterhin von hier importieren.
+// Cold-start flag re-export (R6, like the deferred re-export in R3): the
+// state lives in state.ts — search.ts/aiSearch.ts (and future tools)
+// may keep importing it from here.
 export { brokerWasCold } from "./state.js";
 
 /**
- * Browser-Verwaltung: ein sichtbarer (nicht headless) Chrome mit eigenem
- * persistenten Profil.
+  * Browser management: one visible (non-headless) Chrome with its own
+  * persistent profile.
  *
- * Broker-first (S2): Der Chrome gehört dem CDP-Broker-Daemon (tools/broker.ts,
- * src/broker.ts). getBrowserContext() stellt den Broker sicher und verbindet
- * sich per connectOverCDP() heran – jeder Prozess bekommt eine eigene
- * Verbindung, der Browser bleibt warm (18 parallele Suchen im selben
- * Chrome). Ist der Broker nicht erreichbar/spawnbar (Chrome fehlt, Port
- * belegt), greift der alte Pfad: lokaler launchPersistentContext in
- * diesem Prozess.
+  * Broker-first (S2): the Chrome belongs to the CDP broker daemon (tools/broker.ts,
+  * src/broker.ts). getBrowserContext() ensures the broker and connects
+  * via connectOverCDP() — every process gets its own
+  * connection, the browser stays warm (18 parallel searches in the same
+  * Chrome). If the broker is not reachable/spawnable (Chrome missing, port
+  * occupied), the old path kicks in: local launchPersistentContext in
+  * this process.
  *
- * Idle-Close-Semantik:
- *  - Client: closeBrowser()/Idle-Timer => bei CDP-Verbindung DISCONNECT
- *    (browser.close() löst die Verbindung, der Daemon-Browser bleibt warm).
- *  - Daemon: schließt den Browser wirklich (eigener Idle-Close ohne
- *    Client-Pages + SIGTERM/Disconnect-Shutdown).
+  * Idle-close semantics:
+  *  - Client: closeBrowser()/idle timer => DISCONNECT on CDP connection
+  *    (browser.close() tears down the connection, the daemon browser stays warm).
+  *  - Daemon: closes the browser for real (own idle close without
+  *    client pages + SIGTERM/disconnect shutdown).
  *
- * Anti-Erkennung:
- *  - Stealth-Launch-Args + Init-Script (navigator.webdriver etc.; beim
- *    CDP-Pfad PRO CLIENT – connectOverCDP teilt Init-Scripts nicht)
- *  - Warmup: ein frisches Profil landet zuerst auf der google-Startseite
- *    (Homepage-Besuch, Scroll, Consent) statt direkt auf /search –
- *    genau wie ein echter Nutzer beim ersten Mal.
+  * Anti-detection:
+  *  - Stealth launch args + init script (navigator.webdriver etc.; on the
+  *    CDP path PER CLIENT — connectOverCDP doesn't share init scripts)
+  *  - Warmup: a fresh profile lands first on the Google homepage
+  *    (homepage visit, scroll, consent) instead of directly on /search —
+  *    exactly like a real user the first time.
  */
 
-const IDLE_CLOSE_MS = 5 * 60_000; // 5 Minuten Inaktivität
+const IDLE_CLOSE_MS = 5 * 60_000; // 5 minutes of inactivity
 const GOOGLE_HOME = "https://www.google.com/";
 
 let context: BrowserContext | null = null;
 /**
- * Browser-Handle, NUR wenn wir über den Broker verbunden sind: sein
- * .close() ist der Client-DISCONNECT (Daemon bleibt laufen). Beim lokalen
- * Fallback gehört der Browser dem eigenen Prozess → ctx.close().
+  * Browser handle, ONLY when we are connected via the broker: its
+  * .close() is the client DISCONNECT (daemon keeps running). On the local
+  * fallback the browser belongs to the own process → ctx.close().
  */
 let connectedBrowser: Browser | null = null;
 /**
- * Connect-Singleton gegen Race: mehrere gleichzeitige
- * getBrowserContext()-Aufrufe teilen sich EINE connect/launch-Promise,
- * sonst würde mehrfach connectet/gelauncht (gleiche Stil-Idee wie
- * withBrowserLock unten: eine Promise-Chain als Zustandswalze).
+  * Connect singleton against races: several concurrent
+  * getBrowserContext() calls share ONE connect/launch promise,
+  * otherwise multiple connects/launches would happen (same style idea as
+  * withBrowserLock below: a promise chain as state carrier).
  */
 let connecting: Promise<BrowserContext> | null = null;
-// Idle-Close-Timer-Handle + Cold-Start-Flag (S3) leben seit R6 in
-// state.ts (Modul-State mit Test-Reset) — browser.ts bleibt der Owner der
-// Schedule-Logik (IDLE_CLOSE_MS, closeBrowser-Closure) und des Flags
-// (acquireContext setzt es, closeBrowser verwirft es).
+// Idle-close timer handle + cold-start flag (S3) live since R6 in
+// state.ts (module state with test reset) — browser.ts stays the owner of
+// the schedule logic (IDLE_CLOSE_MS, closeBrowser closure) and of the flag
+// (acquireContext sets it, closeBrowser drops it).
 
 /**
- * Fallback-Pfad (alter Codepfad): lokaler launchPersistentContext, wenn der
- * Broker nicht erreichbar/spawnbar ist. Identische Optionen wie der Daemon
- * via sharedLaunchOptions(); Retry bei Profil-Lock, dann Playwright-
- * Chromium statt echtem Chrome.
+  * Fallback path (old code path): local launchPersistentContext, when the
+  * broker is not reachable/spawnable. Identical options as the daemon
+  * via sharedLaunchOptions(); retry on profile lock, then Playwright-
+  * Chromium instead of real Chrome.
  */
 async function launchContext(): Promise<BrowserContext> {
-	// Echter Chrome, eigenes Profil für persistente Cookies/Consent.
-	// Standard headless=new (produktionsreif validiert, H3); GOOGLESEARCH-
-	// HEADLESS=0 schaltet auf sichtbar zurück (Experiment/Notausgang).
+		// Real Chrome, own profile for persistent cookies/consent.
+		// Default headless=new (validated production-ready, H3); GOOGLESEARCH-
+		// HEADLESS=0 switches back to visible (experiment/emergency exit).
 	const base = sharedLaunchOptions();
 
-	/** Init-Script + Context fertig stellen. */
+		/** Provide init script + context. */
 	async function finish(ctx: BrowserContext): Promise<BrowserContext> {
-		// Stealth-Init-Script gilt für alle (zukünftigen) Seiten.
+			// Stealth init script applies to all (future) pages.
 		await ctx.addInitScript(stealthInitScript);
 		return ctx;
 	}
 
-	// Profil-Lock: hält ein anderes Chrome dieselbe .profile (z. B. ein
-	// CLI-Start während der Extension-Chrome läuft), scheitert der Launch
-	// sofort („Wird in einer aktuellen Browsersitzung geöffnet") –
-	// einmal kurz warten und erneut versuchen.
+	// Profile lock: if another Chrome holds the same .profile (e.g. a
+	// CLI start while the extension Chrome runs), the launch fails
+	// immediately („Wird in einer aktuellen Browsersitzung geöffnet") —
+	// wait briefly once and try again.
 	for (let attempt = 0; ; attempt++) {
 		try {
 			return await finish(
@@ -95,8 +95,8 @@ async function launchContext(): Promise<BrowserContext> {
 				await new Promise((resolve) => setTimeout(resolve, 5_000));
 				continue;
 			}
-			// Fallback auf Playwright-Chromium, falls kein echtes Chrome installiert ist
-			// oder es weiterhin gesperrt ist.
+					// Fallback to Playwright-Chromium if no real Chrome is installed
+					// or it is still locked.
 			try {
 				return await finish(await chromium.launchPersistentContext(PROFILE_DIR, base));
 			} catch {
@@ -110,48 +110,48 @@ async function launchContext(): Promise<BrowserContext> {
 }
 
 /**
- * Verbindungsherstellung: Broker-first – ensureBroker() (spawned ggf. den
- * Daemon) → connectToBrokerBrowser() → BrowserContext. Schlägt der Broker-
- * Pfad fehl (ensureBroker-Timeout, connectOverCDP-Fehler), fällt auf den
- * lokalen launchPersistentContext zurück.
+  * Connection establishment: broker-first — ensureBroker() (spawns the
+  * daemon if needed) → connectToBrokerBrowser() → BrowserContext. If the
+  * broker path fails (ensureBroker timeout, connectOverCDP error), it falls
+  * back to the local launchPersistentContext.
  */
 async function acquireContext(): Promise<BrowserContext> {
 	try {
 		const { url, cold } = await ensureBroker();
 		const { browser, context: ctx } = await connectToBrokerBrowser(url);
 		connectedBrowser = browser;
-		// Cold-Information aus ensureBroker() hier verankern: die Suchaufrufe
-		// fragen sie per brokerWasCold() ab, um throttleSearch() zu steuern.
+			// Anchor cold information from ensureBroker() here: the search calls
+			// query it via brokerWasCold() to steer throttleSearch().
 		setBrokerWasCold(cold);
 		return ctx;
 	} catch (err) {
-		// Broker nicht erreichbar/spawnbar (Chrome fehlt, Port belegt,…):
-		// alter Codepfad als Fallback – der lokale Browser gehört dann
-		// diesem Prozess und closeBrowser() schließt ihn wirklich.
+			// Broker not reachable/spawnable (Chrome missing, port occupied,…):
+			// old code path as fallback — the local browser then belongs
+			// to this process and closeBrowser() really closes it.
 		searchLog(
 			`[browser] CDP-Broker nicht verfügbar – Fallback auf lokalen Launch ` +
 				`(${err instanceof Error ? err.message : String(err)})`,
 		);
-		// Local-Launch = eigener, frischer Browser = ebenfalls Cold-Start.
+			// Local launch = own, fresh browser = also cold start.
 		setBrokerWasCold(true);
 		return await launchContext();
 	}
 }
 
-/** Connect/launch-Promise mit Singleton-Schutz + Fehler-Reset. */
+/** Connect/launch promise with singleton guard + error reset. */
 function connectOnce(): Promise<BrowserContext> {
 	const pending = acquireContext().then(
 		(ctx) => {
 			context = ctx;
-			// Auch bei Erfolg zurücksetzen: sonst hält die resolving-Promise
-			// den (ggf. später toten) Context gefangen – nach closeBrowser()
-			// (context=null) würde `connecting ?? connectOnce()` ihn einfach
-			// wieder ausliefern, obwohl der Daemon-Browser längst gestorben ist.
+					// Reset on success too: otherwise the resolving promise
+					// holds the (possibly later dead) context captive — after
+					// closeBrowser() (context=null) `connecting ?? connectOnce()`
+					// would simply hand it out again, although the daemon browser is long dead.
 			connecting = null;
 			return ctx;
 		},
 		(err) => {
-			// Chain zurücksetzen, damit ein späterer Aufrufer neu versuchen darf.
+					// Reset the chain so a later caller may retry.
 			connecting = null;
 			throw err;
 		},
@@ -160,14 +160,14 @@ function connectOnce(): Promise<BrowserContext> {
 	return pending;
 }
 
-/** Holt (oder erzeugt) die Browser-Context-Singleton (Broker-first). */
+/** Fetches (or creates) the browser context singleton (broker-first). */
 export async function getBrowserContext(): Promise<BrowserContext> {
 	if (context) {
-		// Server-seitiger Tod detection: stirbt der Daemon-Browser (Crash,
-		// externer Kill, fremder CDP-Client mit Browser.close), bleibt der
-		// gecachte Context trotzdem „gesetzt“ – der erste Zugriff (z. B.
-		// ctx.cookies) würde nur werfen. isConnected() ist rein lokal und
-		// deckt genau das ab → Singleton verwerfen und neu verbinden.
+			// Server-side death detection: if the daemon browser dies (crash,
+			// external kill, foreign CDP client with browser.close), the
+			// cached context still stays „set" — the first access (e.g.
+			// ctx.cookies) would just throw. isConnected() is purely local and
+			// covers exactly that → drop the singleton and reconnect.
 		if (connectedBrowser && !connectedBrowser.isConnected()) {
 			context = null;
 			connectedBrowser = null;
@@ -176,14 +176,14 @@ export async function getBrowserContext(): Promise<BrowserContext> {
 			return context;
 		}
 	}
-	// Race-Schutz: alle gleichzeitigen Aufrufer teilen sich dieselbe
-	// connect-Promise – genau einmal connecten/launchen.
+	// Race guard: all concurrent callers share the same
+	// connect promise — connect/launch exactly once.
 	const ctx = await (connecting ?? connectOnce());
 	touchIdleClose();
 	return ctx;
 }
 
-/** Neue Seite im bestehenden Browser öffnen. */
+/** Open a new page in the existing browser. */
 export async function newPage(): Promise<Page> {
 	const ctx = await getBrowserContext();
 	const page = await ctx.newPage();
@@ -192,24 +192,24 @@ export async function newPage(): Promise<Page> {
 }
 
 /**
- * Historie-Cookies (L9): Belege, dass das Profil Google schon kennt.
- * NID = das klassische Google-Session-Cookie; seit ca. 2025 wird es nach
- * „Alle ablehnen" (unser Consent-Weg) häufig NICHT mehr gesetzt – dann
- * übernimmt __Secure-ENID (ENID = verschlüsseltes NID) diese Rolle. SOCS
- * (gespeicherte Consent-Auswahl) und AEC gehören ebenfalls dazu: alle drei
- * überleben Jahre im persistenten Profil. Ein komplett frisches Profil hat
- * KEINES davon, ein gebrauchtes mindestens eines (NID/ENID sind die
- * eigentlichen Identitäts-Cookies; SOCS/AEC nur als Zusatz-Belege).
+  * History cookies (L9): evidence that the profile knows Google already.
+  * NID = the classic Google session cookie; since ~2025 it is often NO
+  * longer set after „Alle ablehnen" (our consent path) — then
+  * __Secure-ENID (ENID = encrypted NID) takes over that role. SOCS
+  * (saved consent choice) and AEC belong as well: all three
+  * survive years in the persistent profile. A completely fresh profile has
+  * NONE of them, a used one at least one (NID/ENID are the
+  * actual identity cookies; SOCS/AEC only as extra evidence).
  */
 const PROFILE_HISTORY_COOKIES = ["NID", "__Secure-ENID", "SOCS", "AEC"];
 
 /**
- * Hat das Profil schon Google-Historie? Cookie-Check gegen google.com
- * (profileHasHistory(), s. o.): vorhanden ⇒ das Profil wurde schon benutzt,
- * fehlt ALLES ⇒ Frischprofil. Aus warmUpProfile() extrahiert (DRY, L9),
- * damit search.ts den Cold-Throttle am Profil-Zustand gaten kann, ohne das
- * ganze Warmup-Ritual auszulösen. Braucht eine laufende Verbindung
- * (getBrowserContext()).
+  * Does the profile have Google history yet? Cookie check against google.com
+  * (profileHasHistory(), see above): present ⇒ the profile was used already,
+  * ALL missing ⇒ fresh profile. Extracted from warmUpProfile() (DRY, L9),
+  * so search.ts can gate the cold throttle on the profile state without
+  * triggering the whole warmup ritual. Needs a running connection
+  * (getBrowserContext()).
  */
 export async function profileHasHistory(): Promise<boolean> {
 	const ctx = await getBrowserContext();
@@ -218,14 +218,14 @@ export async function profileHasHistory(): Promise<boolean> {
 }
 
 /**
- * Warmup: Frisches Profil (keine Historie-Cookies, s. o.) zuerst auf der
- * google-Startseite vorbeibringen – Homepage laden, kurz lesen, Consent
- * bestätigen, Fenster zu. Erst danach beginnt die erste echte Suche. Ein
- * direkter Sprung auf /search mit Cold-Profil ist das stärkste Bot-Signal;
- * ein Homepage-Besuch vorher ist es nicht.
+  * Warmup: bring a fresh profile (no history cookies, see above) past the
+  * Google homepage first — load homepage, read briefly, confirm consent,
+  * close window. Only after that does the first real search begin. A
+  * direct jump to /search with a cold profile is the strongest bot signal;
+  * a homepage visit beforehand is not.
  */
 export async function warmUpProfile(): Promise<void> {
-	// Cookie-Check (L9): Historie-Cookie vorhanden ⇒ Profil hat Historie.
+		// Cookie check (L9): history cookie present ⇒ profile has history.
 	if (await profileHasHistory()) return;
 
 	const page = await newPage();
@@ -233,7 +233,7 @@ export async function warmUpProfile(): Promise<void> {
 		await page.goto(GOOGLE_HOME, { waitUntil: "domcontentloaded" });
 		await handleConsentPage(page);
 		assertNoCaptchaUrl(page.url());
-		// Kurze Lese-Phase, wie ein Mensch der kurz auf der Startseite steht.
+			// Short reading phase, like a human standing briefly on the homepage.
 		await humanPause(800, 2_000);
 		await humanScroll(page);
 		await humanPause(500, 1_500);
@@ -243,13 +243,13 @@ export async function warmUpProfile(): Promise<void> {
 }
 
 /**
- * Cookie-/Consent-Banner erkennen und standgemäß bestätigen
- * (ein Klick wie bei einem normalen Besucher, kein Umgehen).
+  * Detect cookie/consent banner and confirm it in order
+  * (one click like a normal visitor, no bypassing).
  *
- * Zwei Fälle:
- *  A) Klassischer Redirect auf consent.google.com
- *  B) Consent-MODAL direkt auf google.com ("Bevor Sie zu Google
- *     weitergehen") – Button liegt unten im Dialog, URL bleibt google.com.
+  * Two cases:
+  *  A) Classic redirect to consent.google.com
+  *  B) Consent MODAL directly on google.com ("Bevor Sie zu Google
+  *     weitergehen") — button sits at the bottom of the dialog, URL stays google.com.
  */
 const CONSENT_REJECT_SELECTORS = [
 	'button[aria-label*="ablehnen" i]',
@@ -267,32 +267,32 @@ const CONSENT_ACCEPT_SELECTORS = [
 export async function handleConsentPage(page: Page): Promise<void> {
 	const isConsentDomain = page.url().includes("consent.google.com");
 
-	// Reject-Buttons zuerst (wie ein Besucher, der trackt), dann Accept als Fallback.
+		// Reject buttons first (like a visitor who tracks), then Accept as fallback.
 	const selectors = [...CONSENT_REJECT_SELECTORS, ...CONSENT_ACCEPT_SELECTORS];
 	for (const sel of selectors) {
 		const btn = page.locator(sel).first();
 		if (!(await btn.isVisible().catch(() => false))) continue;
 
-		// Menschliche Maus-Approach: scrollIntoView, Steps, Jitter, RoH-Klick.
+			// Human mouse approach: scrollIntoView, steps, jitter, RoH click.
 		await humanApproachAndClick(page, sel);
 
-		// Nach dem Klick: Redirect/Reload abwarten und prüfen, ob das
-		// Banner weg ist (ein zweiter Klick darf nicht passieren).
+			// After the click: wait for redirect/reload and check whether the
+			// banner is gone (a second click must not happen).
 		await page
 			.waitForLoadState("domcontentloaded", { timeout: 10_000 })
 			.catch(() => {});
 		await page.waitForTimeout(500);
 
 		if (isConsentDomain) {
-			// Redirect-Flow: Google sollte zurück auf google.com geleitet haben.
+					// Redirect flow: Google should have redirected back to google.com.
 			if (!page.url().includes("consent.google.com")) return;
 		}
-		// Modal-Flow: Button sollte jetzt weg sein; wenn nicht, nächste Wahl.
+			// Modal flow: button should be gone now; if not, next choice.
 		if (!(await btn.isVisible().catch(() => false))) return;
 	}
 }
 
-/** Captcha-URL-Erkennung (Warmup: Startseite nach dem Anfahren prüfen). */
+/** Captcha URL detection (warmup: check the homepage after visiting). */
 function assertNoCaptchaUrl(url: string): void {
 	if (isCaptchaUrl(url)) {
 		throw new CaptchaError();
@@ -300,21 +300,21 @@ function assertNoCaptchaUrl(url: string): void {
 }
 
 function touchIdleClose(): void {
-	// Handle-Lifecycle (Clear/unref) owned state.ts (R6); geschedult wird
-	// hier: Delay + closeBrowser-Closure sind Browser-Wissen.
+	// Handle lifecycle (clear/unref) owned by state.ts (R6); scheduled
+	// here: delay + closeBrowser closure are browser knowledge.
 	armIdleClose(() => setTimeout(() => void closeBrowser(), IDLE_CLOSE_MS));
 }
 
 /**
- * Client-seitigen Browser loswerden (z. B. am Prozessende oder nach Idle).
+  * Get rid of the client-side browser (e.g. at process end or after idle).
  *
- * Semantik je nach Verbindungspfad:
- *  - Broker (connectedBrowser gesetzt): browser.close() ist der DISCONNECT –
- *    die CDP-Verbindung (und unsere Pages) verschwinden, der Daemon-Browser
- *    BLEIBT WARM. context.close() wäre hier falsch: bei connectOverCDP
- *    schließt es den Browser des Brokers nicht zuverlässig.
- *  - Lokaler Fallback: der Browser gehört diesem Prozess → ctx.close()
- *    beendet ihn wirklich.
+  * Semantics per connection path:
+  *  - Broker (connectedBrowser set): browser.close() is the DISCONNECT —
+  *    the CDP connection (and our pages) disappear, the daemon browser
+  *    STAYS WARM. context.close() would be wrong here: with connectOverCDP
+  *    it doesn't reliably close the broker's browser.
+  *  - Local fallback: the browser belongs to this process → ctx.close()
+  *    really ends it.
  */
 export async function closeBrowser(): Promise<void> {
 	clearIdleClose();
@@ -322,36 +322,36 @@ export async function closeBrowser(): Promise<void> {
 	const ctx = context;
 	context = null;
 	connectedBrowser = null;
-	setBrokerWasCold(false); // Beim nächsten Aufbau wird neu bewertet.
+	setBrokerWasCold(false); // Re-evaluated on the next build-up.
 	if (browser) {
 		try {
-			await browser.close(); // Disconnect – Daemon bleibt laufen
+			await browser.close(); // Disconnect — daemon keeps running
 		} catch {
-			// bereits disconnected
+					// already disconnected
 		}
 	} else if (ctx) {
 		try {
 			await ctx.close();
 		} catch {
-			// bereits geschlossen
+					// already closed
 		}
 	}
 }
 
-/** Nach jeder Suche: Inaktivitäts-Timer neu starten. */
+/** After every search: restart the inactivity timer. */
 export function scheduleIdleClose(): void {
 	touchIdleClose();
 }
 
 /**
- * Globale Serialisierung von Suchläufen: Pi führt Tool-Calls aus einer
- * Assistant-Nachricht standardmäßig PARALLEL aus. Zwei gleichzeitige
- * Aufrufe im selben Context würden sich gegenseitig stören (Symptom war
- * ein leer parsendes SERP).
- * Seit S6 nutzt googleSearch() den Lock NICHT mehr: jede Suche bekommt
- * eine eigene Page im (warmen) Broker-Context und der Connect-Singleton
- * schützt nur noch den Aufbau. Der Lock bleibt für Aufrufer, die sich
- * wirklich eine Suchphase pro Browser teilen lassen (aktuell: aiSearch).
+  * Global serialization of search runs: Pi executes tool calls from one
+  * assistant message in PARALLEL by default. Two concurrent
+  * calls in the same context would disturb each other (the symptom was
+  * a SERP parsing empty).
+  * Since S6 googleSearch() no longer uses the lock: every search gets
+  * its own page in the (warm) broker context and the connect singleton
+  * only protects the build-up. The lock stays for callers that
+  * really share one search phase per browser (currently: aiSearch).
  */
 let lockChain: Promise<unknown> = Promise.resolve();
 export function withBrowserLock<T>(fn: () => Promise<T>): Promise<T> {

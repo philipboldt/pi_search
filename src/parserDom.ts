@@ -1,216 +1,216 @@
 /**
- * DOM-Extraktion für die Google-Suchergebnisseite.
+  * DOM extraction for the Google search results page.
  *
- * WICHTIG: Diese Datei ist bewusst „erasable TS" — Typen, Interfaces und
- * Annotationen werden von tsx/esbuild nur weggestrippt (tsconfig:
- * `erasableSyntaxOnly`), die Laufzeitstruktur bleibt identisch zu Plain JS.
- * Nur so serialisieren sich die Funktionen für `page.evaluate()` sauber in
- * den Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt
- * NUR die übergebene Funktion — Module-Scope-Werte überleben die
- * Serialisierung nicht. Deshalb:
- *  - keine Imports in KERNEL-RÜMPFEN (und damit auch keine Module-Scope-
- *    Referenzen aus den Kerneln). Ausnahmen sind node-seitige Top-Level-
- *    Aufrufer (der Import von stripNameHelpers aus src/domKernel.ts unten):
- *    page.evaluate serialisiert nur den Funktionsquelltext, nicht das Modul,
- *    also überleben solche Imports die Serialisierung — solang kein Rumpf
- *    sie referenziert (Datenfluss-Doku: src/domKernel.ts).
- *  - keine Helper-Konstanten im Module-Scope, die Kernel-Rümpfe
- *    referenzieren (NodeFilter-Konstanten als Literale 4/2/1 direkt in
- *    den Kerneln),
- *  - DOM-Zugriffe strukturell typisiert (ElementLike/TextLike unten —
+  * IMPORTANT: this file is deliberately „erasable TS" — types, interfaces and
+  * annotations are only stripped by tsx/esbuild (tsconfig:
+  * `erasableSyntaxOnly`), the runtime structure stays identical to plain JS.
+  * Only then do the functions serialize cleanly into the browser via
+  * `page.evaluate()`. page.evaluate takes `fn.toString()` literally and carries
+  * only the given function over — module-scope values do NOT survive the
+  * serialization. Therefore:
+  *  - no imports in KERNEL BODIES (and no module-scope references from the
+  *    kernels). Exceptions are node-side top-level callers (the import of
+  *    stripNameHelpers from src/domKernel.ts below): page.evaluate serializes
+  *    only the function source, not the module, so such imports survive the
+  *    serialization — as long as no body references them (data-flow docs:
+  *    src/domKernel.ts).
+  *  - no helper constants in module scope that kernel bodies reference
+  *    (NodeFilter constants as literals 4/2/1 directly in the kernels),
+  *  - DOM access structurally typed (ElementLike/TextLike below — no
+  *    lib.dom, no Node imports).
  *    kein lib.dom, keine Node-Imports).
  *
- * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts +
- * ddgDom.ts): erasable Syntax only, keine Module-Scope-Konstanten in
- * Kernel-Rümpfen, ein Kernel-Export pro Engine-Zweck, Scrub-Helpers nur
- * node-seitig — gemeinsamer Ort + Begründung: src/domKernel.ts.
+  * Convention contract for DOM evaluate kernel files (parserDom.ts +
+  * ddgDom.ts): erasable syntax only, no module-scope constants in kernel
+  * bodies, one kernel export per engine purpose, scrub helpers only
+  * node-side — common place + rationale: src/domKernel.ts.
  *
- * ⚠ Transpiler-Warnung (R4-Fund): tsx ≥ 4.21 minified seine Transform-Ausgabe
- * (keepNames: true, für ALLE Loader) und schiebt bei TS-Dateien zusätzlich
- * `__name(...)`-Helper-Aufrufe IN die Funktionsrümpfe (bei Plain JS blieb
- * der Rumpf unangetastet). page.evaluate serialisiert den Quelltext 1:1 in
- * den Browser, wo `__name` nicht existiert („__name is not defined“).
- * Abhilfe: Der Kombi-Kernel unten schabt die Helper-Aufrufe beim Verketten
- * per stripNameHelpers (SSOT: src/domKernel.ts, node-seitiger Aufruf beim
- * Modul-Ladezeitpunkt) wieder ab; für die Einzel-Kernels
- * (extractResultsFromDom/extractAiOverviewFromDom) stellt src/parser.ts
- * dieselbe Bereinigung beim Export her (scrubKernel aus domKernel.ts),
- * bevor search.ts/aiSearch.ts/Tests sie an page.evaluate weiterreichen.
+  * ⚠ Transpiler warning (R4 finding): tsx ≥ 4.21 minifies its transform output
+  * (keepNames: true, for ALL loaders) and pushes `__name(...)`-helper calls
+  * INTO the function bodies for TS files (for plain JS the body stayed
+  * untouched). page.evaluate serializes the source 1:1 into the browser,
+  * where `__name` does not exist („__name is not defined").
+  * Remedy: the combined kernel below shaves off the helper calls when chaining
+  * via stripNameHelpers (SSOT: src/domKernel.ts, node-side call at module-
+  * load time); for the single kernels
+  * (extractResultsFromDom/extractAiOverviewFromDom) src/parser.ts
+  * provides the same cleanup at export time (scrubKernel from domKernel.ts),
+  * before search.ts/aiSearch.ts/tests hand them to page.evaluate.
  *
- * Zwei Layout-Pässe:
- *  Pass 1 (aktuelles SERP, seit ~2024): jede organische Ergebnis-URL steckt in
- *    einem <div class="yuRUbf"> mit <a jsname="UWckNb"> (Verschleierung:
- *    href="/goto?url=CAES…" oder /url?q=<Klartext>) plus <cite>-Brotkrume;
- *    der Snippet steht in einer Schwesterzelle mit class "VwiC3b".
- *    Sitelinks/„Weitere Ergebnisse"-Blöcke haben KEIN yuRUbf -> fallen raus.
- *  Pass 2 (Fallback, ältere/besondere Layouts): globale Anker-Scan nach h3.
+  * Two layout passes:
+  *  Pass 1 (current SERP, since ~2024): every organic result URL sits in a
+  *    <div class="yuRUbf"> with <a jsname="UWckNb"> (obfuscated:
+  *    href="/goto?url=CAES…" or /url?q=<plaintext>) plus <cite> breadcrumb;
+  *    the snippet sits in a sibling cell with class "VwiC3b".
+  *    Sitelinks/„Weitere Ergebnisse"-blocks have NO yuRUbf -> drop out.
+  *  Pass 2 (fallback, older/special layouts): global anchor scan for h3.
  *
- * URL-Auflösung (Priorität):
- *  1. direktes externes href
- *  2. google.com/url?q=<echte-url> (Klartext-Redirect)
- *  3. /goto?url=<CAES-Blob> -> wird NICHT mehr im Page-Kontext gefetcht
- *     (der Redirect endet cross-origin ohne CORS -> "Failed to fetch";
- *     ohne Cookies kommt ein Interstitial statt 302). Stattdessen liefert
- *     der Parser gotoHref zurück; src/resolveGoto.ts löst node-seitig
- *     mit den Session-Cookies des Chrome-Profils auf.
- *  4. <cite>-Brotkrumen: "https://x.de › a › b" -> https://x.de/a/b
- *     (abgeschnittene/mittlere "…"-Segmente fallen auf die Domain zurück)
- *  5. keine URL (Q1-Rettung, plan-search-quality): Einträge ohne
- *     auflösbare URL werden NICHT mehr hart verworfen, sondern mit
- *     url: "" und resolvedVia: "title" bis zum Ende durchgereicht
- *     (Position + Titel/Snippet gehen nicht verloren). Verworfen werden
- *     sie nur noch, wenn auch Titel UND Snippet leer sind.
+  * URL resolution (priority):
+  *  1. direct external href
+  *  2. google.com/url?q=<real-url> (plaintext redirect)
+  *  3. /goto?url=<CAES blob> -> NO LONGER fetched in the page context
+  *     (the redirect ends cross-origin without CORS -> "Failed to fetch";
+  *     without cookies an interstitial comes instead of 302). Instead the
+  *     parser returns gotoHref; src/resolveGoto.ts resolves it node-side
+  *     with the session cookies of the Chrome profile.
+  *  4. <cite> breadcrumbs: "https://x.de › a › b" -> https://x.de/a/b
+  *     (truncated/middle "…" segments fall back to the domain)
+  *  5. no URL (Q1 rescue, plan-search-quality): entries without a
+  *     resolvable URL are NO LONGER dropped outright, but passed through
+  *     with url: "" and resolvedVia: "title" to the end
+  *     (position + title/snippet are not lost). Discarded only when
+  *     title AND snippet are empty too.
  *
- * Extraktions-Kernels (drei, alle selbstenthaltend):
- *  - extractResultsFromDom():   nur SERP-Treffer + Diagnose-Zähler
- *  - extractAiOverviewFromDom(): nur die KI-Zusammenfassung
- *  - extractSerpFromDom():      Kombi (L5) — BEIDES in einem einzigen
- *    page.evaluate-Rundlauf; wird aus den Kernel-QuellTexten verkettet
- *    (siehe Kopf-Kommentar unten).
+  * Extraction kernels (three, all self-contained):
+  *  - extractResultsFromDom():   only SERP hits + diagnostics counters
+  *  - extractAiOverviewFromDom(): only the AI summary
+  *  - extractSerpFromDom():      combined (L5) — BOTH in a single
+  *    page.evaluate round; chained from the kernel source texts
+  *    (see header comment below).
  */
 
 // ---------------------------------------------------------------------------
-// Schmale strukturelle DOM-Formen (laufen im Browser, werden aber node-seitig
-// von tsc geprüft — daher eigene Minimaltypen statt lib.dom/@types/node).
+// Narrow structural DOM shapes (run in the browser, but are checked node-side
+// by tsc — hence own minimal types instead of lib.dom/@types/node).
 // ---------------------------------------------------------------------------
 
-/** DOM-Element (strukturelle Minimalform; Node/Text-Knoten sind ebenfalls Elemente). */
+/** DOM element (structural minimal shape; Node/Text nodes are elements too). */
 interface ElementLike {
 	querySelector(selector: string): ElementLike | null;
 	querySelectorAll(selector: string): ElementLike[];
 	getAttribute(name: string): string | null;
 	textContent: string | null;
-	/** Vollständig nur bei echten <a>-Elementen (fetter Anker). */
+		/** Only complete on real <a> elements (anchor). */
 	href?: string;
 	parentElement: ElementLike | null;
 	closest(selector: string): ElementLike | null;
 }
 
-/** Text-Node, wie von den TreeWalker-Kernels genutzt (minimal, strukturell). */
+/** Text node, as used by the TreeWalker kernels (minimal, structural). */
 interface TextLike {
 	textContent: string | null;
 	parentElement: ElementLike | null;
 }
 
-/** Minimalform des page-evaluate-Dokuments (querySelectorAll + TreeWalker). */
+/** Minimal shape of the page-evaluate document (querySelectorAll + TreeWalker). */
 interface DocumentLike {
 	querySelectorAll(selector: string): ElementLike[];
 	body: ElementLike;
 	createTreeWalker(root: ElementLike, whatToShow: number, filter?: TreeObjectFilter): TreeWalkerLike;
 }
 
-/** TreeWalker-Filter (acceptNode-Rückgabewerte NodeFilter.FILTER_*). */
+/** TreeWalker filter (acceptNode return values NodeFilter.FILTER_*). */
 interface TreeObjectFilter {
 	acceptNode(node: TextLike): number;
 }
 
-/** Minimalform des TreeWalkers (nextNode-Schleifen). */
+/** Minimal shape of the TreeWalker (nextNode loops). */
 interface TreeWalkerLike {
 	nextNode(): TextLike | null;
 }
 
-/** NodeFilter-Konstanten (whatToShow = NodeFilter.SHOW_TEXT, Filter-States):
- * die Werte (4/2/1) stehen in den Kerneln als Literale — Module-Scope-
- * Konstanten überleben die page.evaluate-Serialisierung nicht.
+/** NodeFilter constants (whatToShow = NodeFilter.SHOW_TEXT, filter states):
+  * the values (4/2/1) sit in the kernels as literals — module-scope
+  * constants don't survive the page.evaluate serialization.
  */
 
 /**
- * Browser-Globals der Kernels (document/location): strukturelles Deklarieren
- * (tsconfig hat kein lib.dom; zur Laufzeit stellt sie der Browser).
+  * Browser globals of the kernels (document/location): structural
+  * declaration (tsconfig has no lib.dom; the browser provides them at runtime).
  */
 declare const document: DocumentLike;
 declare const location: { href: string };
 
 // ---------------------------------------------------------------------------
-// Ergebnis-Typen (Spiegel der kanonischen Typen in src/types.ts; page.evaluate
-// liefert sie als JSON zurück, daher keine Klassenhierarchie nötig). Da
-// parserDom.ts serialisierungsfest OHNE Imports bleiben muss (siehe Kopf),
-// werden die Typen hier lokal definiert — src/parser.ts typisiert die
-// Kernel-Signaturen gegen die Typen aus types.ts (strukturell deckungsgleich).
+// Result types (mirror of the canonical types in src/types.ts; page.evaluate
+// returns them as JSON, hence no class hierarchy needed). Since
+// parserDom.ts must stay serialization-safe WITHOUT imports (see header),
+// the types are defined locally here — src/parser.ts types the kernel
+// signatures against the types from types.ts (structurally identical).
 // ---------------------------------------------------------------------------
 
-/** Auflösungs-Pfad einer Ergebnis-URL (Spiegel von types.ts#ResolvedVia). */
+/** Resolution path of a result URL (mirror of types.ts#ResolvedVia). */
 type ViaKind = "direct" | "url-q" | "goto" | "cite" | "title";
 
-/** Ein roher Suchtreffer, wie aus dem DOM extrahiert. */
+/** A raw search hit, as extracted from the DOM. */
 interface RawResult {
 	title: string;
 	snippet: string;
-	/** Ziel-URL; "" bei URL-losen Rettungen (resolvedVia: "title", Q1). */
+		/** Target URL; "" for URL-less rescues (resolvedVia: "title", Q1). */
 	url: string;
-	/** Auflösungs-Pfad der URL (Diagnostik). */
+		/** Resolution path of the URL (diagnostics). */
 	resolvedVia: ViaKind;
 	/**
-	 * CAES-Blob-Href (/goto) — nur bei goto-Kandidaten gesetzt, sonst
-	 * explizit undefined (exactOptionalPropertyTypes).
+	  * CAES blob href (/goto) — set only on goto candidates, otherwise
+	  * explicitly undefined (exactOptionalPropertyTypes).
 	 */
 	gotoHref?: string | undefined;
 }
 
 /**
- * Diagnose-Zähler der DOM-Extraktion (Grundlage für Graceful Degrade):
- * wie viele Einträge gesammelt/verworfen wurden und ob strukturelle
- * Anker noch vorhanden sind (Selector-Drift-Screening).
+  * Diagnostics counters of the DOM extraction (basis for graceful
+  * degrade): how many entries were collected/dropped and whether the
+  * structural anchors are still present (selector drift screening).
  */
 interface ParseStats {
-	/** Sammel-Einträge vor URL-Dedupe/Verwerfung. */
+		/** Collected entries before URL dedupe/dropping. */
 	entries: number;
 	/**
-	 * Einträge ohne auflösbare URL, die auch Titel UND Snippet leer hatten
-	 * (verworfen). URL-lose Einträge mit Text werden als resolvedVia:
-	 * "title" gerettet (Q1) und zählen nicht mehr mit.
+	  * Entries without a resolvable URL that ALSO had title AND snippet empty
+	  * (dropped). URL-less entries with text are rescued as resolvedVia:
+	  * "title" (Q1) and no longer count.
 	 */
 	dropped: number;
-	/** Einträge mit /goto-href (werden in search.ts node-seitig aufgelöst). */
+		/** Entries with /goto href (resolved node-side in search.ts). */
 	gotoPending: number;
-	/** "ok" = strukturelle Anker da; "drift" = Google hat das Layout geändert. */
+		/** "ok" = structural anchors present; "drift" = Google changed the layout. */
 	canary: "ok" | "drift";
 }
 
-/** Roh-Ergebnis der DOM-Extraktion: Treffer + Diagnose-Zähler. */
+/** Raw result of the DOM extraction: hits + diagnostics counters. */
 interface RawParseResult {
 	results: RawResult[];
 	stats: ParseStats;
 }
 
-/** Roh-Ergebnis der Kombi-Extraktion (L5): Treffer + KI-Zusammenfassung. */
+/** Raw result of the combined extraction (L5): hits + AI summary. */
 interface ParsedSerp {
 	results: RawResult[];
 	stats: ParseStats;
-	/** Zusammenfassung aus der Google-KI-Suche (AI Overview), null wenn nicht gefunden. */
+		/** Summary from the Google AI search (AI Overview), null if not found. */
 	aiSummary: string | null;
 }
 
 /**
- * Extrahiert Suchtreffer (Link + Titel + Snippet) aus dem SERP-DOM.
- * @returns Trefferliste + Diagnose-Zähler.
- *   stats: Diagnose-Zähler — entries (gesammelte Einträge), dropped
- *   (ohne auflösbare URL UND ohne Titel/Snippet verworfen; URL-lose
- *   Einträge mit Text werden als resolvedVia "title" gerettet),
- *   gotoPending (/goto-Kandidaten, werden node-seitig aufgelöst),
- *   canary (Selector-Drift-Screening).
+  * Extracts search hits (link + title + snippet) from the SERP DOM.
+  * @returns hit list + diagnostics counters.
+  *   stats: diagnostics counters — entries (collected entries), dropped
+  *   (discarded without resolvable URL AND without title/snippet; URL-less
+  *   entries with text are rescued as resolvedVia "title"),
+  *   gotoPending (/goto candidates, resolved node-side),
+  *   canary (selector drift screening).
  */
-// Bewusst SYNCHRON (kein async): Reiner DOM-Lesepfad ohne eigene Asynchronität.
-// Der page.evaluate-Contract bleibt trotzdem Promise-förmig (Evaluate/Caller
-// awaiten beide Seiten) — require-await würde das async-Rümpfe sonst melden.
+// Deliberately SYNCHRONOUS (no async): pure DOM read path without own
+// asynchronicity. The page.evaluate contract stays Promise-shaped anyway
+// (evaluate/caller both await) — require-await would otherwise flag the async bodies.
 export function extractResultsFromDom(): RawParseResult {
-	/** Kollider-freie Text-Glättung (muss INNERHALB der Funktion liegen:
-	 * page.evaluate serialisiert nur diese Funktion, keine Module-Scope-Helpers). */
+		/** Collider-free text smoothing (must sit INSIDE the function:
+	 	 * page.evaluate serializes only this function, no module-scope helpers). */
 	function normText(text: string | null | undefined): string {
 		return (text || "").replace(/\s+/g, " ").trim();
 	}
 
-	/** Titel aus <h3> oder ARIA-Heading (role=heading). */
+		/** Title from <h3> or ARIA heading (role=heading). */
 	function findTitle(anchor: ElementLike): string {
 		const h3 = anchor.querySelector("h3, [role='heading']");
 		return h3 ? normText(h3.textContent) : "";
 	}
 
 	/**
-	 * Echte Ziel-URL aus dem href (ohne /goto-Blobs):
-	 *  - direktes href (externe URL)  -> zurückgeben
-	 *  - google.com/url?q=<Klartext>  -> q-Parameter auflösen
-	 *  - /goto-Blobs (CAES…) oder intern -> null (wird per fetch aufgelöst)
+	  * Real target URL from the href (without /goto blobs):
+	  *  - direct href (external URL)  -> return
+	  *  - google.com/url?q=<plaintext>  -> resolve the q parameter
+	  *  - /goto blobs (CAES…) or internal -> null (resolved via fetch)
 	 */
 	function resolveDirectUrl(anchor: ElementLike): string | null {
 		const raw = anchor.getAttribute("href") || "";
@@ -222,8 +222,8 @@ export function extractResultsFromDom(): RawParseResult {
 			return null;
 		}
 		if (/google\./i.test(url.hostname)) {
-			// Nur Klartext-Redirects (/url?q=https://…) auflösen;
-			// /goto-Blobs (CAES…) sind verschlüsselt -> fetch-Pass unten.
+					// Resolve only plaintext redirects (/url?q=https://…);
+					// /goto blobs (CAES…) are encrypted -> fetch pass below.
 			const target = url.searchParams.get("q") || url.searchParams.get("url");
 			if (!target || !/^https?:\/\//i.test(target)) return null;
 			try {
@@ -233,20 +233,20 @@ export function extractResultsFromDom(): RawParseResult {
 			}
 		}
 		if (!/^https?:/i.test(url.href)) return null;
-		// Google-interne Links (SERP-Navigation, Login, /search?q=…) raus.
+			// Google-internal links (SERP navigation, login, /search?q=…) out.
 		if (/google\./i.test(url.hostname)) return null;
 		if (/\/search\/?$/.test(url.pathname)) return null;
 		return url.toString();
 	}
 
-	/** href ist ein verschlüsselter /goto-Redirect (CAES-Blob)? */
+	/** Is the href an encrypted /goto redirect (CAES blob)? */
 	function isGotoHref(anchor: ElementLike): boolean {
 		const raw = anchor.getAttribute("href") || "";
 		if (!raw) return false;
 		try {
 			const pathname = new URL(raw, location.href).pathname;
-			// endsWith statt ===: auf file://-Seiten (Tests) liefert
-			// new URL("/goto?…", "file:///C:/…") den Pfad "/C:/goto".
+					// endsWith instead of ===: on file:// pages (tests)
+					// new URL("/goto?…", "file:///C:/…") yields the path "/C:/goto".
 			return /\/goto$/.test(pathname);
 		} catch {
 			return /^\/goto\?/i.test(raw);
@@ -254,23 +254,23 @@ export function extractResultsFromDom(): RawParseResult {
 	}
 
 	/**
-	 * <cite>-Brotkrume -> URL: "https://x.de › a › b" -> https://x.de/a/b.
-	 * Abgeschnittene End-Segmente ("…", "...") fallen weg; ein "…"/"..."
-	 * MITTE der Krumme (Mittelweg unklar) -> nur die Domain zurück.
+	  * <cite> breadcrumb -> URL: "https://x.de › a › b" -> https://x.de/a/b.
+	  * Truncated end segments ("…", "...") drop off; a "…"/"..." in the
+	  * MIDDLE of the breadcrumb (middle way unclear) -> return only the domain.
 	 */
 	function citeToUrl(anchor: ElementLike): string | null {
 		const cite = anchor.querySelector("cite");
 		const text = normText(cite ? cite.textContent : "");
-		if (!/^https?:\/\//i.test(text)) return null; // z. B. "vor 10 Monaten"
+		if (!/^https?:\/\//i.test(text)) return null; // e. g. "vor 10 Monaten"
 		const parts = text
 			.split(/\s*›\s*/)
 			.map((s) => s.trim())
 			.filter(Boolean);
 		if (!parts.length) return null;
-		// Abgeschnittene End-Segmente ("playw...", "…") verwerfen.
+			// Discard truncated end segments ("playw...", "…").
 		while (parts.length > 1 && /(…|\.\.\.?)$/.test(parts[parts.length - 1]!)) parts.pop();
-		// Mittel-"…" (z. B. "scrapfly.io › … › blocking"): Pfad unvollständig
-		// -> nur die Domain behalten.
+			// Middle "…" (e. g. "scrapfly.io › … › blocking"): path incomplete
+			// -> keep only the domain.
 		for (let i = 1; i < parts.length; i++) {
 			if (/^(\.\.\.?)$|^…$/.test(parts[i]!)) {
 				try {
@@ -290,11 +290,11 @@ export function extractResultsFromDom(): RawParseResult {
 		}
 	}
 
-	/** Snippet aus der VwiC3b-Schwesterzelle; Fallback: Text-Heuristik. */
+	/** Snippet from the VwiC3b sibling cell; fallback: text heuristic. */
 	function findSnippet(anchor: ElementLike, title: string): string {
-		// 1) Dediziertes Snippet-Element im Ergebnis-Block. .VwiC3b ist die
-		//    klassische, jahrelang stabile Klasse; div.s/div.ITZIwc/span.aCOpRe
-		//    sind Fallback-Kandidaten (crawl4ai-Fallback-Liste) für A/B-Layouts.
+			// 1) Dedicated snippet element in the result block. .VwiC3b is the
+			//    classic, years-stable class; div.s/div.ITZIwc/span.aCOpRe
+			//    are fallback candidates (crawl4ai fallback list) for A/B layouts.
 		const block = anchor.closest("[data-hveid]");
 		const root = block || anchor.parentElement;
 		if (root) {
@@ -306,12 +306,12 @@ export function extractResultsFromDom(): RawParseResult {
 				if (text.length > 30) return text.slice(0, 400);
 			}
 		}
-		// 2) Heuristik: Text des umgebenden Containers ohne Titel, cite,
-		//    Übersetzungs-Link, Site-Name und Meta-Zeile ("· vor 8 Monaten").
-		//    Q1: Liegt der Anker in einem data-hveid-Block, bleibt die
-		//    Heuristik IM Block — sonst würde ein titel-loser Anker (Q1
-		//    sammelt sie jetzt auch) den Text der ganzen Seite — inklusive
-		//    benachbarter Ergebnisblöcke — als „Snippet“ zurücksammeln.
+			// 2) Heuristic: text of the surrounding container without title, cite,
+			//    translation link, site name and meta line ("· vor 8 Monaten").
+			//    Q1: if the anchor sits in a data-hveid block, the heuristic
+			//    stays IN the block — otherwise a title-less anchor (Q1
+			//    collects those now too) would gather the text of the whole page
+			//    — including neighboring result blocks — as „snippet".
 		const cite = anchor.querySelector("cite");
 		const citeText = normText(cite ? cite.textContent : "");
 		let node: ElementLike | null = root;
@@ -332,11 +332,11 @@ export function extractResultsFromDom(): RawParseResult {
 		return "";
 	}
 
-	/** Ein Sammel-Eintrag vor der finalen URL-Auflösung. */
+	/** A collected entry before the final URL resolution. */
 	interface Entry {
 		anchor: ElementLike;
 		title: string;
-		/** Vorläufige URL (direct/url-q/cite) oder null. */
+			/** Provisional URL (direct/url-q/cite) or null. */
 		url: string | null;
 		via: ViaKind;
 		needsGoto: boolean;
@@ -346,9 +346,9 @@ export function extractResultsFromDom(): RawParseResult {
 	const seenTitles = new Set<string>();
 
 	function pushEntry(anchor: ElementLike, title: string): void {
-		// Q1: auch AnKER OHNE Titel sammeln (nur mit href), damit der finale
-		// Verwerfungspfad "Titel UND Snippet leer" überhaupt sehen kann;
-		// ohne Titel UND ohne href ist nichts Verwertbares da.
+			// Q1: also collect anchors WITHOUT title (with href only), so the
+			// final drop path "title AND snippet empty" can actually see them;
+			// without title AND without href nothing usable is there.
 		if (title && title.length < 2) return;
 		if (!title && !anchor.getAttribute("href")) return;
 		if (title) {
@@ -362,12 +362,12 @@ export function extractResultsFromDom(): RawParseResult {
 		entries.push({
 			anchor,
 			title,
-			// goto-Einträge bekommen vorsorglich die cite-Brotkrume; sie wird
-			// beim Fetch-Pass durch die echte Redirect-Ziel-URL ersetzt.
+					// goto entries provisionally get the cite breadcrumb; the fetch
+					// pass replaces it with the real redirect-target URL.
 			url: direct || cite,
-			// finaler Auflösungs-Pfad: direct/url-q steht fest; goto-Einträge
-			// tragen vorsorglich "cite" (Brotkrume als Fallback) oder "goto"
-			// (nichts); gotoHref entscheidet node-seitig (resolveGoto.ts).
+					// final resolution path: direct/url-q is fixed; goto entries
+					// provisionally carry "cite" (breadcrumb as fallback) or "goto"
+					// (nothing); gotoHref is decided node-side (resolveGoto.ts).
 			via: direct
 				? /^https?:\/\//i.test(raw)
 					? "direct"
@@ -381,7 +381,7 @@ export function extractResultsFromDom(): RawParseResult {
 		});
 	}
 
-	// ---- Pass 1: aktuelles SERP-Layout (div.yuRUbf je Ergebnis) ----
+	// ---- Pass 1: current SERP layout (div.yuRUbf per result) ----
 	const blocks = document.querySelectorAll("div.yuRUbf");
 	for (const block of blocks) {
 		const anchor =
@@ -390,7 +390,7 @@ export function extractResultsFromDom(): RawParseResult {
 		pushEntry(anchor, findTitle(anchor));
 	}
 
-	// ---- Pass 2 (Fallback): Anker-Scan, falls kein yuRUbf-Block ----
+	// ---- Pass 2 (fallback): anchor scan, in case no yuRUbf block ----
 	if (entries.length === 0) {
 		const anchors = Array.from(document.querySelectorAll("a[href]"));
 		for (const a of anchors) {
@@ -398,16 +398,16 @@ export function extractResultsFromDom(): RawParseResult {
 		}
 	}
 
-	// ---- Diagnose + finale Liste ----
-	// /goto-Auflösung happens NICHT mehr hier im Page-Kontext (CORS-Tod,
-	// siehe Kopf-Kommentar): gotoHref wandert zurück nach Node,
-	// src/resolveGoto.ts löst mit den Session-Cookies des Profils auf.
+	// ---- Diagnostics + final list ----
+	// /goto resolution does NOT happen here in the page context anymore
+	// (CORS death, see header comment): gotoHref travels back to Node,
+	// src/resolveGoto.ts resolves with the profile session cookies.
 	const stats: ParseStats = {
 		entries: entries.length,
 		dropped: 0,
 		gotoPending: entries.filter((e) => e.needsGoto).length,
-		// Canary: Sind die strukturellen Anker (yuRUbf/UWckNb) überhaupt noch da?
-		// Fehlen beide -> Selector-Drift (Pass 2 lief nur über den Anker-Scan).
+			// Canary: are the structural anchors (yuRUbf/UWckNb) still there at all?
+			// Both missing -> selector drift (pass 2 ran via anchor scan only).
 		canary:
 			document.querySelectorAll("div.yuRUbf").length > 0 ||
 			document.querySelectorAll('a[jsname="UWckNb"]').length > 0
@@ -420,10 +420,10 @@ export function extractResultsFromDom(): RawParseResult {
 	for (const e of entries) {
 		const snippet = findSnippet(e.anchor, e.title);
 		if (!e.url) {
-			// Q1-Rettung (plan-search-quality): Eintrag ohne auflösbare
-			// URL — bisher stats.dropped++ (hart verworfen). Jetzt nur noch
-			// verwerfen, wenn auch Titel UND Snippet leer sind; sonst mit
-			// url: "" + resolvedVia: "title" bis zum Ende durchreichen.
+					// Q1 rescue (plan-search-quality): entry without a resolvable
+					// URL — previously stats.dropped++ (hard discard). Now discarded
+					// only when title AND snippet are empty too; otherwise passed
+					// through to the end with url: "" + resolvedVia: "title".
 			if (!e.title && !snippet) {
 				stats.dropped++;
 				continue;
@@ -433,8 +433,8 @@ export function extractResultsFromDom(): RawParseResult {
 				url: "",
 				snippet,
 				resolvedVia: "title",
-				// gotoHref travels trotzdem mit: löst search.ts node-seitig
-				// (Phase 1/Deferred) auf, upgraded die leere URL sotto voce.
+							// gotoHref travels along anyway: search.ts resolves it
+							// node-side (phase 1/deferred), upgrading the empty URL sotto voce.
 				gotoHref: e.needsGoto ? e.anchor.href : undefined,
 			});
 			continue;
@@ -453,12 +453,12 @@ export function extractResultsFromDom(): RawParseResult {
 }
 
 /**
- * Extrahiert die Google-KI-Zusammenfassung (AI Overview / KI-Modus-Antwort).
- * Sucht das Label im DOM und wandert bis zu einem Container mit
- * substantiellem Text hoch. Der Container-Text wird über Text-Nodes
- * gesammelt, die in script/style/noscript/template liegen werden
- * übersprungen (sonst landet Inline-JS im Snippet).
- * @returns bereinigter Zusammenfassungstext oder null, wenn kein Label gefunden wurde.
+  * Extracts the Google AI summary (AI Overview / AI-mode answer).
+  * Looks for the label in the DOM and walks up to a container with
+  * substantial text. The container text is collected across text nodes,
+  * skipping nodes inside script/style/noscript/template (otherwise
+  * inline JS would end up in the snippet).
+  * @returns cleaned summary text, or null if no label was found.
  */
 export function extractAiOverviewFromDom(): string | null {
 	const LABELS = [
@@ -470,16 +470,16 @@ export function extractAiOverviewFromDom(): string | null {
 		"KI-Zusammenfassung",
 	];
 
-	/** Liegt der Node in script/style/noscript/template? */
+		/** Does the node sit inside script/style/noscript/template? */
 	function inHiddenSubtree(node: TextLike): boolean {
 		return !!node.parentElement && !!node.parentElement.closest("script,style,noscript,template");
 	}
 
-	/** Sichtbarer Text eines Elements (ohne Inline-JS/Styles). */
+		/** Visible text of an element (without inline JS/styles). */
 	function visibleText(el: ElementLike): string {
 		let out = "";
-		// whatToShow/Filter-States als Literale: toString()-Serialisierung trägt
-		// keine Module-Scope-Konstanten mit (tsx __name-Falle, siehe Kopf).
+			// whatToShow/filter states as literals: toString() serialization
+			// carries no module-scope constants (tsx __name trap, see header).
 		const walker = document.createTreeWalker(el, 4 /* SHOW_TEXT */, {
 			acceptNode(n: TextLike): number {
 				return n.parentElement && n.parentElement.closest("script,style,noscript,template")
@@ -492,22 +492,22 @@ export function extractAiOverviewFromDom(): string | null {
 		return out.replace(/\s+/g, " ").trim();
 	}
 
-	/** Labelzeile entfernen, Markierungs-Tags raus, Whitespace glätten. */
+	/** Remove the label line, strip markup tags, smooth whitespace. */
 	function cleanAiText(text: string): string {
 		let cleaned = text;
 		for (const label of LABELS) {
 			cleaned = cleaned.split(label).join(" ");
 		}
-		// Google-Markierung um zitierte Passagen entfernen.
+			// Remove Google markup around quoted passages.
 		cleaned = cleaned.replace(/\s*\[(?:Beginn|Ende) der Markierung\]\s*/g, " ");
 		cleaned = cleaned.replace(/\s+/g, " ").trim();
-		// Nach Label-Entfernung können Satzzeichen/Interpunktion über bleiben
-		// ("Antwort des KI-Modus:" -> ": …").
+			// After label removal, punctuation can remain
+			// ("Antwort des KI-Modus:" -> ": …").
 		cleaned = cleaned.replace(/^[,:;•·–—\-\s]+/, "");
 		return cleaned.slice(0, 4000);
 	}
 
-	// Labels über alle Text-Nodes finden (script-Inhalte ausgenommen).
+	// Find labels across all text nodes (excluding script contents).
 	const walker = document.createTreeWalker(document.body, 4 /* SHOW_TEXT */);
 	let node = walker.nextNode();
 	while (node) {
@@ -517,7 +517,7 @@ export function extractAiOverviewFromDom(): string | null {
 			text.length < 200 &&
 			LABELS.some((label) => text.includes(label))
 		) {
-			// Container hochsuchen, bis substanzieller sichtbarer Text da ist.
+					// Walk up to a container until there is substantial visible text.
 			let el: ElementLike | null = node.parentElement;
 			while (el && el !== document.body) {
 				const containerText = visibleText(el);
@@ -533,25 +533,25 @@ export function extractAiOverviewFromDom(): string | null {
 }
 
 /**
- * Kombi-Extraktion (L5): SERP-Treffer UND AI-Overview in EINEM
- * page.evaluate-Rundlauf (ein DOM-Kernel statt zweier).
+  * Combined extraction (L5): SERP hits AND AI overview in ONE
+  * page.evaluate round (a single DOM kernel instead of two).
  *
- * page.evaluate serialisiert NUR die übergebene Funktion — Module-
- * Scope-Referenzen überleben die Serialisierung nicht. Ein handgeschriebener
- * Kombi-Körper müsste die Logik beider Kernel deshalb komplett duplizieren.
- * Stattdessen werden die beiden Kernel-Quelltexte hier zu EINER
- * selbstenthaltenden asynchronen Funktion verkettet: die Kernel bleiben
- * einzeln exportiert (aiSearch.ts nutzt extractAiOverviewFromDom,
- * test/offline.ts + Parser-Tests prüfen beide Pfade), extractSerpFromDom
- * ist deren Composition — im Browser-Kontext sind die Quelltexte mit-
- * eingebettet, es gibt keine externen Referenzen.
+  * page.evaluate serializes ONLY the given function — module-
+  * scope references don't survive the serialization. A hand-written
+  * combined body would have to duplicate the logic of both kernels completely.
+  * Instead the two kernel source texts are chained here into ONE
+  * self-contained asynchronous function: the kernels stay exported
+  * individually (aiSearch.ts uses extractAiOverviewFromDom,
+  * test/offline.ts + parser tests check both paths); extractSerpFromDom
+  * is their composition — in the browser context the sources are
+  * embedded together, there are no external references.
  */
-// Bewusst new Function (statt handgeschrieben): verkettet die beiden
-// Kernel-Quelltexte zu einem einzigen, selbstenthaltenden Browser-Kernel.
-// stripNameHelpers (src/domKernel.ts) ist ein node-seitiger Top-Level-
-// Aufruf beim Modul-Ladezeitpunkt — kein Kernel-Rumpf referenziert ihn,
-// daher serialisierungsfest (siehe Kopf-Kommentar + domKernel.ts).
-// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Bewusste Textverkettung der Kernel-Quelltexte, Begründung: Kommentar oben.
+// Deliberately new Function (instead of hand-written): chains the two
+// kernel source texts into a single, self-contained browser kernel.
+// stripNameHelpers (src/domKernel.ts) is a node-side top-level
+// call at module-load time — no kernel body references it,
+// hence serialization-safe (see header comment + domKernel.ts).
+// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Deliberate text chaining of the kernel source texts, rationale: comment above.
 const buildSerpExtractor = new Function(
 	`return async function extractSerpFromDom() {
 		const extractResults = ${stripNameHelpers(extractResultsFromDom.toString())};
@@ -566,11 +566,11 @@ const buildSerpExtractor = new Function(
 ) as () => () => Promise<ParsedSerp>;
 
 /**
- * Kombi-Kernel (L5): liefert { results, stats, aiSummary } — läuft als
- * EINZELNES page.evaluate im Browser-Kontext (search.ts).
+  * Combined kernel (L5): delivers { results, stats, aiSummary } — runs as
+  * a SINGLE page.evaluate in the browser context (search.ts).
  */
 export const extractSerpFromDom: () => Promise<ParsedSerp> = buildSerpExtractor();
 
-// Node-seitiger Import (top-level, nie in einem Kernel-Rumpf): gemeinsamer
-// __name-Scrub, SSOT src/domKernel.ts.
+// Node-side import (top-level, never inside a kernel body): common
+// __name scrub, SSOT src/domKernel.ts.
 import { stripNameHelpers } from "./domKernel.js";

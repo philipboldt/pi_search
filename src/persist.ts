@@ -6,39 +6,39 @@ import type { SearchResponse } from "./types.js";
 import { CACHE_DIR } from "./paths.js";
 
 /**
- * Persistenz + Cache für SERP-Snapshots:
- *  - nach jeder Suche werden rohes Ergebnis-HTML und geparste Response lokal
- *    abgelegt (.cache/google/<query-slug>/<zeitstempel>.html / .json)
- *  - Cache-LRU: die letzten MAX_CACHED_QUERIES (= 100) Queries bleiben
- *    erhalten; identische Queries laufen innerhalb der TTL ohne Google-Besuch.
+  * Persistence + cache for SERP snapshots:
+  *  - after every search, raw result HTML and parsed response are stored
+  *    locally (.cache/google/<query-slug>/<timestamp>.html / .json)
+  *  - cache LRU: the last MAX_CACHED_QUERIES (= 100) queries are kept;
+  *    identical queries run without a Google visit within the TTL.
  *
- * Snapshot-Schema (additiv, D2): Das Response-JSON ist 1:1 die
- * SearchResponse — seit Schritt D2 (plan-ddg-parallel.md) kann es die
- * optionale `engines`-Sektion (EngineSearchSection je Engine) enthalten.
- * Alte Snapshots ohne engines laden weiter (Feld fehlt → Consumer wie
- * bisher); upgradeSnapshot() rüstet nur die TOP-LEVEL-Results auf (DDG-
- * URLs sind schon Klartext → KEIN goto-Upgrade für die engines-Sektion).
+  * Snapshot schema (additive, D2): the response JSON is 1:1 the
+  * SearchResponse — since step D2 (plan-ddg-parallel.md) it can contain
+  * the optional `engines` section (EngineSearchSection per engine).
+  * Old snapshots without engines keep loading (field missing → consumer
+  * as before); upgradeSnapshot() upgrades only the TOP-LEVEL results
+  * (DDG URLs are already plaintext → NO goto upgrade for the engines
+  * section).
+  * Purpose:
+  *  - parser/DOM analysis OFFLINE against real Google pages (no second
+  *    Google visit needed)
+  *  - cache: identical queries within the TTL run without Google
  *
- * Zweck:
- *  - Parser/DOM-Analyse OFFLINE gegen echte Google-Seiten (kein zweiter
- *    Google-Besuch nötig)
- *  - Cache: identische Queries innerhalb der TTL laufen ohne Google
- *
- * Layout:
- *  .cache/google/
- *    playwright-browser-automation/
- *      2026-12-13T06-08-45.html
- *      2026-12-13T06-08-45.json
+  * Layout:
+  *  .cache/google/
+  *    playwright-browser-automation/
+  *      2026-12-13T06-08-45.html
+  *      2026-12-13T06-08-45.json
  */
 
-/** Pro Query-Slug werden nur die letzten N Snapshots behalten. */
+/** Per query slug only the last N snapshots are kept. */
 const MAX_SNAPSHOTS_PER_QUERY = 5;
-/** Maximale Anzahl gecachter Queries (LRU): älteste Slugs werden verworfen. */
+/** Maximum number of cached queries (LRU): oldest slugs are dropped. */
 const MAX_CACHED_QUERIES = 100;
-/** Standard-Cache-Alter: 24 Stunden. */
+/** Default cache age: 24 hours. */
 export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Query → Dateisystem-Slug. */
+/** Query → filesystem slug. */
 function slugify(query: string): string {
 	return (
 		query
@@ -55,7 +55,7 @@ function dirFor(query: string): string {
 	return path.join(CACHE_DIR, slugify(query));
 }
 
-/** Alle Snapshot-Basisnamen (ohne Endung), sortiert (älteste zuerst). */
+/** All snapshot basenames (without extension), sorted (oldest first). */
 async function listStamps(dir: string): Promise<string[]> {
 	try {
 		const files = await fs.readdir(dir);
@@ -70,17 +70,17 @@ async function listStamps(dir: string): Promise<string[]> {
 	}
 }
 
-/** LRU-Touch: Verzeichnis-Mitzeit auf jetzt setzen (für die 100er-Grenze). */
+/** LRU touch: set directory mtime to now (for the 100 limit). */
 async function touchDir(dir: string): Promise<void> {
 	try {
 		const now = new Date();
 		await fs.utimes(dir, now, now);
 	} catch {
-		/* Touch darf nie kippen */
+			/* Touch must never flip */
 	}
 }
 
-/** Nur Verzeichnis-Einträge (Slugs) unterhalb des Cache-Verzeichnisses. */
+/** Directory entries (slugs) only below the cache directory. */
 async function listSlugDirs(): Promise<string[]> {
 	try {
 		const entries = await fs.readdir(CACHE_DIR, { withFileTypes: true });
@@ -91,9 +91,9 @@ async function listSlugDirs(): Promise<string[]> {
 }
 
 /**
- * LRU-Aufräumen: Es bleiben maximal MAX_CACHED_QUERIES Query-Slugs.
- * Verworfen wird nach Mitzeit (wird beim Speichern und beim Cache-Treffer
- * per touchDir aufaktualisiert).
+  * LRU cleanup: at most MAX_CACHED_QUERIES query slugs remain.
+  * Dropped by mtime (refreshed on save and on cache hit
+  * via touchDir).
  */
 async function trimCacheToLimit(): Promise<void> {
 	const slugs = await listSlugDirs();
@@ -104,17 +104,17 @@ async function trimCacheToLimit(): Promise<void> {
 			return { slug, mtime: st.mtimeMs };
 		}),
 	);
-	withTimes.sort((a, b) => a.mtime - b.mtime); // älteste zuerst
+	withTimes.sort((a, b) => a.mtime - b.mtime); // oldest first
 	for (const { slug } of withTimes.slice(0, withTimes.length - MAX_CACHED_QUERIES)) {
 		await fs.rm(path.join(CACHE_DIR, slug), { recursive: true, force: true });
 	}
 }
 
 /**
- * Snapshot einer erfolgreichen Suche speichern: rohes HTML + Response-JSON.
- * Ein Fehler beim Schreiben darf die Suche nie kippen – wir schlucken ihn.
- * Das JSON ist die SearchResponse 1:1 (inkl. optionaler `engines`-Sektion,
- * D2 — altes Schema ohne engines bleibt lesbar).
+  * Save the snapshot of a successful search: raw HTML + response JSON.
+  * A write error must never flip the search — we swallow it.
+  * The JSON is the SearchResponse 1:1 (incl. optional `engines` section,
+  * D2 — old schema without engines stays readable).
  */
 export async function saveSnapshot(
 	query: string,
@@ -131,22 +131,22 @@ export async function saveSnapshot(
 		if (response) {
 			await fs.writeFile(jsonPath, JSON.stringify(response, null, 2), "utf8");
 		}
-		// Alte Snapshots aufräumen (nur die letzten N behalten).
+			// Clean up old snapshots (keep only the last N).
 		const stamps = await listStamps(dir);
 		for (const old of stamps.slice(0, Math.max(0, stamps.length - MAX_SNAPSHOTS_PER_QUERY))) {
 			await fs.rm(path.join(dir, `${old}.html`), { force: true });
 			await fs.rm(path.join(dir, `${old}.json`), { force: true });
 		}
-		// LRU-Grenze: maximal 100 Queries im Cache behalten.
+			// LRU limit: keep at most 100 queries in the cache.
 		await touchDir(dir);
 		await trimCacheToLimit();
 		return { htmlPath, jsonPath };
 	} catch {
-		return null; // Snapshot darf nie die Suche kippen
+		return null; // Snapshot must never flip the search
 	}
 }
 
-/** Pfad zum neuesten gespeicherten HTML-Snapshot (Query-spezifisch oder global). */
+/** Path to the newest stored HTML snapshot (query-specific or global). */
 export async function latestSnapshotHtml(query?: string): Promise<string | null> {
 	try {
 		if (query) {
@@ -154,7 +154,7 @@ export async function latestSnapshotHtml(query?: string): Promise<string | null>
 			const stamps = await listStamps(dir);
 			if (stamps.length) return path.join(dir, `${stamps[stamps.length - 1]}.html`);
 		}
-		// Global: neuester Snapshot über alle Slugs hinweg.
+			// Global: newest snapshot across all slugs.
 		const slugs = await fs.readdir(CACHE_DIR);
 		let best: { p: string; stamp: string } | null = null;
 		for (const slug of slugs) {
@@ -171,9 +171,9 @@ export async function latestSnapshotHtml(query?: string): Promise<string | null>
 }
 
 /**
- * Cached SearchResponse für eine Query laden, wenn nicht älter als maxAgeMs.
- * maxAgeMs = 0 oder fehlt → kein Cache-Lesezugriff (nur Speichern).
- * Bei einem Treffer wird der Slug per touchDirLRU nach vorne geschoben.
+  * Load a cached SearchResponse for a query if not older than maxAgeMs.
+  * maxAgeMs = 0 or missing → no cache read (only save).
+  * On a hit the slug is pushed to the front via touchDirLRU.
  */
 export async function loadCachedResponse(
 	query: string,
@@ -181,7 +181,7 @@ export async function loadCachedResponse(
 ): Promise<SearchResponse | null> {
 	if (maxAgeMs <= 0) return null;
 	try {
-		// Neuester Stamp zuerst; ist er zu alt, ist nichts Älteres frischer.
+			// Newest stamp first; if it is too old, nothing older is fresher.
 		const jsonPath = await latestResponseJson(query);
 		if (!jsonPath) return null;
 		const dir = path.dirname(jsonPath);
@@ -189,7 +189,7 @@ export async function loadCachedResponse(
 		const response = JSON.parse(raw) as SearchResponse;
 		const age = Date.now() - Date.parse(response.searchedAt);
 		if (Number.isFinite(age) && age >= 0 && age <= maxAgeMs) {
-			void touchDir(dir); // LRU-Touch bei Cache-Treffer
+			void touchDir(dir); // LRU touch on cache hit
 			return response;
 		}
 		return null;
@@ -199,26 +199,26 @@ export async function loadCachedResponse(
 }
 
 /**
- * Cache-Hit-Antwortpfad (S2/V2, aus googleSearch() herausgezogen —
- * reine Code-Verschiebung): der gesamte Antwort-Block bei Cache-Treffer
- * — Slice auf numResults, Glättung + Tracker-SingleShot "cache".
- * Ort-Begründung: die Cache-Seite besitzt den Cache-Antwort-Pfad;
- * persist → status ist die bestehende Import-Richtung (kein Zyklus;
- * status.ts importiert nur types, PhaseTracker nur als Typ).
+  * Cache-hit answer path (S2/V2, extracted from googleSearch() —
+  * pure code move): the entire answer block on a cache hit
+  * — slice to numResults, smoothing + tracker single-shot "cache".
+  * Location rationale: the cache side owns the cache answer path;
+  * persist → status is the existing import direction (no cycle;
+  * status.ts imports only types, PhaseTracker only as type).
  *
- * Cache-Treffer (L1): eigene Wall-Time + Einzel-Phase "cache".
- * Cache-Hit-Honesty (Q2): der Snapshot trägt den Status vom
- * Suchzeitpunkt — ein späteres Deferred-Upgrade (upgradeSnapshot) kann
- * ihn nur GEGEN „degraded" geglättet haben. Reine deferred-Notes sind
- * Info-Notes (Q2-Status-Semantik): level "ok" bleibt "ok"; ein
- * "degraded" ohne echte Teilausfall-Note wird geglättet. KEIN
- * Nachladen im Hotpath. Dasselbe gilt für die engines-Sektionen
- * (upgradeSnapshot glättet nur den Top-Level-Status) — Sektions-
- * Status mitglätten, sonst steht in engines.google womöglich
- * "degraded" bei deferred-only.
- * exactOptionalPropertyTypes: status/engines nur mitschreiben, wenn
- * der Snapshot überhaupt welches trägt (alte Snapshots: Feld fehlt →
- * Consumer behandelt es wie bisher, kein Glätten nötig).
+  * Cache hit (L1): own wall time + single phase "cache".
+  * Cache-hit honesty (Q2): the snapshot carries the status from
+  * search time — a later deferred upgrade (upgradeSnapshot) can only
+  * have smoothed it TOWARDS „degraded". Pure deferred notes are
+  * info notes (Q2 status semantics): level "ok" stays "ok"; a
+  * "degraded" without a real partial-failure note is smoothed. NO
+  * reload on the hotpath. The same applies to the engines sections
+  * (upgradeSnapshot smooths only the top-level status) — smooth the
+  * section status along, otherwise engines.google might still show
+  * "degraded" on deferred-only.
+  * exactOptionalPropertyTypes: write status/engines only if the
+  * snapshot carries any at all (old snapshots: field missing →
+  * consumer treats it as before, no smoothing needed).
  */
 export function cacheHitResponse(
 	cached: SearchResponse,
@@ -240,14 +240,14 @@ export function cacheHitResponse(
 }
 
 /**
- * Neuestes Response-JSON für eine Query finden (Pfad, nicht Inhalt).
- * null, wenn kein Snapshot existiert. loadCachedResponse nutzt dasselbe
- * Schema (dirFor + listStamps, jüngster Stamp zuerst).
+  * Find the newest response JSON for a query (path, not content).
+  * null if no snapshot exists. loadCachedResponse uses the same
+  * schema (dirFor + listStamps, newest stamp first).
  *
- * Exportiert (S7), damit Runner wie tools/validate-bundesliga.ts den
- * Snapshot-Pfad einer Suche per Query-Slug im Cache-Verzeichnis auflösen
- * können — ohne dass der Pfad durch SearchResponse/Response durchgereicht
- * werden müsste (post-deferred-Analyse nach waitForDeferredResolutions).
+  * Exported (S7) so runners like tools/validate-bundesliga.ts can
+  * resolve the snapshot path of a search by query slug in the cache
+  * directory — without the path having to be passed through
+  * SearchResponse/Response (post-deferred analysis after waitForDeferredResolutions).
  */
 export async function latestResponseJson(query: string): Promise<string | null> {
 	try {
@@ -272,41 +272,41 @@ export async function latestResponseJson(query: string): Promise<string | null> 
 }
 
 /**
- * Status-Notes, die von (nicht/aufgelöst-en) /goto-Tokens handeln.
- * Filter für den upgradeSnapshot()-Note-Korrekturen (grobe Teilmengen-
- * Prüfung: matcht sowohl die deferred-Info-Notes als auch die
- * unresolved-Notes — BEIDE werden nach dem Upgrade rausgesiebt und
- * ggf. neu geschrieben). Verwandt, aber bewusst LOKAL: das ist ein
- * anderes Muster als das SSOT-GOTO_DEFERRED_NOTE_RE in status.ts
- * (das matcht NUR die exakte deferred-Note; see dort).
+  * Status notes that concern (un-/resolved) /goto tokens.
+  * Filter for the upgradeSnapshot() note corrections (coarse subset
+  * check: matches both the deferred info notes and the
+  * unresolved notes — BOTH are sieved out after the upgrade and
+  * possibly rewritten). Related, but deliberately LOCAL: this is a
+  * different pattern than the SSOT GOTO_DEFERRED_NOTE_RE in status.ts
+  * (that one matches ONLY the exact deferred note; see there).
  */
 const GOTO_NOTE_RE = /\/goto|deferred/i;
 
-// Q2-Status-Semantik (Notes → Level, deferred-only bleibt "ok") lebt
-// seit S1 in src/status.ts (SSOT, classifyStatus) — hier nur noch der
-// Aufruf im upgradeSnapshot()-Glättungs-Pfad.
+// Q2 status semantics (notes → level, deferred-only stays "ok") lives
+// since S1 in src/status.ts (SSOT, classifyStatus) — here only the
+// call in the upgradeSnapshot() smoothing path remains.
 
 /**
- * Cacheden Snapshot nach der /goto-Auflösung nachrüsten (Deferred-Upgrade):
- *  - hat ein Result ein `gotoHref`, das in `resolutions` (href → Ziel-URL)
- *    vorkommt → `url` auf die Ziel-URL setzen, `resolvedVia = "goto"`
- *  - Status-Notes korrigieren: /goto-Notes ("N /goto-URL(s) nicht
- *    auflösbar" / "deferred") entfernen bzw. mit der restlichen
- *    Unresolved-Anzahl neu schreiben; `status.level` von "degraded"
- *    zurück auf "ok", wenn keine Notes mehr übrig sind
- *  - Q2-Cache-Hit-Honesty (Befund): war der Level "degraded" und
- *    tragen ÜBERLEBENDE Notes ausschließlich reine Deferred-Info-
- *    Notes, wird der Level ebenfalls auf "ok" geglättet (deferred-
- *    only = Info, keine echte Teilausfall-Note) — Notes bleiben
- *    erhalten, nur der Level ändert sich. KEIN Nachladen im Hotpath.
- *  - mit 2-Space-JSON zurückschreiben (wie saveSnapshot)
+  * Retrofit the cached snapshot after the /goto resolution (deferred upgrade):
+  *  - if a result has a `gotoHref` that occurs in `resolutions` (href → target URL)
+  *    → set `url` to the target URL, `resolvedVia = "goto"`
+  *  - correct status notes: remove /goto notes ("N /goto-URL(s) nicht
+  *    auflösbar" / "deferred") or rewrite them with the remaining
+  *    unresolved count; `status.level` back from "degraded"
+  *    to "ok" when no notes are left
+  *  - Q2 cache-hit honesty (finding): was the level "degraded" and
+  *    do SURVIVING notes carry exclusively pure deferred info
+  *    notes, the level is smoothed to "ok" as well (deferred-
+  *    only = info, no real partial-failure note) — notes stay,
+  *    only the level changes. NO reload on the hotpath.
+  *  - write back with 2-space JSON (like saveSnapshot)
  *
- * Darf nie kippen: Leseparse-/Schreibfehler werden geschluckt (null).
+  * Must never flip: read-parse/write errors are swallowed (null).
  *
- * @param jsonPath    Pfad zum Snapshot-Response-JSON
- * @param resolutions href → aufgelöste Ziel-URL (Map oder Record)
- * @param options     `touch`: LRU-Touch des Slug-Verzeichnisses (Standard true)
- * @returns Anzahl upgegradeter Results (null bei Lesefehler)
+  * @param jsonPath    path to the snapshot response JSON
+  * @param resolutions href → resolved target URL (map or record)
+  * @param options     `touch`: LRU touch of the slug directory (default true)
+  * @returns number of upgraded results (null on read error)
  */
 export async function upgradeSnapshot(
 	jsonPath: string,
@@ -321,7 +321,7 @@ export async function upgradeSnapshot(
 		const raw = await fs.readFile(jsonPath, "utf8");
 		const response = JSON.parse(raw) as SearchResponse;
 
-		// 1) Results aufrüsten: gotoHref → Ziel-URL + resolvedVia "goto".
+			// 1) Upgrade results: gotoHref → target URL + resolvedVia "goto".
 		let upgraded = 0;
 		for (const r of response.results) {
 			const target = r.gotoHref ? map.get(r.gotoHref) : undefined;
@@ -332,13 +332,13 @@ export async function upgradeSnapshot(
 			}
 		}
 
-		// 2) Status-Notes korrigieren.
+			// 2) Correct status notes.
 		const status = response.status;
 		if (status && Array.isArray(status.notes)) {
 			const hadGotoNotes = status.notes.some((n) => GOTO_NOTE_RE.test(n));
 			if (hadGotoNotes) {
-				// Restlich unverlösbare /goto-Hrefs: gotoHref gesetzt, aber
-				// nicht in der Auflösungs-Map.
+							// Remaining unresolvable /goto hrefs: gotoHref set, but
+							// not in the resolution map.
 				const unresolved = response.results.filter(
 					(r) => r.gotoHref && !map.has(r.gotoHref),
 				).length;
@@ -349,24 +349,24 @@ export async function upgradeSnapshot(
 					);
 				}
 			}
-			// "degraded" zurück auf "ok", wenn keine Notes mehr übrig sind;
-			// Q2: zusätzlich, wenn nur reine Deferred-Info-Notes übrig sind
-			// (SSOT: status.ts classifyStatus).
+					// "degraded" back to "ok" when no notes are left;
+					// Q2: additionally when only pure deferred info notes remain
+					// (SSOT: status.ts classifyStatus).
 			status.level = classifyStatus(status.notes);
 		}
 
-		// 3) Zurückschreiben (2-Space-JSON wie saveSnapshot).
+			// 3) Write back (2-space JSON like saveSnapshot).
 		await fs.writeFile(jsonPath, JSON.stringify(response, null, 2), "utf8");
 		if (options.touch !== false) void touchDir(path.dirname(jsonPath));
 		return { upgraded };
 	} catch {
-		return null; // Upgrade darf nie kippen
+		return null; // Upgrade must never flip
 	}
 }
 
 /**
- * Cache komplett zurücksetzen: löscht .cache/google vollständig.
- * Gibt die Anzahl entfernter Query-Slugs zurück.
+  * Reset the cache completely: deletes .cache/google entirely.
+  * Returns the number of removed query slugs.
  */
 export async function clearCache(): Promise<number> {
 	const slugs = await listSlugDirs();
@@ -374,7 +374,7 @@ export async function clearCache(): Promise<number> {
 	return slugs.length;
 }
 
-/** Stats für den Cache: alle Slugs mit letztem Zugriff und Snapshot-Anzahl. */
+/** Stats for the cache: all slugs with last access and snapshot count. */
 export async function cacheStats(): Promise<
 	{ slug: string; lastUsed: string; snapshots: number; maxAgeMs: number | null }[]
 > {
@@ -389,7 +389,7 @@ export async function cacheStats(): Promise<
 		const dir = path.join(CACHE_DIR, slug);
 		const st = await fs.stat(dir);
 		const stamps = await listStamps(dir);
-		// Jüngstes Response-JSON bestimmen (Alter gegenüber jetzt).
+			// Determine the newest response JSON (age against now).
 		let maxAgeMs: number | null = null;
 		for (let i = stamps.length - 1; i >= 0; i--) {
 			try {
@@ -397,7 +397,7 @@ export async function cacheStats(): Promise<
 				const ts = Date.parse((JSON.parse(raw) as SearchResponse).searchedAt);
 				if (Number.isFinite(ts)) maxAgeMs = Date.now() - ts;
 			} catch {
-				/* kaputtes JSON ignorieren */
+							/* ignore broken JSON */
 			}
 			if (maxAgeMs !== null) break;
 		}

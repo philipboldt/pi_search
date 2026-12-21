@@ -9,182 +9,182 @@ import type { BingParseResult, BingParseStats, BingResult, TimeRange } from "./t
 import type { Page } from "playwright";
 
 /**
- * Bing-Websuche (dritte Engine, Schritt A3 aus plan-bing-ddg-ai.md).
+  * Bing web search (third engine, step A3 of plan-bing-ddg-ai.md).
  *
- * Nahezu 1:1 das DDG-Muster (src/duckduckgo.ts): eigene Page im (warmen)
- * Broker-Context via newPage() → Direkt-URL mit goto → waitForSelector
- * (natürliches Cap, Timeout ≠ Fehler) → page.evaluate(extractBingSerp) →
- * Mapping auf BingResult[] → page.close() IMMER im finally +
- * scheduleIdleClose().
+  * Nearly 1:1 the DDG pattern (src/duckduckgo.ts): own page in the (warm)
+  * broker context via newPage() → direct URL with goto → waitForSelector
+  * (natural cap, timeout ≠ error) → page.evaluate(extractBingSerp) →
+  * mapping to BingResult[] → page.close() ALWAYS in finally +
+  * scheduleIdleClose().
  *
- * Quelle: `https://www.bing.com/search?q=<query>` — DOM-SERP mit 10×
- * `li.b_algo`-Blöcken. Markup-Befunde, URL-Decode (ck/a-Wrapper) und
- * Ad-Marker stehen in src/bingDom.ts; hier geht es nur um die
- * Navigationsteil (Befunde: test-artifacts/probe-bing.md):
+  * Source: `https://www.bing.com/search?q=<query>` — DOM SERP with 10×
+  * `li.b_algo` blocks. Markup findings, URL decode (ck/a wrapper) and
+  * ad markers live in src/bingDom.ts; here only the navigation part
+  * (findings: test-artifacts/probe-bing.md):
  *
- *  - **Direkt-URL als Primärpfad** (Bing braucht kein Tippen, wie Google
- *    im balanced-Modus): `q` + `count=30` + `mkt`/`setlang` + optional
- *    `filters`.
- *  - **`count=30` IMMER mitsetzen** (A0-Befund §5.2/§7): der Param ist
- *    KEINE Seitenlängen-Steuerung (stets 10 Treffer), sondern der
- *    deterministische Cloudflare-Turnstile-Bypass — Plain-`?q=…`-URLs
- *    landen manchmal im „Noch ein letzter Schritt"-Interstitial,
- *    `count=`-URLs laufen deterministisch durch (~0.2–0.4 s).
- *  - **`mkt`/`setlang` aus `language`** (A0-Befund §7, Ableitung wie
- *    glFromHl(), nur einfacher): "de" → mkt=de-DE + setlang=de,
- *    "en" → mkt=en-US + setlang=en; bereits regionalisiert ("de-AT") →
- *    1:1 übernommen (Sprache klein, Region groß).
- *  - **Zeitfilter** `filters=ex1:"…"` (A0-Befund §6, über die Toolbar-
- *    Links von #b_tween live verifiziert): day→ez1, week→ez2,
- *    month→ez3, year→ez5_<von>_<bis> (Bing-interne Tages-Indizes =
- *    Unix-Tage; die Probe am 2026-12-20 lieferte ez5_20442_20807 =
- *    [heute-365, heute]). Underscore-Formen und die qft-Legacy-Form
- *    werden von Bing ignoriert → verworfen. Unbekannte Werte →
- *    KEIN Filter (Google-Default-Regel). Wirkung auf die organischen
- *    Top-Titel ist nachweislich schwach (Befund §6) — mitführen, aber
- *    nicht auf sichtbare Ergebnis-Veränderung wetten.
- *  - **Consent-Guard** (A0-Befund §5.1): der bnp-Cookie-Banner erscheint
- *    nur bei der ERSTEN Navigation der Browser-Session und persistiert
- *    danach — kein Zwang zum Klick, aber handleConsentPage() aus
- *    browser.ts ist der billige Guard und läuft als No-op, wenn kein
- *    Banner sichtbar ist. Die größere Hürde ist Turnstile (§5.2), die
- *    löst `count=` — nicht Consent-Handling.
+  *  - **Direct URL as primary path** (Bing needs no typing, like Google
+  *    in balanced mode): `q` + `count=30` + `mkt`/`setlang` + optional
+  *    `filters`.
+  *  - **`count=30` ALWAYS included** (A0 finding §5.2/§7): the param is
+  *    NOT a page-length control (always 10 hits), but the
+  *    deterministic Cloudflare-Turnstile bypass — plain `?q=…` URLs
+  *    sometimes land in the „Noch ein letzter Schritt" interstitial,
+  *    `count=` URLs run through deterministically (~0.2–0.4 s).
+  *  - **`mkt`/`setlang` from `language`** (A0 finding §7, derivation like
+  *    glFromHl(), but simpler): "de" → mkt=de-DE + setlang=de,
+  *    "en" → mkt=en-US + setlang=en; already regionalized ("de-AT") →
+  *    carried over 1:1 (language lowercase, region uppercase).
+  *  - **Time filter** `filters=ex1:"…"` (A0 finding §6, verified live
+  *    via the toolbar links from #b_tween): day→ez1, week→ez2,
+  *    month→ez3, year→ez5_<from>_<to> (Bing-internal day indices =
+  *    Unix days; the probe on 2026-12-20 delivered ez5_20442_20807 =
+  *    [today-365, today]). Underscore forms and the qft legacy form
+  *    are ignored by Bing → discarded. Unknown values →
+  *    NO filter (Google default rule). Effect on the organic
+  *    top titles is demonstrably weak (finding §6) — carry along, but
+  *    don't bet on a visible result change.
+  *  - **Consent guard** (A0 finding §5.1): the bnp cookie banner appears
+  *    only on the FIRST navigation of the browser session and persists
+  *    afterwards — no forced click, but handleConsentPage() from
+  *    browser.ts is the cheap guard and runs as a no-op when no
+  *    banner is visible. The bigger hurdle is Turnstile (§5.2), which
+  *    `count=` solves — not consent handling.
  *
- * Graceful Degrade statt Wurf (Spiegel DDG): Turnstile-Wall / Layout-
- * Drift liefern keine `li.b_algo`-Blöcke → der Kernel meldet canary
- * "drift" mit 0 Treffern als TEILERGEBNIS; ein Navigation-Timeout unter
- * geteilter Deadline (Rest-Budget-AbortSignal) liefert ebenso ein
- * Teilergebnis statt eines Wurfs. Ein User-Signal-Abbruch dagegen fliegt
- * durch. A4/Extension verdrahtet die Engine-Sektion (degraded-Note bei
- * canary=drift oder 0 Treffern); der Runner meldet die nackten Notes.
+  * Graceful degrade instead of throw (mirror of DDG): Turnstile wall / layout
+  * drift deliver no `li.b_algo` blocks → the kernel reports canary
+  * "drift" with 0 hits as a PARTIAL RESULT; a navigation timeout under
+  * shared deadline (remaining-budget AbortSignal) likewise delivers a
+  * partial result instead of a throw. A user-signal abort instead flies
+  * through. A4/extension wires up the engine section (degraded note at
+  * canary=drift or 0 hits); the runner reports the bare notes.
  *
- * D2-Verdrahtung (Spiegel DDG, src/engines.ts + search.ts):
- *  - `deadline`: geteilte DeadlineController-Instanz aus search.ts
- *    (gemeinsames Absolut-Budget): goto/Selector-Caps klemmen aufs
- *    Rest-Budget; notePhase() meldet überschnittene Phasen für die
- *    cutPhase-Note.
- *  - `tracker`: eigener PhaseTracker — Phasen bing-navigate / bing-wait /
- *    bing-extract landen in der Engine-Sektion (phaseTimings), NICHT im
- *    Top-Level-Timing-Array (Rückwärtskompatibilität der Reports).
- *  - `html`: Roh-HTML der Bing-Seite (vor page.close()) — der Snapshot
- *    wählt es referenz-first aus den Engine-Slots (search.ts).
+  * D2 wiring (mirror of DDG, src/engines.ts + search.ts):
+  *  - `deadline`: shared DeadlineController instance from search.ts
+  *    (common absolute budget): goto/selector caps clamp to the
+  *    remaining budget; notePhase() reports overrun phases for the
+  *    cutPhase note.
+  *  - `tracker`: own PhaseTracker — phases bing-navigate / bing-wait /
+  *    bing-extract land in the engine section (phaseTimings), NOT in the
+  *    top-level timing array (backward compatibility of the reports).
+  *  - `html`: raw HTML of the Bing page (before page.close()) — the
+  *    snapshot picks it reference-first from the engine slots (search.ts).
  *
- * qs=ns-Retry (s3, plan-bing-repair.md D):
- *  - Erkennt der Filler-Guard (src/serp-quality.ts) den SERP-FILL-Zustand
- *    (≤ 1/3 der Top-3-Titel mit Query-Bezug) und liegt die Rest-Deadline
- *    über BING_RETRY_MIN_REMAINING_MS, fährt runBingSerp() EINEN zweiten
- *    Wurf mit `&qs=ns` an der URL auf DERSELBEN Page (einziger in s1
- *    belegter Filler-Killer: Q2/Q3 base=Filler → qs=ns 3/3 relevant).
- *    Max 1 Retry, kein Variant-Cartesian; unter dem Floor (oder zweiter
- *    Wurf weiterhin filler) bleibt die Filler-Note stehen (degraded).
- *  - Der Retry-Status liegt am Response als `qsNsRetry` an ("none" |
- *    "attempted" | "skipped"); die Notes (Retry-Note + Filler-Note mit
- *    Ratio des zweiten Wurfs) baut bingDegradeNotes() in src/search.ts.
- *  - Der Retry läuft INNERHALB eines EngineRuns → der Health-Store sieht
- *    nur das Endergebnis (filler NACH Retry = Failure). Bewusst: ein Run
- *    = eine Bing-Lane-Bewertung (plan-bing-repair.md D).
+  * qs=ns retry (s3, plan-bing-repair.md D):
+  *  - if the filler guard (src/serp-quality.ts) detects the SERP-FILL state
+  *    (≤ 1/3 of the top-3 titles query-related) and the remaining deadline
+  *    sits above BING_RETRY_MIN_REMAINING_MS, runBingSerp() fires ONE
+  *    second run with `&qs=ns` on the URL on THE SAME page (the only
+  *    filler killer proven in s1: Q2/Q3 base=filler → qs=ns 3/3 relevant).
+  *    Max 1 retry, no variant cartesian; below the floor (or a second
+  *    run still filler) the filler note stands (degraded).
+  *  - The retry status sits on the response as `qsNsRetry` ("none" |
+  *    "attempted" | "skipped"); the notes (retry note + filler note with
+  *    ratio of the second run) are built by bingDegradeNotes() in src/search.ts.
+  *  - The retry runs INSIDE one EngineRun → the health store sees
+  *    only the final result (filler AFTER retry = failure). Deliberate: one
+  *    run = one Bing lane grading (plan-bing-repair.md D).
  */
 
-/** Bing-Endpoint (DOM-SERP; s. Modul-Doc + bingDom.ts). */
+/** Bing endpoint (DOM SERP; see module doc + bingDom.ts). */
 const BING_ENDPOINT = "https://www.bing.com/search";
-/** Timeout der Navigation (domcontentloaded; Bing rendert schnell). */
+/** Timeout of the navigation (domcontentloaded; Bing renders fast). */
 const GOTO_TIMEOUT_MS = 20_000;
 /**
- * Natürliches Cap für waitForSelector("li.b_algo") (Spiegel DDG: 10 s —
- * Bing rendert die Trefferblöcke serverseitig im DOM; ein Timeout ist
- * kein Fehler, der Kernel meldet drift/leer).
+  * Natural cap for waitForSelector("li.b_algo") (mirror of DDG: 10 s —
+  * Bing renders the hit blocks server-side in the DOM; a timeout is
+  * no error, the kernel reports drift/empty).
  */
 const RESULT_SELECTOR_CAP_MS = 10_000;
 /**
- * `count`-Param Wert (A0-Befund §5.2/§7): KEIN Seitenlängen-Steuerung
- * (stets 10 Treffer), sondern der deterministische Turnstile-Bypass —
- * jede SERP-URL bekommt ihn immer mit.
+  * `count` param value (A0 finding §5.2/§7): NOT a page-length control
+  * (always 10 hits), but the deterministic Turnstile bypass —
+  * every SERP URL always gets it along.
  */
 const TURNSTILE_BYPASS_COUNT = "30";
 
 /**
- * Rest-Deadline-Floor für den qs=ns-Retry (s3, plan-bing-repair.md D;
- * Muster: PAGE_BUDGET_FLOOR_MS in src/pagination.ts bzw.
- * ASSIST_RETRY_MIN_REMAINING_MS in src/ddgAi.ts): der zweite Wurf braucht
- * goto (≤ 20 s Cap, phasen-gecappt) + Wait + Extract — unter 12 s Rest ist
- * er mehr Risiko als Nutzen → Filler-Note stehen lassen und degraded
- * durchlaufen lassen (plan-bing-repair.md D, Vorschlag 12 s).
+  * Remaining-deadline floor for the qs=ns retry (s3, plan-bing-repair.md D;
+  * pattern: PAGE_BUDGET_FLOOR_MS in src/pagination.ts resp.
+  * ASSIST_RETRY_MIN_REMAINING_MS in src/ddgAi.ts): the second run needs
+  * goto (≤ 20 s cap, phase-capped) + wait + extract — under 12 s remaining
+  * it is more risk than benefit → leave the filler note stand and
+  * run through degraded (plan-bing-repair.md D, suggestion 12 s).
  */
 export const BING_RETRY_MIN_REMAINING_MS = 12_000;
 
 /**
- * Retry-Status des Laufs (am BingSearchResponse, s. bingDegradeNotes()
- * in search.ts): "none" = kein Filler erkannt, "attempted" = Filler
- * erkannt UND qs=ns-Retry gefahren (Treffer stammen ggf. aus dem
- * zweiten Wurf), "skipped" = Filler erkannt, aber Rest-Deadline unter
- * BING_RETRY_MIN_REMAINING_MS (Retry nicht erlaubt).
+  * Retry status of the run (on BingSearchResponse, see bingDegradeNotes()
+  * in search.ts): "none" = no filler detected, "attempted" = filler
+  * detected AND qs=ns retry fired (hits may come from the second
+  * run), "skipped" = filler detected, but remaining deadline under
+  * BING_RETRY_MIN_REMAINING_MS (retry not allowed).
  */
 export type BingQsNsRetry = "none" | "attempted" | "skipped";
 
 export interface BingSearchOptions {
-	/** Die Suchanfrage. */
+		/** The search query. */
 	query: string;
-	/** Maximale Anzahl Treffer (1–10, Standard 10; Bing liefert 10/Page). */
+		/** Maximum number of hits (1–10, default 10; Bing delivers 10/page). */
 	numResults?: number;
 	/**
-	 * Sprach-/Regions-Parameter (Spiegel SearchOptions.language, z. B.
-	 * "de", "en", "de-AT") → `mkt`/`setlang` (A0-Befund §7). Standard "de".
+	  * Language/region parameter (mirror of SearchOptions.language, e.g.
+	  * "de", "en", "de-AT") → `mkt`/`setlang` (A0 finding §7). Default "de".
 	 */
 	language?: string;
 	/**
-	 * Zeitfilter → `filters=ex1:"ez…"`-Mapping (A0-Befund §6);
-	 * unbekannt/weggelassen → kein Filter.
+	  * Time filter → `filters=ex1:"ez…"` mapping (A0 finding §6);
+	  * unknown/omitted → no filter.
 	 */
 	timeRange?: TimeRange;
-	/** Abbruch-Signal (z. B. Pi-Tool-Abbruch via Esc). */
+		/** Abort signal (e.g. Pi tool abort via Esc). */
 	signal?: AbortSignal;
-	/** Fortschritts-Callback für die Tool-UI. */
+		/** Progress callback for the tool UI. */
 	onProgress?: (message: string) => void;
 	/**
-	 * Hard Deadline (D2): geteilte DeadlineController-Instanz aus search.ts
-	 * (gemeinsames Absolut-Budget). goto/Selector-Caps klemmen aufs
-	 * Rest-Budget; läuft die Deadline in goto/warten über, kommt ein
-	 * TEILERGEBNIS (0 Treffer, canary drift) statt eines Wurfs — ein
-	 * User-Signal-Abbruch dagegen fliegt durch.
+	  * Hard deadline (D2): shared DeadlineController instance from search.ts
+	  * (common absolute budget). goto/selector caps clamp to the
+	  * remaining budget; if the deadline overruns in goto/wait, a
+	  * PARTIAL RESULT (0 hits, canary drift) comes instead of a throw — a
+	  * user-signal abort instead flies through.
 	 */
 	deadline?: DeadlineController;
 	/**
-	 * Phase-Tracker (D2): verzeichnet bing-navigate / bing-wait /
-	 * bing-extract in der Engine-Sektion (phaseTimings). Fehlt → kein
-	 * Profiling.
+	  * Phase tracker (D2): records bing-navigate / bing-wait /
+	  * bing-extract in the engine section (phaseTimings). Missing → no
+	  * profiling.
 	 */
 	tracker?: PhaseTracker;
 }
 
-/** Ergebnis einer Bing-Suche (A3-Form; search.ts bettet sie in eine EngineSearchSection ein). */
+/** Result of a Bing search (A3 form; search.ts embeds it into an EngineSearchSection). */
 export interface BingSearchResponse {
-	/** Treffer, positioniert und auf numResults gecappt. */
+	/** Hits, positioned and capped to numResults. */
 	results: BingResult[];
-	/** Selector-Canary der Extraktion ("ok" | "drift"; s. BingParseStats). */
+	/** Selector canary of the extraction ("ok" | "drift"; see BingParseStats). */
 	canary: BingParseStats["canary"];
-	/** Diagnose-Zähler der DOM-Extraktion (entries/dropped/ads/canary). */
+	/** Diagnostics counters of the DOM extraction (entries/dropped/ads/canary). */
 	stats: BingParseStats;
 	/**
-	 * qs=ns-Retry-Status (s3): "none" | "attempted" | "skipped"
-	 * (s. BingQsNsRetry). Treffer/Canary/HTML stammen bei "attempted"
-	 * aus dem ZWEITEN Wurf (sofern der nicht deadline-abgeschnitten war).
+	  * qs=ns retry status (s3): "none" | "attempted" | "skipped"
+	  * (see BingQsNsRetry). Hits/canary/HTML come, for "attempted", from the
+	  * SECOND run (unless it was cut off by the deadline).
 	 */
 	qsNsRetry: BingQsNsRetry;
-	/** Wall-Time des Laufs in Millisekunden. */
+		/** Wall time of the run in milliseconds. */
 	wallMs: number;
 	/**
-	 * Roh-HTML der Bing-Seite (vor page.close()). Leer beim
-	 * Deadline-Teilergebnis (Navigation wurde abgebrochen).
+	  * Raw HTML of the Bing page (before page.close()). Empty on the
+	  * deadline partial result (navigation was aborted).
 	 */
 	html: string;
 }
 
 /**
- * Sprach-/Regions-Parameter für Bing ableiten (A0-Befund §7, Muster
- * glFromHl() aus navigate.ts, aber einfach): bereits regionalisiertes
- * `language` ("de-AT") → 1:1 (Sprache klein, Region groß); reiner
- * Sprachcode → Default-Region ("de"→DE, "en"→US, sonst Regionen-Code
- * = Sprachcode in Großbuchstaben — Bing interpretiert kulant).
+  * Derive the language/region parameter for Bing (A0 finding §7, pattern
+  * glFromHl() from navigate.ts, but simpler): already regionalized
+  * `language` ("de-AT") → 1:1 (language lowercase, region uppercase); pure
+  * language code → default region ("de"→DE, "en"→US, otherwise region
+  * code = language code in uppercase — Bing interprets indulgently).
  */
 export function bingMktFromLanguage(
 	language: string,
@@ -201,13 +201,13 @@ export function bingMktFromLanguage(
 }
 
 /**
- * timeRange → Bing-`filters`-Wert (A0-Befund §6, über die Toolbar-Links
- * von #b_tween live verifiziert): day→ez1, week→ez2, month→ez3,
- * year→ez5_<von>_<bis> mit Bing-internen Tages-Indizes (= Unix-Tage ab
- * 1970-01-01; die Probe am 2026-12-20 lieferte ez5_20442_20807 =
- * [heute-365, heute]). Laufzeit-Unbekanntes (z. B. roheinput) →
- * undefined → der Aufrufer hängt KEINEN filters-Param an
- * (Google-Default-Regel, Spiegel timeRangeToTbs()).
+  * timeRange → Bing `filters` value (A0 finding §6, verified live via the
+  * toolbar links from #b_tween): day→ez1, week→ez2, month→ez3,
+  * year→ez5_<from>_<to> with Bing-internal day indices (= Unix days from
+  * 1970-01-01; the probe on 2026-12-20 delivered ez5_20442_20807 =
+  * [today-365, today]). Unknown at runtime (e.g. raw input) →
+  * undefined → the caller attaches NO filters param
+  * (Google default rule, mirror of timeRangeToTbs()).
  */
 export function bingTimeRangeFilter(
 	timeRange: TimeRange | undefined,
@@ -229,19 +229,19 @@ export function bingTimeRangeFilter(
 }
 
 /**
- * Bing-SERP-Direkt-URL bauen (Spiegel buildSearchUrl() aus navigate.ts):
- * q + count=30 (Turnstile-Bypass, A0-Befund §5.2) + mkt/setlang aus
- * language + optional filters aus timeRange. Bewusst www.bing.com
- * (nicht bing.de) — ein Konsultations-Endpoint wie bei Google.
+  * Build the Bing SERP direct URL (mirror of buildSearchUrl() from navigate.ts):
+  * q + count=30 (Turnstile bypass, A0 finding §5.2) + mkt/setlang from
+  * language + optional filters from timeRange. Deliberately www.bing.com
+  * (not bing.de) — an indulgent endpoint like Google's.
  */
 export function buildBingUrl(
 	query: string,
-	// `| undefined` explizit: exactOptionalPropertyTypes — der Runner
-	// reicht opts.language/opts.timeRange direkt durch.
+		// `| undefined` explicitly: exactOptionalPropertyTypes — the runner
+		// passes opts.language/opts.timeRange straight through.
 	opts: {
 		language?: string | undefined;
 		timeRange?: TimeRange | undefined;
-		/** Retry-Variante (s3): `&qs=ns` anhängen (einziger belegter Filler-Killer). */
+			/** Retry variant (s3): append `&qs=ns` (the only proven filler killer). */
 		qsNs?: boolean | undefined;
 	} = {},
 ): string {
@@ -256,13 +256,13 @@ export function buildBingUrl(
 }
 
 /**
- * Retry-Entscheidung (s3, plan-bing-repair.md D): Filler-Erkennung über
- * den Guard (serpRelevance) + Budget-Gate für den qs=ns-Retry.
+  * Retry decision (s3, plan-bing-repair.md D): filler detection via the
+  * guard (serpRelevance) + budget gate for the qs=ns retry.
  *
- * `remainingMs` = Rest-Budget der geteilten Deadline; undefined =
- * Direct-Call ohne D2 → festes Budget, Retry erlaubt (plan-bing-repair.md
- * D). Unter dem Floor wird "skipped" — der Aufrufer lässt die Filler-Note
- * stehen (degraded durchlaufen).
+  * `remainingMs` = remaining budget of the shared deadline; undefined =
+  * direct call without D2 → fixed budget, retry allowed (plan-bing-repair.md
+  * D). Below the floor → "skipped" — the caller lets the filler note
+  * stand (runs through degraded).
  */
 export function bingQsNsRetryDecision(
 	query: string,
@@ -270,15 +270,15 @@ export function bingQsNsRetryDecision(
 	remainingMs: number | undefined,
 ): BingQsNsRetry {
 	const rel = serpRelevance(query, titles);
-	// Nicht-Filler (oder nicht urteilbar) → kein Retry nötig:
+		// Not filler (or not judgeable) → no retry needed:
 	if (!rel.judgeable || rel.hits * 3 > rel.checked) return "none";
 	if (remainingMs === undefined) return "attempted";
 	return remainingMs >= BING_RETRY_MIN_REMAINING_MS ? "attempted" : "skipped";
 }
 
 /**
- * Ergebnis eines Lade+Extraktions-Wurfs auf einer Page (kein wallMs —
- * die Wall-Time gehört zum Lauf, nicht zum Wurf).
+  * Result of a load+extraction run on a page (no wallMs —
+  * the wall time belongs to the run, not to the throw).
  */
 interface BingSerpAttempt {
 	results: BingResult[];
@@ -288,15 +288,15 @@ interface BingSerpAttempt {
 }
 
 /**
- * Ein Lade+Extraktions-Wurf auf der GEGEBENEN Page: goto → Consent-Guard
- * → Selector-Wait → Kernel → content(). Semantik je Wurf (Spiegel des
- * bisherigen Einzelpfads): ein User-Signal-Abbruch fliegt durch; eine
- * Deadline-Überschreitung in goto liefert undefined (Teilergebnis: die
- * Seite kam gar nicht erst an), in Wait/Extract ein Teilergebnis mit
- * drift/0 Treffern (Teilergebnis schlägt Wurf, wie in search.ts).
+  * One load+extraction run on the GIVEN page: goto → consent guard
+  * → selector wait → kernel → content(). Per-throw semantics (mirror of
+  * the previous single path): a user-signal abort flies through; a
+  * deadline overrun in goto delivers undefined (partial result: the
+  * page never even arrived), in wait/extract a partial result with
+  * drift/0 hits (partial result beats throw, as in search.ts).
  *
- * Der qs=ns-Retry (s3) ruft dieselbe Funktion mit der Variant-URL auf —
- * gleicher Page-Typ, gleiche Graceful-Degrade-Regeln.
+  * The qs=ns retry (s3) calls the same function with the variant URL —
+  * same page type, same graceful-degrade rules.
  */
 async function loadBingSerpAttempt(
 	page: Page,
@@ -305,20 +305,20 @@ async function loadBingSerpAttempt(
 	numResults: number,
 	step: (message: string) => void,
 ): Promise<BingSerpAttempt | undefined> {
-	/** Phase beenden + an die Deadline melden (capped-Flag fürs Timing). */
+		/** End phase + report to the deadline (capped flag for the timing). */
 	const endPhase = (name: string, capped: boolean): void => {
 		opts.tracker?.end(name, capped);
 		opts.deadline?.notePhase(name);
 	};
 
 	step("Bing: Seite öffnen…");
-	// User-Signal + Rest-Budget-Deadline als EIN Signal verkettet
-	// (combinedSignal() aus runtime.ts — dieselbe Verkettung wie DDG):
-	// raceAbort() bricht bei beidem; der Catch unten unterscheidet.
+	// User signal + remaining-budget deadline chained as ONE signal
+	// (combinedSignal() from runtime.ts — same chaining as DDG):
+	// raceAbort() breaks on both; the catch below distinguishes.
 	const signal = combinedSignal(opts.signal, opts.deadline);
 
-	// Phase bing-navigate: Cap aufs Rest-Budget; Deadline-Überschreitung
-	// → TEILERGEBNIS (die Seite kam gar nicht erst an), User-Abbruch fliegt.
+	// Phase bing-navigate: cap to the remaining budget; deadline overrun
+	// → PARTIAL RESULT (the page never even arrived), user abort flies through.
 	opts.tracker?.start();
 	const gotoCap = opts.deadline ? opts.deadline.phaseCap(GOTO_TIMEOUT_MS) : GOTO_TIMEOUT_MS;
 	try {
@@ -333,15 +333,15 @@ async function loadBingSerpAttempt(
 	}
 	endPhase("bing-navigate", gotoCap < GOTO_TIMEOUT_MS);
 
-	// Consent-Guard (A0-Befund §5.1): der bnp-Cookie-Banner erscheint nur
-	// bei der ersten Navigation der Session und persistiert danach —
-	// handleConsentPage() ist der billige Guard (No-op ohne Banner; die
-	// Selector-Liste deckt die bnp-Buttons via Text/aria-label ab).
+	// Consent guard (A0 finding §5.1): the bnp cookie banner appears only
+	// on the first navigation of the session and persists afterwards —
+	// handleConsentPage() is the cheap guard (no-op without banner; the
+	// selector list covers the bnp buttons via text/aria-label).
 	await handleConsentPage(page);
 
-	// Phase bing-wait: Selector-Timeout ist kein Fehler (Turnstile-Wall,
-	// leeres SERP, Deadline): der Kernel läuft trotzdem und meldet
-	// drift/leer. Ein Signal-Abbruch dagegen fliegt durch.
+	// Phase bing-wait: selector timeout is no error (Turnstile wall,
+	// empty SERP, deadline): the kernel runs anyway and reports
+	// drift/empty. A signal abort instead flies through.
 	opts.tracker?.start();
 	step("Bing: Treffer abwarten…");
 	const waitCap = opts.deadline ? opts.deadline.phaseCap(RESULT_SELECTOR_CAP_MS) : RESULT_SELECTOR_CAP_MS;
@@ -355,8 +355,8 @@ async function loadBingSerpAttempt(
 	}
 	endPhase("bing-wait", waitCap < RESULT_SELECTOR_CAP_MS);
 
-	// Phase bing-extract: der Kernel läuft auch nach Deadline-Abbruch
-	// WENDESTENS einmal (Teilergebnis schlägt Wurf, wie in search.ts).
+	// Phase bing-extract: the kernel runs even after a deadline abort
+	// AT LEAST once (partial result beats throw, as in search.ts).
 	opts.tracker?.start();
 	step("Bing: Treffer extrahieren…");
 	const parsed: BingParseResult = await page.evaluate(extractBingSerp);
@@ -374,10 +374,10 @@ async function loadBingSerpAttempt(
 }
 
 /**
- * Bing-Suche auf GEGBENER Page: Navigations-/Retry-Orchestrierung ohne
- * newPage()/close()-Schale. Exportiert für die Verdrahtungstests
- * (test/bing-retry.test.ts: injizierte Page + route-Interception — der
- * Broker-Path bleibt bingSearch()).
+  * Bing search on the GIVEN page: navigation/retry orchestration without
+  * newPage()/close() shell. Exported for the wiring tests
+  * (test/bing-retry.test.ts: injected page + route interception — the
+  * broker path stays bingSearch()).
  */
 export async function runBingSerp(
 	page: Page,
@@ -388,9 +388,9 @@ export async function runBingSerp(
 	const numResults = Math.min(Math.max(opts.numResults ?? 10, 1), 10);
 
 	const startedAt = Date.now();
-	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+		/** Report step + check abort (S5/V5: step factory from runtime.ts). */
 	const step = makeStep({ onProgress: opts.onProgress, signal: opts.signal });
-	/** Wall-Time seit Lauf-Start (für alle Rückgabe-Pfade). */
+		/** Wall time since run start (for all return paths). */
 	const wallMs = (): number => Date.now() - startedAt;
 
 	const url = buildBingUrl(trimmed, {
@@ -399,9 +399,9 @@ export async function runBingSerp(
 	});
 	let attempt = await loadBingSerpAttempt(page, url, opts, numResults, step);
 
-	// Filler-Guard + qs=ns-Retry (s3, plan-bing-repair.md D): beim ersten
-	// Wurf nur interessant, wenn er überhaupt ankam (undefined =
-	// Deadline-Teilergebnis der Navigation → drift-Note reicht).
+	// Filler guard + qs=ns retry (s3, plan-bing-repair.md D): interesting
+	// only on the first throw if it arrived at all (undefined =
+	// deadline partial result of the navigation → drift note suffices).
 	let qsNsRetry: BingQsNsRetry = "none";
 	if (attempt !== undefined) {
 		qsNsRetry = bingQsNsRetryDecision(
@@ -417,8 +417,8 @@ export async function runBingSerp(
 				qsNs: true,
 			});
 			const second = await loadBingSerpAttempt(page, retryUrl, opts, numResults, step);
-			// Zweiter Wurf deadline-abgeschnitten (undefined): der erste Wurf
-			// bleibt stehen — Teilergebnis-Semantik gilt je Wurf.
+					// Second throw cut off by the deadline (undefined): the first
+					// throw stands — partial-result semantics apply per throw.
 			if (second !== undefined) attempt = second;
 		}
 	}
@@ -434,9 +434,9 @@ export async function runBingSerp(
 }
 
 /**
- * Bing-Suche: liefert die besten organischen Treffer als positionierte
- * Liste (Ads aussortiert) + Diagnose. Dünne newPage()/close()-Schale um
- * runBingSerp() (Retry-Orchestrierung) + scheduleIdleClose().
+  * Bing search: delivers the best organic hits as a positioned
+  * list (ads filtered out) + diagnostics. Thin newPage()/close() shell
+  * around runBingSerp() (retry orchestration) + scheduleIdleClose().
  */
 export async function bingSearch(
 	opts: BingSearchOptions,

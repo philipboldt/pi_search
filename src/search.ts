@@ -50,71 +50,71 @@ import type {
 	EngineId, EngineSearchSection, SearchOptions, SearchResponse, SearchResult, ParsedSerp,
 } from "./types.js";
 
-/** Default-Gesamtbudget einer Einzel-Suche (L4, Hard Deadline). */
+/** Default total budget of a single search (L4, hard deadline). */
 const DEFAULT_DEADLINE_MS = 15_000;
-/** Natürliches Cap für waitForSelector("#search, #rso") (L4: wird gecappt). */
+/** Natural cap for waitForSelector("#search, #rso") (L4: gets capped). */
 const SERP_SELECTOR_CAP_MS = 20_000;
-/** Wartezeit zwischen Extraktions-Versuchen bei leerem Parse (L2/L4). */
+/** Latency between extraction attempts on empty parse (L2/L4). */
 const EXTRACT_RETRY_MS = 2_500;
 
 /**
- * S4/V4: KEINE Kompat-Re-Exports mehr hier — Lifecycle
- * (registerShutdownHooks/waitForDeferredResolutions/getDeferredStats)
- * lebt in src/lifecycle.ts, die Q2-Status-Re-Exports
- * (GOTO_DEFERRED_NOTE_RE, smoothCacheHitStatus/smoothCacheHitEngines,
- * Response-Form-classifyStatus → classifyStatusResponse) in
- * src/status.ts, das Goto-Mapping-Paket (mapParsedResults/
- * phase1CandidateHrefs/NUM_RESULTS_MAX/GOTO_PHASE1_CAP_MS/
- * GotoResolution) in src/goto.ts — alle Konsumanten waren im Repo und
- * wurden umgestellt (search.ts bleibt reiner Such-Orchestrator).
+  * S4/V4: NO compatibility re-exports here anymore — lifecycle
+  * (registerShutdownHooks/waitForDeferredResolutions/getDeferredStats)
+  * lives in src/lifecycle.ts, the Q2 status re-exports
+  * (GOTO_DEFERRED_NOTE_RE, smoothCacheHitStatus/smoothCacheHitEngines,
+  * Response-form classifyStatus → classifyStatusResponse) in
+  * src/status.ts, the goto-mapping package (mapParsedResults/
+  * phase1CandidateHrefs/NUM_RESULTS_MAX/GOTO_PHASE1_CAP_MS/
+  * GotoResolution) in src/goto.ts — all consumers were in the repo and
+  * got moved over (search.ts stays a pure search orchestrator).
  */
 
-/** Alles, was die einzelnen Such-Phasen gemeinsam brauchen (Durchreich-Objekt). */
+/** Everything the individual search phases share (pass-through object). */
 interface SearchRun {
 	query: string;
 	numResults: number;
 	hl: string;
 	options: SearchOptions;
-	/** Schritt melden + Abbruch prüfen (Pi-Tool-Abbruch via Esc). */
+	/** Report step + check abort (Pi tool abort via Esc). */
 	step: (msg: string) => void;
-	/** Hard Deadline (L4): Rest-Budget, Phase-Caps, cutPhase-Note. */
+	/** Hard deadline (L4): remaining budget, phase caps, cutPhase note. */
 	deadline: DeadlineController;
-	/** Latency-Profiling (L1): Phasen-Array für phaseTimings. */
+	/** Latency profiling (L1): phase array for phaseTimings. */
 	tracker: PhaseTracker;
-	/** Such-Startzeitpunkt (Wall-Time-Basis, L1). */
+	/** Search start time (wall-time basis, L1). */
 	startedAt: number;
 }
 
 /**
- * Google-Websuche: liefert die besten Treffer als JSON-Struktur UND die
- * Zusammenfassung aus der Google-KI-Suche (AI Overview).
- *
- * Orchestrierungs-Flow (Phasen siehe unten, Details in den Fachmodulen):
- *   cache → connect → warmup → [Engine-Läufe parallel, D2] → snapshot
- *   (+ Deferred-Job, fire-and-forget).
- * Engine-Orchestrierung (D2, src/engines.ts): options.engines (Default
- * ["google"]) wird geparst; google + ddg + bing (plan-bing-ddg-ai.md,
- * Bing-Runner registriert in A3) laufen parallel via
- * Promise.allSettled (je eigener Page im selben Broker-Context). Google
- * bleibt Referenz-Engine (top-level results/aiSummary/status + Wurf bei
- * Ausfall); ohne google gilt die Referenz-Regel aus engines.ts
- * referenceEngine(): erstes Element der Engines-Liste. Nicht-Referenz-
- * Ausfall degradiert nur (Status-Note an der Referenz-Sektion).
- * Engine-Phasen (ddg-/bing-Präfix) landen im eigenen Sektions-Array; das
- * Top-Level-Timing-Array bleibt Google-dominiert (Rückwärtskompatibilität
- * der Reports). Deadline-Strategie:
- * EINE geteilte DeadlineController-Instanz (gemeinsames Absolut-Budget —
- * DDG bekommt das Rest-Budget, caps + notePhase), DDG-Tracker ist eigene.
- * Navigations-Strategie (Stealth-Modi, L3) in navigate.ts; Hard
- * Deadline (L4, options.deadlineMs, Default 15 s) in deadline.ts —
- * überschnittene Phase → TEILERGEBNIS mit Status-Note statt Wurf;
- * Latency-Profiling (L1) in phases.ts (phaseTimings/wallTimeMs am
- * Response-Objekt, Messbasis für tools/bench-latency.ts).
- * Kein globaler Lock (S6): jede Suche bekommt eine eigene Page im (warmen)
- * Broker-Context – 18 parallele Suchen = 18 Pages. Den Aufbau (connect/
- * launch) schützt der Connect-Singleton in browser.ts; den Throttle
- * übernimmt der Runner per Stagger. Der Suchlauf hält bewusst keine
- * seiteneits globalen Zustände – alle Lauf-Zustände sind lokale Variablen.
+  * Google web search: returns the best results as a JSON structure plus
+  * the summary from the Google AI search (AI Overview).
+  *
+  * Orchestration flow (phases see below, details in the specialist modules):
+  *   cache → connect → warmup → [engine runs in parallel, D2] → snapshot
+  *   (+ deferred job, fire-and-forget).
+  * Engine orchestration (D2, src/engines.ts): options.engines (default
+  * ["google"]) is parsed; google + ddg + bing (plan-bing-ddg-ai.md,
+  * Bing runner registered in A3) run in parallel via Promise.allSettled
+  * (each with its own page in the same broker context). Google remains
+  * the reference engine (top-level results/aiSummary/status + throw on
+  * failure); without google the reference rule from engines.ts
+  * referenceEngine() applies: first element of the engines list. A
+  * non-reference failure only degrades (status note on the reference
+  * section). Engine phases (ddg-/bing-prefix) land in their own section
+  * array; the top-level timing array stays Google-dominated (backward
+  * compatibility of the reports). Deadline strategy: ONE shared
+  * DeadlineController instance (shared absolute budget — DDG gets the
+  * remaining budget, caps + notePhase), the DDG tracker is its own.
+  * Navigation strategy (stealth modes, L3) in navigate.ts; hard
+  * deadline (L4, options.deadlineMs, default 15 s) in deadline.ts —
+  * an overrun phase → PARTIAL RESULT with a status note instead of a
+  * throw; latency profiling (L1) in phases.ts (phaseTimings/wallTimeMs
+  * on the response object, measurement basis for tools/bench-latency.ts).
+  * No global lock (S6): every search gets its own page in the (warm)
+  * broker context – 18 parallel searches = 18 pages. The setup
+  * (connect/launch) is guarded by the connect singleton in browser.ts;
+  * the throttle is handled by the runner via stagger. The search run
+  * deliberately holds no global state – all run state lives in local variables.
  */
 export async function googleSearch(
 	query: string,
@@ -125,16 +125,16 @@ export async function googleSearch(
 
 	const numResults = Math.min(Math.max(options.numResults ?? 10, 1), NUM_RESULTS_MAX);
 	const hl = options.language ?? "de";
-	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+	/** Report step + check abort (S5/V5: step factory from runtime.ts). */
 	const step = makeStep({ onProgress: options.onProgress, signal: options.signal });
 
 	const startedAt = Date.now();
 	const tracker = new PhaseTracker();
 
-	// Cache: frische gespeicherte Response direkt ausliefern (24 h TTL
-	// Default, 0 = immer frisch; Deep-Links trägt upgradeSnapshot() schon
-	// im JSON mit). Antwort-Pfad (Slice + Glättung + "cache"-Phase):
-	// persist.cacheHitResponse() (S2/V2).
+	// Cache: serve a fresh stored response directly (24 h TTL
+	// default, 0 = always fresh; upgradeSnapshot() already carries
+	// the deep links in the JSON). Response path (slice + smoothing +
+	// "cache" phase): persist.cacheHitResponse() (S2/V2).
 	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
 	if (cached) {
 		step("Aus dem Cache…");
@@ -148,22 +148,22 @@ export async function googleSearch(
 		startedAt,
 	};
 
-	// Engines-Option parsen (D2): Default ["google"]; Duplikate/Unbekanntes
-	// gefiltert; leer nach Filter → Fallback google + Status-Note.
-	// (bing ist seit A1 gültig und seit A3 als Runner registriert.)
+	// Parse the engines option (D2): default ["google"]; duplicates/
+	// unknown values filtered out; empty after filtering → fallback
+	// google + status note. (bing is valid since A1 and registered as a runner since A3.)
 	const enginesParsed = parseEngines(options.engines);
 
-	// Browser-Infrastruktur (connect/warmup) läuft EINMAL vor den Engine-
-	// Läufen — sie gehören zum Top-Level- (Google-)Timing-Array, nicht in
-	// eine Engine-Sektion.
+	// Browser infrastructure (connect/warmup) runs ONCE before the
+	// engine runs — it belongs to the top-level (Google) timing
+	// array, not into an engine section.
 	await connectPhase(run);
 	await warmupPhase(run);
 
-	// Engine-Läufe (D2): Runner hier registrieren, Merge-Regeln liegen in
-	// engines.ts (testbar mit Stub-Runnern). Slots (Objekt-Halter statt
-	// `let`, TS-Narrowing über Closures): der Snapshot braucht das
-	// Google-HTML + goto-Pending (bzw. das HTML der Referenz-Engine, wenn
-	// google nicht lief — ddgSlot/bingSlot seit D2/A3).
+	// Engine runs (D2): runners register here, merge rules live in
+	// engines.ts (testable with stub runners). Slots (object holders
+	// instead of `let`, TS narrowing across closures): the snapshot
+	// needs the Google HTML + goto pending (or the HTML of the
+	// reference engine, when google didn't run — ddgSlot/bingSlot since D2/A3).
 	const googleSlot: { current: GoogleEngineRun | null } = { current: null };
 	const ddgSlot: { html: string | null } = { html: null };
 	const bingSlot: { html: string | null } = { html: null };
@@ -189,13 +189,13 @@ export async function googleSearch(
 		};
 	}
 
-	// R8 (plan-r6-r8.md Teil 1): SearchProvider-Schicht über engines.ts —
-	// Gewichte, Engine-Health-Cooldowns (.cache/engine-health.json) und
-	// der Fallback-Auto-Switch. planProviders() skippt Provider im
-	// Cooldown VOR orchestrateEngines(); orchestrateEngines() bekommt
-	// weiterhin Runner — per runProvider() health-verpackt (der
-	// Fallback-Nachlauf nutzt denselben Wrapper, damit jede Fahrt
-	// identisch recordingt).
+	// R8 (plan-r6-r8.md part 1): SearchProvider layer over engines.ts —
+	// weights, engine health cooldowns (.cache/engine-health.json) and
+	// the fallback auto-switch. planProviders() skips providers in
+	// cooldown BEFORE orchestrateEngines(); orchestrateEngines() still
+	// gets runners — wrapped with health via runProvider() (the
+	// fallback follow-up uses the same wrapper, so every trip records
+	// identically).
 	const health = createEngineHealthStore();
 	const providers = buildProviders(enginesParsed.engines, runners);
 	const plan = planProviders(enginesParsed.engines, providers, health);
@@ -209,26 +209,26 @@ export async function googleSearch(
 
 	let sections: Partial<Record<EngineId, EngineSearchSection>>;
 	let reference: EngineId;
-	/** Referenz-Wurf (google wall/captcha/0 Treffer) — Trigger-Input. */
+	/** Reference run (google wall/captcha/0 results) — trigger input. */
 	let refError: Error | null = null;
 	try {
 		const orch = await orchestrateEngines(plan.active, orchestrateRunners);
 		sections = orch.sections;
 		reference = orch.reference;
 	} catch (err) {
-		// orchestrateEngines wirft NUR bei Referenz-Ausfall — R8a: nicht
-		// sofort weiterwerfen, sondern den Fallback-Trigger klassifizieren
-		// (fallback: false ⇒ harter Wurf-Pfad wie bisher).
+		// orchestrateEngines throws ONLY on reference failure — R8a:
+		// don't rethrow right away, but classify the fallback trigger
+		// (fallback: false ⇒ hard throw path as before).
 		refError = err instanceof Error ? err : new Error(String(err));
 		sections = {};
 		reference = plan.reference;
 	}
 
-	// R8a: Fallback-Auto-Switch (plan-r6-r8.md Teil 1.3): Trigger →
-	// FALLBACK_ORDER (bing → duckduckgo) innerhalb des Rest-Budgets;
-	// promote-if-successful; erster Nachlauf mit ≥1 Treffer wird neue
-	// Referenz. Default: true, wenn google konfiguriert ist (fallback:
-	// false = bisheriger harter Wurf-Pfad für Vergleichsläufe).
+	// R8a: fallback auto-switch (plan-r6-r8.md part 1.3): trigger →
+	// FALLBACK_ORDER (bing → duckduckgo) within the remaining budget;
+	// promote-if-successful; first follow-up run with ≥1 result becomes
+	// the new reference. Default: true when google is configured
+	// (fallback: false = previous hard throw path for comparison runs).
 	const fallbackEnabled = options.fallback ?? enginesParsed.engines.includes("google");
 	let fallbackNotes: string[] = [];
 	const trigger = classifyFallback(
@@ -254,15 +254,15 @@ export async function googleSearch(
 			reference = chain.reference;
 			fallbackNotes = chain.notes;
 		} else if (refError !== null) {
-			// Alle Fallbacks ausgefallen → bisheriges Wurf-Verhalten.
+			// All fallbacks failed → previous throw behavior.
 			throw refError;
 		}
 	}
 
-	// Cooldown-Skip-Notes + Fallback-Note an der Referenz-Sektion
-	// (Reihenfolge = Laufreihenfolge: Cooldown-Skips liefen vor dem
-	// Orchestrieren, der Fallback danach). Level neu klassifizieren
-	// (classifyStatus: echte Teilausfall-Notes → degraded).
+	// Cooldown skip notes + fallback note on the reference section
+	// (order = run order: cooldown skips ran before the
+	// orchestration, the fallback after). Reclassify the level
+	// (classifyStatus: real partial-failure notes → degraded).
 	const refSection = sections[reference];
 	if (refSection !== undefined) {
 		const skipNotes = plan.skipped.map((s) => s.note);
@@ -272,27 +272,27 @@ export async function googleSearch(
 		}
 	}
 
-	// engines-Option-Fallback-Note (D2): nur als Teilausfall-Note sichtbar,
-	// wenn google die Referenz füllt (bei ddg-only greift der Filter
-	// praktisch nie — "duckduckgo" ist gültig).
+	// Engines-option fallback note (D2): only visible as a partial-failure
+	// note when google fills the reference (on ddg-only the filter
+	// practically never kicks in — "duckduckgo" is valid).
 	if (enginesParsed.fallbackNote !== undefined && reference === "google") {
 		const section = sections.google;
 		if (section) {
 			section.status.notes.push(enginesParsed.fallbackNote);
-			// Q2: Level neu klassifizieren (Fallback-Note ist ein echter
-			// Teilausfall-Hinweis → degraded; reine deferred-Notes allein
-			// würden den Level nicht mehr kippen).
+			// Q2: reclassify the level (fallback note is a real
+			// partial-failure indicator → degraded; pure deferred notes alone
+			// wouldn't flip the level anymore).
 			section.status.level = classifyStatusLevel(section.status.notes);
 		}
 	}
 
-	// Top-Level-Zuordnung (D2): die Referenz-Sektion füllt
-	// results/aiSummary/status; Google füllt top-level (aiSummary da),
-	// ddg-only → DDG füllt top-level (aiSummary null). Quelle bleibt
-	// "google" (Tool-Identität, nicht Engine-Identität).
-	// (reference wirft nie: ein Referenz-Ausfall wurde oben entweder
-	// durch den Fallback promoted oder per throw refError weiter-
-	// gegeben → Sektion steht.)
+	// Top-level assignment (D2): the reference section fills
+	// results/aiSummary/status; Google fills top-level (aiSummary
+	// present there), ddg-only → DDG fills top-level (aiSummary
+	// null). Source stays "google" (tool identity, not engine
+	// identity). (reference never throws: a reference failure was
+	// either promoted via the fallback above or rethrown via
+	// throw refError → section stands.)
 	const response: SearchResponse = {
 		query: run.query,
 		results: refSection?.results ?? [],
@@ -303,13 +303,13 @@ export async function googleSearch(
 		engines: sections,
 	};
 
-	// R8b Consensus-Ranking (plan-r6-r8.md Teil 1.4): options.ranking ===
-	// "consensus" → top-level results = über alle Engine-Sektionen gemergte
-	// Liste (src/consensus.ts rankConsensus: URL-Dedupe per canonicalUrl,
-	// Score = Gewichtssumme + Consensus-Bonus, Domain-Cap als Reorder-Pass,
-	// foundIn je Treffer). Default "reference" (Rückwärtskompatibilität).
-	// Vor saveSnapshot(), damit der Cache-Snapshot das gerankte Ergebnis
-	// trägt; die Per-Engine-Sektionen bleiben unverändert.
+	// R8b consensus ranking (plan-r6-r8.md part 1.4): options.ranking ===
+	// "consensus" → top-level results = list merged across all engine
+	// sections (src/consensus.ts rankConsensus: URL dedupe via canonicalUrl,
+	// score = weight sum + consensus bonus, domain cap as reorder pass,
+	// foundIn per result). Default "reference" (backward compatibility).
+	// Before saveSnapshot(), so the cache snapshot carries the ranked result;
+	// the per-engine sections stay unchanged.
 	if (run.options.ranking === "consensus") {
 		response.results = rankConsensus(sections, numResults).map((r, i) => ({
 			position: i + 1,
@@ -321,17 +321,17 @@ export async function googleSearch(
 		response.ranking = "consensus";
 	}
 
-	// Phase "snapshot" (D2): Snapshot + Cache-JSON speichern (darf nie
-	// kippen; der jsonPath wandert in den Deferred-Job — upgradeSnapshot()
-	// schreibt die Deep-Links später in genau dieses JSON; DDG-/Bing-URLs
-	// sind schon Klartext, brauchen KEIN goto-Upgrade). HTML-Quelle
-	// referenz-first (A3, konsistent zur Referenz-Regel: die Referenz
-	// füllt top-level): sections[reference] liefert das html; fällt die
-	// Referenz aus (oder liefert kein html), greift der Fallback google
-	// > duckduckgo > bing. Deferred-Job (S6): gehaltene /goto-Tokens
-	// non-blocking reifen lassen (fire-and-forget). Wall-Time +
-	// Phasen-Breakdown (L1) werden erst HIER angehängt, damit
-	// saveSnapshot() sie nicht schon ins Cache-JSON schreibt.
+	// Phase "snapshot" (D2): save snapshot + cache JSON (must never fail;
+	// the jsonPath travels into the deferred job — upgradeSnapshot() writes
+	// the deep links into exactly this JSON later; DDG/Bing URLs are already
+	// plaintext, need NO goto upgrade). HTML source reference-first (A3,
+	// consistent with the reference rule: the reference fills top-level):
+	// sections[reference] provides the html; if the reference fails (or
+	// provides no html), the fallback google > duckduckgo > bing kicks in.
+	// Deferred job (S6): let held /goto tokens mature non-blocking
+	// (fire-and-forget). Wall time + phase breakdown (L1) get attached
+	// only HERE, so saveSnapshot() doesn't write them into the cache JSON
+	// already.
 	run.tracker.start();
 	const slotHtml = (id: EngineId): string | null =>
 		id === "google"
@@ -361,20 +361,20 @@ export async function googleSearch(
 	return response;
 }
 
-/** Google-Runner-Ergebnis (D2): Outcome + Snapshot-/Deferred-Zutaten. */
+/** Google runner result (D2): outcome + snapshot/deferred ingredients. */
 interface GoogleEngineRun extends EngineRunOutcome {
-	/** Roh-HTML der SERP-Seite (für saveSnapshot). */
+	/** Raw HTML of the SERP page (for saveSnapshot). */
 	html: string;
-	/** Goto-Auflösung (Deferred-Job braucht pending-Liste + href→Ziel-Map). */
+	/** Goto resolution (deferred job needs pending list + href→target map). */
 	goto: GotoResolution;
 }
 
 /**
- * Google-Engine-Lauf (D2): der bisherige googleSearch()-Flow ab
- * "Browser öffnen" — eigene Page, navigate → serp → extract → goto →
- * assemble. Diagnostik bei Wurf bleibt wie bisher (saveDiagnostics);
- * Phase-Timings landen im TOP-LEVEL-Tracker (run.tracker), die
- * Sektion phaseTimings ist dasselbe Live-Array.
+  * Google engine run (D2): the previous googleSearch() flow from
+  * "open browser" — own page, navigate → serp → extract → goto →
+  * assemble. Diagnostics on a run stay as before
+  * (saveDiagnostics); phase timings land in the TOP-LEVEL tracker
+  * (run.tracker), the section phaseTimings is the same live array.
  */
 async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
 	run.step("Browser öffnen…");
@@ -383,24 +383,24 @@ async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
 		await navigatePhase(run, page);
 		await serpPhase(run, page);
 		const parsed = await extractPhase(run, page);
-		// R6-Pagination (plan-r6-r8.md Teil 2): options.pages > 1 →
-		// weitere SERP-Seiten per ?start=10/20 (Stride 10) auf
-		// DERSelben Page; Budget-Regel, URL-Dedupe und Page-2+-Degrade
-		// liegen in src/pagination.ts (src/paginatePhase).
+		// R6 pagination (plan-r6-r8.md part 2): options.pages > 1 →
+		// further SERP pages via ?start=10/20 (stride 10) on
+		// THE SAME page; budget rule, URL dedupe and page-2+-degrade
+		// live in src/pagination.ts (src/paginatePhase).
 		const paginated = await paginatePhase(run, page, parsed);
 		const goto = await gotoPhase(run, paginated.parsed);
-		// Kombi-Extraktion (L5): die KI-Zusammenfassung kam schon im
-		// selben page.evaluate wie die Treffer (Phase "ai" entfällt).
-		// R6: Pagination-Notes (Page-2+-Degrade/Budget-Skip) wandern
-		// vor die buildRunNotes (Reihenfolge = Laufreihenfolge).
+		// Combined extraction (L5): the AI summary already came in the
+		// same page.evaluate as the results (phase "ai" drops out).
+		// R6: pagination notes (page-2+-degrade/budget-skip) travel
+		// ahead of the buildRunNotes (order = run order).
 		const assembled = await assembleResults(
 			run, page, paginated.parsed, goto, paginated.notes,
 		);
 		return {
 			results: assembled.results,
 			aiSummary: parsed.aiSummary,
-			// Q2: Notes → Level passiert in orchestrateEngines() (dort wird
-			// die Sektion gebaut; deferred-only-Notes degradieren nicht).
+			// Q2: notes → level happens in orchestrateEngines() (that's
+			// where the section is built; deferred-only notes don't degrade).
 			notes: assembled.notes,
 			phaseTimings: run.tracker.timings,
 			wallTimeMs: Date.now() - run.startedAt,
@@ -417,10 +417,10 @@ async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
 }
 
 /**
- * DDG-Engine-Lauf (D2): duckDuckGoSearch() mit GETEILTER Deadline
- * (Rest-Budget) und EIGENEM PhaseTracker (ddg-*-Phasen in der Sektion).
- * onProgress ungefiltert durch (Präfix "DuckDuckGo:" schon im Text).
- * Graceful-Degrade-Notes: canary drift, 0 Treffer, unauflösbare URLs.
+  * DDG engine run (D2): duckDuckGoSearch() with a SHARED deadline
+  * (remaining budget) and its OWN PhaseTracker (ddg-*-phases in the
+  * section). onProgress passes through unfiltered (prefix "DuckDuckGo:"
+  * already in the text). Graceful-degrade notes: canary drift, 0 results, unresolvable URLs.
  */
 async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
 	const tracker = new PhaseTracker();
@@ -429,8 +429,8 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
 		numResults: run.numResults,
 		deadline: run.deadline,
 		tracker,
-		// exactOptionalPropertyTypes: signal/onProgress nur mitschreiben,
-		// wenn gesetzt (DuckDuckGoSearchOptions deklariert sie ohne |undefined).
+		// exactOptionalPropertyTypes: only write signal/onProgress when
+		// set (DuckDuckGoSearchOptions declares them without |undefined).
 		...(run.options.signal !== undefined ? { signal: run.options.signal } : {}),
 		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
 	});
@@ -448,8 +448,8 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
 	}
 
 	return {
-		// DdgResult → SearchResult: strukturell deckungsgleich (position
-		// ist in duckDuckGoSearch() bereits fortlaufend ab 1 gemappt).
+		// DdgResult → SearchResult: structurally identical (position is
+		// already mapped sequentially from 1 in duckDuckGoSearch()).
 		results: res.results,
 		notes,
 		phaseTimings: tracker.timings,
@@ -459,36 +459,36 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
 }
 
 /**
- * Degrade-Notes des Bing-Engine-Laufs (S2, plan-bing-repair.md B/C):
- * als reine Funktion extrahiert, damit der Filler-Guard offline testbar
- * ist (test/serp-quality.test.ts) — der Browser-Kernel bleibt bingSearch().
+  * Degrade notes of the Bing engine run (S2, plan-bing-repair.md B/C):
+  * extracted as a pure function so the filler guard is testable offline
+  * (test/serp-quality.test.ts) — the browser kernel stays bingSearch().
  *
- *  1. canary drift (Turnstile-Wall/Selector-Drift) ODER 0 Treffer
- *    (bisheriger Pfad, unverändert),
- *  2. NEU: Filler-Guard (src/serp-quality.ts) über die geparsten
- *    Top-Titel: ≤ 1/3 der Top-3-Titel trifft einen Query-Term →
- *    Note „bing: Filler-SERP erkannt (n/3 Top-Titel ohne Query-Bezug)".
- *    Der Wortlaut enthält das Regex-Anker „Filler-SERP" von
- *    ZERO_HIT_DRIFT_RE (provider.ts) — damit sehen classifyFallback()
- *    („degraded: <note>" → Fallback-Trigger) UND outcomeFailureReason()
- *    (→ Health-Store-Failure-Zählung, Threshold 2 → Cooldown) den Filler
- *    als Failure. Die Sektion wird über classifyStatus() (nicht-deferred
- *    Note) automatisch auf degraded gehoben — kein eigener Level-Pfad.
+  *  1. canary drift (Turnstile wall/selector drift) OR 0 results
+  *    (previous path, unchanged),
+  *  2. NEW: filler guard (src/serp-quality.ts) over the parsed top
+  *    titles: ≤ 1/3 of the top-3 titles matches a query term →
+  *    note „bing: Filler-SERP erkannt (n/3 Top-Titel ohne Query-Bezug)".
+  *    The wording carries the regex anchor „Filler-SERP" from
+  *    ZERO_HIT_DRIFT_RE (provider.ts) — so classifyFallback()
+  *    ("degraded: <note>" → fallback trigger) AND outcomeFailureReason()
+  *    (→ health-store failure count, threshold 2 → cooldown) see the
+  *    filler as a failure. The section gets raised to degraded
+  *    automatically via classifyStatus() (non-deferred note) — no own level path.
  *
- *  2b. NEU (s3, qs=ns-Retry): das dritte Argument `qsNsRetry` (von
- *    bingSearch()/runBingSerp()) steuert die Retry-Notizen — nur wenn
- *    der (ggf. zweite) Wurf weiterhin filler ist:
- *    - "attempted": Retry-Note VOR der Filler-Note (die Ratio stammt
- *      aus dem ZWEITEN Wurf); sauberer zweiter Wurf → keine Note,
- *      gute Treffer;
- *    - "skipped": Budget-Note + Filler-Note (Rest-Deadline unter
- *      BING_RETRY_MIN_REMAINING_MS, kein zweiter Wurf erlaubt).
- *    Beide Retry-Wortlaute tragen den Regex-Anker „Filler-SERP" von
- *    ZERO_HIT_DRIFT_RE (provider.ts) — dieselbe Failure-Semantik wie
- *    die Plain-Filler-Note. Bei canary=drift/0-Treffern nach dem Retry
- *    behalten Drift/0-Treffer den Vorrang (keine Retry-Note).
- *  3. dropped-Note unverändert (Zifferngrenze-Lookbehind in
- *    ZERO_HIT_DRIFT_RE deckt „10 Treffer … verworfen" ab).
+  *  2b. NEW (s3, qs=ns-retry): the third argument `qsNsRetry` (from
+  *    bingSearch()/runBingSerp()) steers the retry notes — only when
+  *    the (possibly second) run is still filler:
+  *    - "attempted": retry note BEFORE the filler note (the ratio
+  *      comes from the SECOND run); clean second run → no note, good
+  *      results;
+  *    - "skipped": budget note + filler note (remaining deadline under
+  *      BING_RETRY_MIN_REMAINING_MS, no second run allowed).
+  *    Both retry wordings carry the regex anchor „Filler-SERP" from
+  *    ZERO_HIT_DRIFT_RE (provider.ts) — same failure semantics as the
+  *    plain filler note. On canary=drift/0-results after the retry,
+  *    drift/0-results keep priority (no retry note).
+  *  3. dropped-Note unchanged (digit-boundary lookbehind in
+  *    ZERO_HIT_DRIFT_RE covers „10 Treffer … verworfen").
  */
 export function bingDegradeNotes(
 	query: string,
@@ -503,15 +503,15 @@ export function bingDegradeNotes(
 	} else if (res.results.length === 0) {
 		notes.push("bing: 0 Treffer extrahiert");
 	} else {
-		// Filler-Guard: nur bei geparsten Treffern interessant (drift/0
-		// Treffer sind schon gemeldet; < FILLER_MIN_TITLES Titel ist der
-		// Guard ohnehin nicht urteilbar → serpRelevance judgeable: false).
+		// Filler guard: only interesting with parsed results (drift/0
+		// results are already reported; < FILLER_MIN_TITLES titles leaves
+		// the guard nothing to judge → serpRelevance judgeable: false).
 		const rel = serpRelevance(query, res.results.map((r) => r.title));
 		const filler = rel.judgeable && rel.hits * 3 <= rel.checked;
-		// Retry-Notizen (s3): nur wenn der (ggf. zweite) Wurf weiterhin
-		// filler ist — sauberer zweiter Wurf → keine Note (gute Treffer).
-		// „skipped" ist per Konstruktion nur bei Filler gesetzt; die
-		// filler-Abfrage absichert auch den attempted-Fall.
+		// Retry notes (s3): only when the (possibly second) run is still
+		// filler — clean second run → no note (good results).
+		// "skipped" is by construction only set on filler; the filler
+		// query also secures the attempted case.
 		if (filler) {
 			if (qsNsRetry === "attempted") {
 				notes.push("bing: Filler-SERP → Retry mit &qs=ns gefahren (max. 1 Wurf)");
@@ -532,11 +532,11 @@ export function bingDegradeNotes(
 }
 
 /**
- * Bing-Engine-Lauf (A3): bingSearch() mit GETEILTER Deadline
- * (Rest-Budget) und EIGENEM PhaseTracker (bing-*-Phasen in der Sektion).
- * onProgress ungefiltert durch (Präfix "Bing:" schon im Text).
- * Graceful-Degrade-Notes: canary drift (Turnstile-Wall/Selector-Drift),
- * 0 Treffer, Filler-SERP (s2), unauflösbare URLs — Spiegel ddgEngineRun().
+  * Bing engine run (A3): bingSearch() with a SHARED deadline
+  * (remaining budget) and its OWN PhaseTracker (bing-*-phases in the
+  * section). onProgress passes through unfiltered (prefix "Bing:"
+  * already in the text). Graceful-degrade notes: canary drift (Turnstile wall/selector drift),
+  * 0 results, filler SERP (s2), unresolvable URLs — mirror of ddgEngineRun().
  */
 async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
 	const tracker = new PhaseTracker();
@@ -545,8 +545,8 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 		numResults: run.numResults,
 		language: run.hl,
 		// exactOptionalPropertyTypes: timeRange/signal/onProgress nur
-		// mitschreiben, wenn gesetzt (BingSearchOptions deklariert sie
-		// ohne |undefined).
+		// exactOptionalPropertyTypes: only write timeRange/signal/onProgress
+		// when set (BingSearchOptions declares them without |undefined).
 		...(run.options.timeRange !== undefined ? { timeRange: run.options.timeRange } : {}),
 		deadline: run.deadline,
 		tracker,
@@ -557,8 +557,8 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 	const notes = bingDegradeNotes(run.query, res, res.qsNsRetry);
 
 	return {
-		// BingResult → SearchResult: strukturell deckungsgleich (position
-		// ist in bingSearch() bereits fortlaufend ab 1 gemappt).
+		// BingResult → SearchResult: structurally identical (position is
+		// already mapped sequentially from 1 in bingSearch()).
 		results: res.results,
 		notes,
 		phaseTimings: tracker.timings,
@@ -568,11 +568,11 @@ async function bingEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html:
 }
 
 /**
- * Phase "connect": Browser-Context verbinden + Rate-Limit nur bei
- * Cold-Start UND Frischprofil (S3/L9): throttleSearch() (8–25 s) läuft
- * nur ohne Historie-Cookies im Profil — warm = kein Throttle, den
- * Stagger übernimmt der Parallel-Runner (S7). Erst verbinden, dann
- * fragen: brokerWasCold()/profileHasHistory() antworten erst danach.
+  * Phase "connect": connect the browser context + rate limit only on
+  * cold start AND fresh profile (S3/L9): throttleSearch() (8–25 s) runs
+  * only without history cookies in the profile — warm = no throttle, the
+  * stagger is handled by the parallel runner (S7). Connect first, then
+  * ask: brokerWasCold()/profileHasHistory() only answer afterwards.
  */
 async function connectPhase(run: SearchRun): Promise<void> {
 	run.tracker.start();
@@ -591,8 +591,8 @@ async function connectPhase(run: SearchRun): Promise<void> {
 }
 
 /**
- * Phase "warmup": Cold-Profil? Erst die Startseite „anfahren" (L2) —
- * warmer Broker bedeutet aufgewärmtes Profil (sonst 4–6 s Suche extra).
+  * Phase "warmup": cold profile? Drive the homepage first (L2) — a warm
+  * broker means a warmed-up profile (otherwise 4–6 s extra on the search).
  */
 async function warmupPhase(run: SearchRun): Promise<void> {
 	if (!brokerWasCold()) return;
@@ -602,8 +602,8 @@ async function warmupPhase(run: SearchRun): Promise<void> {
 	run.tracker.end("warmup");
 }
 
-/** Q3-Filter aus den SearchOptions destillieren (timeRange → tbs, gl →
- * Regions-Parameter); exactOptionalPropertyTypes: nur gesetzte Optionen. */
+/** Distill the Q3 filter from the SearchOptions (timeRange → tbs, gl →
+  * region parameter); exactOptionalPropertyTypes: only set options. */
 function searchFiltersOf(options: SearchOptions): SearchFilters {
 	return {
 		...(options.timeRange !== undefined ? { timeRange: options.timeRange } : {}),
@@ -611,7 +611,7 @@ function searchFiltersOf(options: SearchOptions): SearchFilters {
 	};
 }
 
-/** Phase "navigate": Ankunft auf der Ergebnis-Seite + Captcha-Frühprüfung. */
+/** Phase "navigate": arrival on the results page + early captcha check. */
 async function navigatePhase(run: SearchRun, page: Page): Promise<void> {
 	run.step("Startseite laden & Query eintippen…");
 	run.tracker.start();
@@ -622,10 +622,10 @@ async function navigatePhase(run: SearchRun, page: Page): Promise<void> {
 }
 
 /**
- * Phasen "serp-wait" + "scroll": Selector-Wait, Readiness-Poll und
- * Scroll-Fastpath für Lazy-Loading. Phase-Caps (L4) klemmen aufs
- * Rest-Budget; ein Selector-Timeout ist kein Fehler (Poll + Extraction
- * versuchen das SERP trotzdem).
+  * Phases "serp-wait" + "scroll": selector wait, readiness poll and
+  * scroll fast path for lazy loading. Phase caps (L4) clamp to the
+  * remaining budget; a selector timeout is not an error (poll +
+  * extraction try the SERP anyway).
  */
 async function serpPhase(run: SearchRun, page: Page): Promise<void> {
 	run.step("SERP-Readiness abwarten…");
@@ -634,31 +634,31 @@ async function serpPhase(run: SearchRun, page: Page): Promise<void> {
 	try {
 		await page.waitForSelector("#search, #rso", { timeout: Math.max(1, serpSelectorCap) });
 	} catch {
-		// Deadline überschritten (oder langsam gerendertes SERP):
-		// Readiness-Poll/Extraction geben dem SERP letzte Chance.
+		// Deadline exceeded (or slowly rendered SERP): readiness
+		// poll/extraction give the SERP a last chance.
 	}
-	// Readiness-Poll (L2) statt Fix-Timeout: Early-Exit bei stabiler Trefferzahl.
+	// Readiness poll (L2) instead of a fixed timeout: early exit on stable result count.
 	const readinessCap = run.deadline.phaseCap(SERP_READY_CAP_MS);
 	if (readinessCap > 0) await waitForSerpReadiness(page, readinessCap);
 	run.tracker.end("serp-wait", serpSelectorCap < SERP_SELECTOR_CAP_MS);
 	run.deadline.notePhase("serp-wait");
 
-	// Lazy-Loading (L2): max. SCROLL_MAX_ROUNDS Runden; ab
-	// SCROLL_FAST_PATH_MIN_HITS Treffern genügt EINE stabile Runde.
+	// Lazy loading (L2): max. SCROLL_MAX_ROUNDS rounds; from
+	// SCROLL_FAST_PATH_MIN_HITS results one stable round suffices.
 	run.step("SERP scrollen (Fastpath)…");
 	run.tracker.start();
-	// Arrow-Wrapper statt unbundled `run.deadline.remainingMs` (this-Bindung).
+	// Arrow wrapper instead of unbundled `run.deadline.remainingMs` (this-binding).
 	await scrollUntilResultsStabilize(page, () => run.deadline.remainingMs());
 	run.tracker.end("scroll", run.deadline.remainingMs() <= 0);
 	run.deadline.notePhase("scroll");
 }
 
 /**
- * Phase "extract": Kombi-Kernel (L5) — Treffer UND AI-Overview in einem
- * page.evaluate; Retry (mind. 3 Anläufe) bei leerem Parse. Das evaluate
- * läuft auch bei überschrittener Deadline WENDESTENS einmal (L4:
- * Teilergebnis schlägt Wurf); nur die Retry-Wartezeiten klemmen aufs
- * Rest-Budget.
+  * Phase "extract": combined kernel (L5) — results AND AI overview in
+  * one page.evaluate; retry (min. 3 attempts) on empty parse. The
+  * evaluate also runs AT LEAST once when the deadline was exceeded
+  * (L4: partial result beats throw); only the retry wait times clamp
+  * to the remaining budget.
  */
 async function extractPhase(run: SearchRun, page: Page): Promise<ParsedSerp> {
 	run.step("Treffer extrahieren…");
@@ -676,16 +676,16 @@ async function extractPhase(run: SearchRun, page: Page): Promise<ParsedSerp> {
 }
 
 /**
- * R6-Pagination (plan-r6-r8.md Teil 2): options.pages > 1 → Folge-Seiten
- * per ?start=10/20 auf DERSelben Page (SERP identischer Query, kein
- * zweiter Page nötig). Der Loop (Budget-Regel, URL-Dedupe, Page-2+-
- * Degrade, Early-Stop) lives browserfrei in src/pagination.ts —
- * hier bleibt die Orchestrierung: loadSerpPage() als echtes
- * loadPage()-Callback, Tracker/Deadline/step durchgereicht. Die
- * AI-Overview kommt von Seite 1 (die KI-Antwort ist seiten-unabhängig);
- * die Degrade-/Budget-Notes kommen als notes-Flanke zurück und
- * wandern in assembleResults() (vor die buildRunNotes — Reihenfolge
- * = Laufreihenfolge).
+  * R6 pagination (plan-r6-r8.md part 2): options.pages > 1 → follow-up
+  * pages via ?start=10/20 on THE SAME page (SERP of the same query,
+  * no second page needed). The loop (budget rule, URL dedupe,
+  * page-2+-degrade, early stop) lives browser-free in
+  * src/pagination.ts — here the orchestration stays: loadSerpPage()
+  * as the real loadPage() callback, tracker/deadline/step passed
+  * through. The AI overview comes from page 1 (the AI answer is
+  * page-independent); the degrade/budget notes come back as a notes
+  * side-channel and travel into assembleResults() (ahead of the
+  * buildRunNotes — order = run order).
  */
 async function paginatePhase(
 	run: SearchRun,
@@ -715,12 +715,12 @@ async function paginatePhase(
 }
 
 /**
- * Eine Folge-Seite laden + extrahieren (R6): Direkt-Navigation auf die
- * ?start=…-URL (gleiche Page, Consent ggf. erneut), SERP-Wait mit
- * Extract-Cap (PAGE_EXTRACT_BUDGET_MS oder Rest-Budget — eine sparse
- * Seite soll die Suche nicht verbrennen), danach ein Extraction-
- * Rundlauf. Leere Seite (Wall/Captcha/keine weiteren Treffer) → Wurf:
- * der Loop in pagination.ts degradiert ihn zur Status-Note.
+  * Load + extract one follow-up page (R6): direct navigation to the
+  * ?start=… URL (same page, consent possibly again), SERP wait with
+  * extract cap (PAGE_EXTRACT_BUDGET_MS or remaining budget — a sparse
+  * page shouldn't burn the search), then one extraction round. Empty
+  * page (wall/captcha/no further results) → throw: the loop in
+  * pagination.ts degrades it to a status note.
  */
 async function loadSerpPage(run: SearchRun, page: Page, start: number): Promise<ParsedSerp> {
 	const url = buildSearchUrl(run.query, run.hl, searchFiltersOf(run.options), start);
@@ -730,7 +730,7 @@ async function loadSerpPage(run: SearchRun, page: Page, start: number): Promise<
 	try {
 		await page.waitForSelector("#search, #rso", { timeout: Math.max(1, waitCap) });
 	} catch {
-		// Wall/Captcha/slow: der Extract gibt der Seite letzte Chance.
+		// Wall/captcha/slow: the extract gives the page a last chance.
 	}
 	const parsed = await page.evaluate(extractSerpFromDom);
 	if (parsed.results.length === 0) {
@@ -740,18 +740,18 @@ async function loadSerpPage(run: SearchRun, page: Page, start: number): Promise<
 }
 
 /**
- * Phase "goto-phase1": /goto-Auflösung node-seitig (resolveGoto.ts,
- * L6: reines Sofort-Fragen). 302er werden gefangen, alles andere wandert
- * non-blocking in den Deferred-Job. Phase-1-Cap (L4): min.
- * GOTO_PHASE1_CAP_MS oder Rest-Budget, per AbortSignal.any() mit dem
- * Such-Signal (Esc) verkettet; bei überschrittener Deadline vor Phase 1
- * wird gar nicht erst gefragt (alle Tokens direkt in den Deferred-Job).
- * Phase-1-Scope (Q2): blocking nur die ersten numResults unique Hrefs;
- * die Note-Zählung rechnet über goto.hrefs (alle Tokens) — pending
- * deckt beide Gruppen (Phase-1-held/aborted + Q2-Scope-Skips) ab.
- * Die Fachlogik (Scope-Split, Cap-Verkettung, pending-Zusammenführung)
- * lebt seit V3 in goto.ts resolveGotoPhase() — hier bleiben nur die
- * Orchestrierungs-Anteile (Phase-Timings + Deadline-Notaufnahme).
+  * Phase "goto-phase1": /goto resolution node-side (resolveGoto.ts,
+  * L6: pure ask-now). 302s are caught, everything else travels
+  * non-blocking into the deferred job. Phase-1 cap (L4): min.
+  * GOTO_PHASE1_CAP_MS or remaining budget, chained with the search
+  * signal (Esc) via AbortSignal.any(); when the deadline was exceeded
+  * before phase 1, nothing is asked at all (all tokens go straight
+  * into the deferred job). Phase-1 scope (Q2): blocking only the first
+  * numResults unique hrefs; the note count works over goto.hrefs (all
+  * tokens) — pending covers both groups (phase-1-held/aborted + Q2-scope
+  * skips). The specialist logic (scope split, cap chaining, pending
+  * merge) lives since V3 in goto.ts resolveGotoPhase() — here only the
+  * orchestration parts stay (phase timings + deadline emergency).
  */
 async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolution> {
 	const gotoHrefs = parsed.results
@@ -765,7 +765,7 @@ async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolu
 		numResults: run.numResults,
 		budgetMs: gotoBudgetMs,
 		capMs: GOTO_PHASE1_CAP_MS,
-		// exactOptionalPropertyTypes: signal nur mitschreiben, wenn gesetzt.
+		// exactOptionalPropertyTypes: only write signal when set.
 		...(run.options.signal !== undefined ? { signal: run.options.signal } : {}),
 	});
 	run.tracker.end("goto-phase1", gotoCapped);
@@ -773,25 +773,25 @@ async function gotoPhase(run: SearchRun, parsed: ParsedSerp): Promise<GotoResolu
 	return goto;
 }
 
-/** Treffer-Mapping + Graceful-Degrade-Notes (siehe buildRunNotes, status.ts);
- * nur ein komplett ungerendertes SERP ist ein echter Fehler (Wurf). */
+/** Results mapping + graceful-degrade notes (see buildRunNotes, status.ts);
+  * only a completely unrendered SERP is a real error (throw). */
 async function assembleResults(
 	run: SearchRun,
 	page: Page,
 	parsed: ParsedSerp,
 	goto: GotoResolution,
-	/** R6: Pagination-Notes (Page-2+-Degrade/Budget-Skip) — voran. */
+	/** R6: pagination notes (page-2+-degrade/budget-skip) — ahead. */
 	extraNotes: string[] = [],
 ): Promise<{ results: SearchResult[]; notes: string[] }> {
 	const results = mapParsedResults(parsed.results, run.numResults, goto.map);
 
-	// Note-Rechnung (S2/V2): die reine Liste lives in status.ts
-	// buildRunNotes() (Fachlogik, browserfrei — reine Verschiebung).
-	// R6: Pagination-Notes stehen vorn (Laufreihenfolge: Pagination
-	// läuft vor Goto/Extraktions-Notes).
-	// Die 0-Treffer-Diagnose BLEIBT hier: der SERP-Präsenz-Check ist
-	// browserhaltig (page.locator) — SERP da → Zero-Hit-Note als letzte
-	// Note anhängen; kein SERP → Wurf.
+	// Note computation (S2/V2): the pure list lives in status.ts
+	// buildRunNotes() (specialist logic, browser-free — pure move).
+	// R6: pagination notes come first (run order: pagination runs
+	// before goto/extraction notes). The 0-results diagnosis STAYS
+	// here: the SERP presence check is browser-bound
+	// (page.locator) — SERP present → append zero-hit note as the
+	// last note; no SERP → throw.
 	const notes = [
 		...extraNotes,
 		...buildRunNotes({

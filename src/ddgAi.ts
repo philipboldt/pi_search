@@ -17,114 +17,114 @@ import type {
 } from "./types.js";
 
 /**
- * DuckDuckGo-AI-Suche (Schritt B1 aus plan-bing-ddg-ai.md): die
- * KI-Zusammenfassung von DuckDuckGo — DuckAssist-Antwort-Modul im
- * JS-SERP, Duck.ai-Chat als Fallback-Kette. Schlanker Bruder von
- * aiSearch.ts (googleAiSearch), aber mit der DDG-Robustheit aus
- * duckduckgo.ts (geteilte Deadline, raceAbort, Teilergebnis-statt-Wurf,
- * Canary).
+  * DuckDuckGo AI search (step B1 of plan-bing-ddg-ai.md): the
+  * AI summary from DuckDuckGo — DuckAssist answer module in the
+  * JS SERP, Duck.ai chat as fallback chain. Lean brother of
+  * aiSearch.ts (googleAiSearch), but with the DDG robustness from
+  * duckduckgo.ts (shared deadline, raceAbort, partial-result-instead-of-throw,
+  * canary).
  *
- * Quelle + Selektoren: B0-Quelle-Probe (tools/probe-ddg-ai.ts, volles
- * Dossier test-artifacts/probe-ddg-ai.md; Befund-Kopf in src/ddgAiDom.ts):
+  * Source + selectors: B0 source probe (tools/probe-ddg-ai.ts, full
+  * dossier test-artifacts/probe-ddg-ai.md; findings header in src/ddgAiDom.ts):
  *
- *  A) DuckAssist (primär, B0-Entscheidung §3): `https://duckduckgo.com/?q=…`
- *     — AI-Antwort-Modul im JS-SERP, SERP-nah, Quellen-Links, kein
- *     Streaming (exakte Google-AI-Overview-Analogie). Quote im Probe-Set:
- *     4/9 (44 %) Erstpass, 9/9 (100 %) MIT EINEM RETRY — der Miss ist
- *     transitiv pro Navigation (A/B-Bucketing), nicht query-
- *     deterministisch → Retry-Pflicht im Miss-Fall (billig, ~5 s).
- *     Stabilitäts-Regel: Textblock > 80 Zeichen + 2×1 s unverändert
- *     (Early-Break); Accept-Schwelle 20 Zeichen + Stabilität im
- *     Poll-Fenster für kürzere Factoid-Antworten (B1-Feinschliff nach
- *     Live-Lauf: B0-Set hatte komplette Antworten mit 32/65 Zeichen).
- *  B) Duck.ai-Chat (Fallback, B0-Entscheidung §3): `duckduckgo.com/chat`
- *     (Redirect auf duck.ai) → „Neuer Chat" → humanType + Enter →
- *     ToS-Gate („Fortsetzen", einmalig pro Profil) → Streaming-Poll.
- *     Finish-Signal = Inhaltsstabilität (amMax > 100 + 8×0.3 s stabil +
- *     kein „Abbrechen"-Button; der Stop-Button kippt NICHT nach FINISH,
- *     B0 §2). Latenz 2,5–6,6 s.
+  *  A) DuckAssist (primary, B0 decision §3): `https://duckduckgo.com/?q=…`
+  *     — AI answer module in the JS SERP, SERP-close, source links, no
+  *     streaming (exact Google AI Overview analogy). Quote in the probe set:
+  *     4/9 (44 %) first pass, 9/9 (100 %) WITH ONE RETRY — the miss is
+  *     transitive per navigation (A/B bucketing), not query-
+  *     deterministic → retry mandatory on a miss (cheap, ~5 s).
+  *     Stability rule: text block > 80 characters + 2×1 s unchanged
+  *     (early break); accept threshold 20 characters + stability in the
+  *     poll window for shorter factoid answers (B1 fine-tuning after
+  *     live run: B0 set had complete answers with 32/65 characters).
+  *  B) Duck.ai chat (fallback, B0 decision §3): `duckduckgo.com/chat`
+  *     (redirect to duck.ai) → „Neuer Chat" → humanType + Enter →
+  *     ToS gate („Fortsetzen", once per profile) → streaming poll.
+  *     Finish signal = content stability (amMax > 100 + 8×0.3 s stable +
+  *     no „Abbrechen" button; the stop button does NOT flip after FINISH,
+  *     B0 §2). Latency 2.5–6.6 s.
  *
- * Fallback-Kette (B0-Entscheidung): Assist → EIN Retry der SERP → bei
- * weiterem Miss und Rest-Budget > ~12 s Duck.ai-Chat → beides leer =
- * Teilergebnis summary:null (KEIN Fehler — analog Google „nicht jede
- * Query hat eine AI Overview").
+  * Fallback chain (B0 decision): assist → ONE retry of the SERP → on
+  * further miss and remaining budget > ~12 s Duck.ai chat → both empty =
+  * partial result summary:null (NO error — analogous to Google „nicht jede
+  * Query hat eine AI Overview").
  *
- * Lauf-Form (Spiegel duckduckgo.ts/aiSearch.ts):
- *   withBrowserLock (seriell gegen parallele Tool-Calls, wie aiSearch) →
- *   eigene Page im (warmen) Broker-Context via newPage() → Direkt-URL →
- *   Assist-Polls → evtl. Chat-Fallback → page.close() IMMER im finally +
- *   scheduleIdleClose().
+  * Run form (mirror of duckduckgo.ts/aiSearch.ts):
+  *   withBrowserLock (serial against parallel tool calls, like aiSearch) →
+  *   own page in the (warm) broker context via newPage() → direct URL →
+  *   assist polls → possibly chat fallback → page.close() ALWAYS in finally +
+  *   scheduleIdleClose().
  *
- * Deadline: eigener DeadlineController mit Default 30 s (Chat-Streaming
- * braucht mehr Budget als eine SERP-Suche), falls keiner mitgegeben —
- * wie für duckDuckGoSearch() verdrahtet B2 einen geteilten Controller
- * durch. Phasen-Caps klemmen aufs Rest-Budget; combinedSignal() verketttet
- * User-Signal + Rest-Budget (raceAbort-Muster aus runtime.ts): ein
- * User-Signal-Abbruch fliegt durch, eine Deadline-Überschreitung liefert
- * TEILERGEBNIS statt Wurf.
+  * Deadline: own DeadlineController with default 30 s (chat streaming
+  * needs more budget than a SERP search), if none is handed over —
+  * like for duckDuckGoSearch() B2 wires a shared controller
+  * through. Phase caps clamp to the remaining budget; combinedSignal() chains
+  * user signal + remaining budget (raceAbort pattern from runtime.ts): a
+  * user-signal abort flies through, a deadline overrun delivers a
+  * PARTIAL RESULT instead of a throw.
  *
- * Anomaly-Challenge (B0 #6): 0/14 Navigationen — der JS-SERP ist (anders
- * als html.duckduckgo.com) nicht IP-adressiert gedrosselt; Graceful
- * Degrade braucht nur den Canary-Mechanismus, keinen separaten Pfad.
+  * Anomaly challenge (B0 #6): 0/14 navigations — the JS SERP is (unlike
+  * html.duckduckgo.com) not IP-addressed throttled; graceful
+  * degrade only needs the canary mechanism, no separate path.
  */
 
-/** DuckAssist-SERP-Endpoint (JS-rendered; s. Modul-Doc + ddgAiDom.ts). */
+/** DuckAssist SERP endpoint (JS-rendered; see module doc + ddgAiDom.ts). */
 const DDG_ASSIST_URL_BASE = "https://duckduckgo.com/";
-/** Duck.ai-Chat-Einstieg (Redirect auf duck.ai/chat?chatID=…). */
+/** Duck.ai chat entry (redirect to duck.ai/chat?chatID=…). */
 const DDG_CHAT_URL = "https://duckduckgo.com/chat";
-/** Assist-Modul-Canary (B0 §1: stabil in 9/9 Pass-Dumps). */
+/** Assist module canary (B0 §1: stable in 9/9 pass dumps). */
 const ASSIST_ANSWER_SELECTOR = '[data-testid="duckassist-answer-content"]';
-/** Default-Gesamtbudget, falls kein DeadlineController mitgegeben (B1). */
+/** Default total budget if no DeadlineController is handed over (B1). */
 const AI_SEARCH_DEFAULT_DEADLINE_MS = 30_000;
-/** Cap der Assist-Navigation (domcontentloaded). */
+/** Cap of the assist navigation (domcontentloaded). */
 const ASSIST_GOTO_CAP_MS = 20_000;
-/** Cap für das Assist-Modul-Selector (B0: Modul mountet ~2–8 s). */
+/** Cap for the assist module selector (B0: module mounts ~2–8 s). */
 const ASSIST_MODULE_CAP_MS = 12_000;
-/** Stabilitäts-Poll: Raster + max. Iterationen (B0 §1: 2×1 s stabil). */
+/** Stability poll: cadence + max iterations (B0 §1: 2×1 s stable). */
 const ASSIST_POLL_INTERVAL_MS = 1_000;
-/** Poll-Fenster mit mountetem Modul (B0: ausliefernde Navs 1–3 s, langsame Hits bis +17 s). */
+/** Poll window with mounted module (B0: delivering navs 1–3 s, slow hits up to +17 s). */
 const ASSIST_POLL_MAX_ITERATIONS = 8;
 /**
- * Poll-Fenster OHNE mountetem Modul (Selector-Timeout): nur eine kurze
- * Gnadenfrist — erscheint das Modul nicht, erscheint die Antwort auch
- * nicht (B0: Misses zeigten block=0 über das ganze Fenster). Spart
- * ~5 s pro Miss → Rest-Budget für den Retry (B1-Feinschliff nach
- * Live-Lauf).
+  * Poll window WITHOUT mounted module (selector timeout): only a short
+  * grace period — if the module doesn't appear, the answer doesn't
+  * either (B0: misses showed block=0 over the whole window). Saves
+  * ~5 s per miss → remaining budget for the retry (B1 fine-tuning after
+  * live run).
  */
 const ASSIST_POLL_NO_MODULE_ITERATIONS = 3;
 /**
- * Early-Break-Schwelle des Stabilitäts-Polls (B0 §1: len > 80 + 2×1 s
- * unverändert → fertig). Kürzere Antworten (Factoid, z. B. „Deutschland
- * hat 16 Bundesländer." = 32 Zeichen — B0-Probe-Set) brechen nicht früh
- * ab, laufen das Poll-Fenster durch und werden per Accept-Schwelle
- * unten angenommen.
+  * Early-break threshold of the stability poll (B0 §1: len > 80 + 2×1 s
+  * unchanged → done). Shorter answers (factoid, e.g. „Deutschland
+  * hat 16 Bundesländer." = 32 characters — B0 probe set) don't break
+  * off early, run the poll window through and are accepted via the
+  * accept threshold below.
  */
 const ASSIST_MIN_ANSWER_LEN = 80;
 /**
- * Accept-Schwelle: eine Assist-Antwort gilt als geliefert ab dieser
- * Länge (B1-Feinschliff nach Live-Lauf: B0 §1 nennt > 80 nur als
- * Early-Break-Regel — komplette Factoid-Antworten liegen teils bei
- * 32–65 Zeichen; unter 20 Zeichen sind es Stream-Fragmente).
+  * Accept threshold: an assist answer counts as delivered from this
+  * length on (B1 fine-tuning after live run: B0 §1 names > 80 only as
+  * early-break rule — complete factoid answers partly sit at
+  * 32–65 characters; under 20 characters they are stream fragments).
  */
 const ASSIST_ACCEPT_MIN_LEN = 20;
 /**
- * Retry der SERP nur unter ~6 s Rest-Budget (B0: „Retry-Pflicht im
- * Miss-Fall" — der Retry bediente 5/5 transitiven Misses bei ~1,1 s;
- * das Gate fängt nur pathologisch knappe Budgets, B1-Feinschliff nach
- * Live-Lauf).
+  * SERP retry only under ~6 s remaining budget (B0: „Retry-Pflicht im
+  * Miss-Fall" — the retry served 5/5 transitive misses at ~1.1 s;
+  * the gate only catches pathologically tight budgets, B1 fine-tuning
+  * after live run).
  */
 const ASSIST_RETRY_MIN_REMAINING_MS = 6_000;
-/** Chat-Fallback nur, wenn danach noch mindestens so viel Budget übrig. */
+/** Chat fallback only if at least this much budget remains afterwards. */
 const CHAT_MIN_REMAINING_MS = 12_000;
-/** Cap der Chat-Navigation. */
+/** Cap of the chat navigation. */
 const CHAT_GOTO_CAP_MS = 20_000;
-/** Streaming-Poll: Raster (B0 §2) + Stabilitäts-Zähler + Cap. */
+/** Streaming poll: cadence (B0 §2) + stability counter + cap. */
 const CHAT_POLL_INTERVAL_MS = 300;
 const CHAT_STABLE_POLLS = 8;
 const CHAT_POLL_CAP_MS = 60_000;
-/** Chat-Antwort gilt als geliefert ab dieser Länge (B0-Finish-Gate). */
+/** Chat answer counts as delivered from this length on (B0 finish gate). */
 const CHAT_MIN_ANSWER_LEN = 100;
-/** Zero-Stats für den Fall, dass eine Oberfläche nie lief. */
+/** Zero stats for the case that a surface never ran. */
 const ZERO_ASSIST_STATS: DdgAiAssistStats = {
 	modules: 0,
 	answerLen: 0,
@@ -135,37 +135,37 @@ const ZERO_ASSIST_STATS: DdgAiAssistStats = {
 const ZERO_CHAT_STATS: DdgAiChatStats = { messages: 0, answerLen: 0, canary: "drift" };
 
 export interface DuckDuckGoAiSearchOptions {
-	/** Der Prompt (die „Query" der KI-Suche). */
+		/** The prompt (the „query" of the AI search). */
 	prompt: string;
-	/** Abbruch-Signal (z. B. Pi-Tool-Abbruch via Esc). */
+		/** Abort signal (e.g. Pi tool abort via Esc). */
 	signal?: AbortSignal;
-	/** Fortschritts-Callback für die Tool-UI. */
+		/** Progress callback for the tool UI. */
 	onProgress?: (message: string) => void;
 	/**
-	 * Hard Deadline: geteilter DeadlineController (wie DDG-Suche) ODER
-	 * weggelassen → eigener Controller mit Default 30 s (B1: Chat-
-	 * Streaming braucht mehr Budget als eine SERP-Suche). Phasen-Caps
-	 * klemmen aufs Rest-Budget; eine Deadline-Überschreitung liefert
-	 * TEILERGEBNIS (summary:null bzw. letzte Flanke) statt eines Wurfs —
-	 * ein User-Signal-Abbruch dagegen fliegt durch.
+	  * Hard deadline: shared DeadlineController (like DDG search) OR
+	  * omitted → own controller with default 30 s (B1: chat
+	  * streaming needs more budget than a SERP search). Phase caps
+	  * clamp to the remaining budget; a deadline overrun delivers a
+	  * PARTIAL RESULT (summary:null or last surface) instead of a throw —
+	  * a user-signal abort instead flies through.
 	 */
 	deadline?: DeadlineController;
 	/**
-	 * Phase-Tracker: verzeichnet ddgai-navigate / ddgai-assist-wait /
-	 * ddgai-extract / ddgai-chat-* (phaseTimings). Fehlt → kein Profiling.
+	  * Phase tracker: records ddgai-navigate / ddgai-assist-wait /
+	  * ddgai-extract / ddgai-chat-* (phaseTimings). Missing → no profiling.
 	 */
 	tracker?: PhaseTracker;
 }
 
 /**
- * DuckDuckGo-AI-Suche: liefert die KI-Zusammenfassung (DuckAssist
- * primär, Duck.ai-Chat als Fallback) + Diagnose.
+  * DuckDuckGo AI search: delivers the AI summary (DuckAssist
+  * primary, Duck.ai chat as fallback) + diagnostics.
  */
 export async function duckDuckGoAiSearch(
 	opts: DuckDuckGoAiSearchOptions,
 ): Promise<DdgAiSearchResponse> {
-	// Seriell gegen parallele Tool-Calls (geteilter Browser-Context) —
-	// wie googleAiSearch() (aiSearch.ts), weil der Chat-Pfad tippt.
+	// Serial against parallel tool calls (shared browser context) —
+	// like googleAiSearch() (aiSearch.ts), because the chat path types.
 	return withBrowserLock(() => duckDuckGoAiSearchUnlocked(opts));
 }
 
@@ -176,39 +176,39 @@ async function duckDuckGoAiSearchUnlocked(
 	if (!prompt) throw new GoogleSearchError("Prompt darf nicht leer sein.");
 
 	const startedAt = Date.now();
-	/** Schritt melden + Abbruch prüfen (step-Factory aus runtime.ts). */
+		/** Report step + check abort (step factory from runtime.ts). */
 	const step = makeStep({ onProgress: opts.onProgress, signal: opts.signal });
-	/** Wall-Time seit Lauf-Start (für alle Rückgabe-Pfade). */
+		/** Wall time since run start (for all return paths). */
 	const wallMs = (): number => Date.now() - startedAt;
-	/** Geteilter Controller (B2-Verdrahtung) oder eigenes Default-Budget. */
+		/** Shared controller (B2 wiring) or own default budget. */
 	const deadline = opts.deadline ?? createDeadline(AI_SEARCH_DEFAULT_DEADLINE_MS);
-	/** User-Signal + Rest-Budget als EIN Signal (raceAbort-Muster). */
+		/** User signal + remaining budget as ONE signal (raceAbort pattern). */
 	const signal = combinedSignal(opts.signal, deadline);
-	/** Phase beenden + an die Deadline melden (capped-Flag fürs Timing). */
+		/** End phase + report to the deadline (capped flag for the timing). */
 	const endPhase = (name: string, capped: boolean): void => {
 		opts.tracker?.end(name, capped);
 		deadline.notePhase(name);
 	};
-	/** User-Signal-Abbruch fliegt durch; Deadline-Überschreitung nicht. */
+		/** User-signal abort flies through; deadline overrun does not. */
 	const isUserAbort = (err: unknown): boolean =>
 		opts.signal?.aborted === true && err instanceof GoogleSearchError;
 
 	step("DuckDuckGo AI: Assist-SERP öffnen…");
 	const page = await newPage();
 	try {
-		// ── DuckAssist (primär): max. 2 Versuche — der Miss ist transitiv
-		// pro Navigation (B0 §1), EIN Retry brachte 9/9 (100 %). ──────────
+			// ── DuckAssist (primary): max. 2 attempts — the miss is transitive
+			// per navigation (B0 §1), ONE retry brought 9/9 (100 %). ──────────
 		let assistExtract: DdgAiExtractResult | null = null;
 		let answer: string | null = null;
 		let sources: string[] = [];
 		let source: "duckassist" | "duckai" = "duckassist";
 		const url = `${DDG_ASSIST_URL_BASE}?q=${encodeURIComponent(prompt)}`;
 		for (let attempt = 0; attempt < 2; attempt++) {
-			// Retry nur, wenn das Rest-Budget ihn noch trägt (~5 s+).
+					// Retry only if the remaining budget still carries it (~5 s+).
 			if (attempt === 1 && deadline.remainingMs() < ASSIST_RETRY_MIN_REMAINING_MS) break;
 
-			// Phase ddgai-navigate: Cap aufs Rest-Budget; Deadline-
-			// Überschreitung → TEILERGEBNIS, User-Abbruch fliegt.
+					// Phase ddgai-navigate: cap to the remaining budget; deadline
+					// overrun → PARTIAL RESULT, user abort flies through.
 			opts.tracker?.start();
 			const gotoCap = deadline.phaseCap(ASSIST_GOTO_CAP_MS);
 			try {
@@ -219,13 +219,13 @@ async function duckDuckGoAiSearchUnlocked(
 			} catch (err) {
 				if (isUserAbort(err)) throw err;
 				endPhase("ddgai-navigate", true);
-				break; // Seite kam gar nicht erst an → Teilergebnis.
+				break; // page never even arrived → partial result.
 			}
 			endPhase("ddgai-navigate", gotoCap < ASSIST_GOTO_CAP_MS);
 
-			// Phase ddgai-assist-wait: Modul-Selector; Timeout ist kein
-			// Fehler (transitiver Miss, B0 §1) — der Poll läuft trotzdem
-			// (mit kurzer Gnadenfrist, wenn das Modul nie mountete).
+					// Phase ddgai-assist-wait: module selector; timeout is no
+					// error (transitive miss, B0 §1) — the poll runs anyway
+					// (with short grace period, if the module never mounted).
 			let moduleSeen = false;
 			opts.tracker?.start();
 			step("DuckDuckGo AI: Assist-Antwort abwarten…");
@@ -241,11 +241,11 @@ async function duckDuckGoAiSearchUnlocked(
 			}
 			endPhase("ddgai-assist-wait", moduleCap < ASSIST_MODULE_CAP_MS);
 
-			// Stabilitäts-Poll (B0 §1): len > 80 + 2×1 s unverändert →
-			// Early-Break. Stability wird ZUSÄTZLICH bei jeder Länge
-			// mitgezählt (stableAny) — kurze Factoid-Antworten brechen
-			// nicht früh ab, laufen das Fenster durch und werden per
-			// Accept-Schwelle angenommen (B1-Feinschliff nach Live-Lauf).
+					// Stability poll (B0 §1): len > 80 + 2×1 s unchanged →
+					// early break. Stability is counted ADDITIONALLY at every
+					// length (stableAny) — short factoid answers don't break
+					// off early, run the window through and are accepted via
+					// the accept threshold (B1 fine-tuning after live run).
 			let lastLen = -1;
 			let stable = 0;
 			let stableAny = false;
@@ -267,21 +267,21 @@ async function duckDuckGoAiSearchUnlocked(
 				const waited = await sleep(ASSIST_POLL_INTERVAL_MS, signal);
 				if (waited === "aborted") {
 					if (opts.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
-					break; // Deadline weg → Teilergebnis.
+					break; // deadline gone → partial result.
 				}
 			}
 
-			// Phase ddgai-extract: der Kernel läuft auch nach Deadline-
-			// Abbruch WENDESTENS einmal (Teilergebnis schlägt Wurf).
+					// Phase ddgai-extract: the kernel runs even after a
+					// deadline abort AT LEAST once (partial result beats throw).
 			opts.tracker?.start();
 			step("DuckDuckGo AI: Assist-Antwort extrahieren…");
 			assistExtract = await page.evaluate(extractDdgAiAnswer);
 			opts.tracker?.end("ddgai-extract", deadline.remainingMs() <= 0);
 			deadline.notePhase("ddgai-extract");
 			const assist = assistExtract.assist;
-			// Accept (B1-Feinschliff): Modul präsent + Antwort stabil im
-			// Poll-Fenster + Länge ≥ Accept-Schwelle (Stream-Fragmente
-			// unter 20 Zeichen fliegen raus).
+					// Accept (B1 fine-tuning): module present + answer stable in
+					// the poll window + length ≥ accept threshold (stream fragments
+					// under 20 characters fly out).
 			if (
 				assist.stats.modules >= 1 &&
 				assist.answer !== null &&
@@ -290,19 +290,19 @@ async function duckDuckGoAiSearchUnlocked(
 			) {
 				answer = assist.answer;
 				sources = assist.sources;
-				break; // Treffer → Quellen + Text zurück (source: duckassist).
+				break; // hit → sources + text back (source: duckassist).
 			}
-			// Miss: attempt 0 → Retry-Schleife; attempt 1 → Chat-Fallback.
+					// Miss: attempt 0 → retry loop; attempt 1 → chat fallback.
 		}
 
-		// ── Duck.ai-Chat (Fallback): nur bei weiterem Assist-Miss UND
-		// Rest-Budget > ~12 s (B0-Entscheidung §3). ─────────────────────────
+			// ── Duck.ai chat (fallback): only on further assist miss AND
+			// remaining budget > ~12 s (B0 decision §3). ─────────────────────────
 		let chatExtract: DdgAiExtractResult | null = null;
 		let model: string | null = null;
 		if (answer === null && deadline.remainingMs() > CHAT_MIN_REMAINING_MS) {
 			step("DuckDuckGo AI: Duck.ai-Chat (Fallback)…");
 
-			// Phase ddgai-chat-navigate.
+					// Phase ddgai-chat-navigate.
 			opts.tracker?.start();
 			const chatGotoCap = deadline.phaseCap(CHAT_GOTO_CAP_MS);
 			try {
@@ -316,18 +316,18 @@ async function duckDuckGoAiSearchUnlocked(
 			}
 			endPhase("ddgai-chat-navigate", chatGotoCap < CHAT_GOTO_CAP_MS);
 
-			// Chat-UI mountet ~3 s (B0 §2); danach explizit neuen Chat
-			// (sonst resumpt /chat den letzten Chat).
+					// Chat UI mounts ~3 s (B0 §2); then explicitly new chat
+					// (otherwise /chat resumes the last chat).
 			await sleep(3_000, signal);
 			const newChat = page.locator('button:has-text("Neuer Chat")').first();
 			if (await newChat.isVisible().catch(() => false)) {
 				await newChat.click({ force: true });
 				await sleep(1_000, signal);
 			}
-			// Prompt menschlich eintippen + Enter (B0 §2).
+					// Type the prompt like a human + Enter (B0 §2).
 			await humanType(page, "textarea", prompt);
 			await page.keyboard.press("Enter");
-			// ToS-Gate (einmalig pro Profil): „Fortsetzen" klicken.
+					// ToS gate (once per profile): click „Fortsetzen".
 			await sleep(1_200, signal);
 			const tos = page.locator('button[aria-label="Fortsetzen"]').first();
 			if (await tos.isVisible().catch(() => false)) {
@@ -335,8 +335,8 @@ async function duckDuckGoAiSearchUnlocked(
 				await tos.click({ force: true });
 			}
 
-			// Phase ddgai-chat-stream: Finish = Inhaltsstabilität (B0 §2):
-			// amMax > 100 + 8×0.3 s unverändert + kein „Abbrechen"-Button.
+					// Phase ddgai-chat-stream: finish = content stability (B0 §2):
+					// amMax > 100 + 8×0.3 s unchanged + no „Abbrechen" button.
 			opts.tracker?.start();
 			step("DuckDuckGo AI: Chat-Antwort streamen…");
 			const pollCap = Math.min(CHAT_POLL_CAP_MS, Math.max(1, deadline.remainingMs()));
@@ -360,12 +360,12 @@ async function duckDuckGoAiSearchUnlocked(
 				const waited = await sleep(CHAT_POLL_INTERVAL_MS, signal);
 				if (waited === "aborted") {
 					if (opts.signal?.aborted) throw new GoogleSearchError("Abgebrochen (Signal).");
-					break; // Deadline weg → Teilergebnis.
+					break; // deadline gone → partial result.
 				}
 			}
 			endPhase("ddgai-chat-stream", !finished);
 
-			// Phase ddgai-chat-extract (Kernel läuft auch nach Cap/Deadline).
+					// Phase ddgai-chat-extract (kernel runs even after cap/deadline).
 			opts.tracker?.start();
 			step("DuckDuckGo AI: Chat-Antwort extrahieren…");
 			chatExtract = await page.evaluate(extractDdgAiAnswer);
@@ -379,21 +379,21 @@ async function duckDuckGoAiSearchUnlocked(
 			}
 		}
 
-		// ── Antwort formen: Teilergebnis summary:null schlägt Wurf ────────
+			// ── Shape the answer: partial result summary:null beats throw ────────
 		const assistStats = assistExtract?.assist.stats ?? ZERO_ASSIST_STATS;
 		const chatStats = chatExtract?.chat.stats ?? ZERO_CHAT_STATS;
-		// Canary der liefernden Oberfläche (Chat zuerst, wenn er lief);
-		// sonst die letzte gefahrene Assist-Flanke.
+			// Canary of the delivering surface (chat first, if it ran);
+			// otherwise the last assist flake driven.
 		const canary =
 			chatExtract !== null
 				? chatExtract.chat.stats.canary
 				: (assistExtract?.assist.stats.canary ?? "drift");
-		// Roh-HTML der letzten Seite (vor page.close(); leer beim Abbruch).
+			// Raw HTML of the last page (before page.close(); empty on abort).
 		let html = "";
 		try {
 			html = await page.content();
 		} catch {
-			// Page kann weg sein (Abbruch mitten in der Navigation).
+					// Page may be gone (abort in the middle of the navigation).
 		}
 		return {
 			prompt,
