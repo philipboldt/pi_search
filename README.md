@@ -52,6 +52,14 @@ can inspect exactly what came back.
 
 Full architecture and internals: [`project.md`](project.md) and [`docs/`](docs/).
 
+## A note on Google's rules
+
+Automated access to Google can technically violate its terms of service —
+this is the honest caveat of doing it with a browser. For production or
+regulated use, the official alternatives are the
+[Google Custom Search JSON API](https://developers.google.com/custom-search/v1/overview)
+and the Gemini API.
+
 ---
 
 Built with ❤️ and AI.
