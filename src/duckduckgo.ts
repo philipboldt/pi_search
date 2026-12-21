@@ -4,7 +4,7 @@ import type { DeadlineController } from "./deadline.js";
 import { GoogleSearchError } from "./errors.js";
 import { PhaseTracker } from "./phases.js";
 import { combinedSignal, makeStep, raceAbort } from "./runtime.js";
-import type { DdgParseResult, DdgParseStats, DdgResult } from "./types.js";
+import type { DdgParseResult, DdgParseStats, DdgResult, TimeRange } from "./types.js";
 
 /**
  * DuckDuckGo web search (additional engine, step D1 from plan-ddg-parallel.md).
@@ -45,10 +45,46 @@ import type { DdgParseResult, DdgParseStats, DdgResult } from "./types.js";
  *    top-level timing array (backwards compatibility of the reports).
  *  - `html`: raw HTML of the DDG page (before page.close()) — the snapshot
  *    stores it instead, if DDG ran alone as configured.
+ *
+ * Time filter (s3): `options.timeRange` (day|week|month|year) rides the
+ * html endpoint as `&df=d|w|m|y` (ddgSearchUrl() — pure, testable).
+ * Probe finding (12/2026): the SERP effect of df= is WEAK on the
+ * server-rendered html endpoint (the ranking barely moves), but the
+ * semantics are correct and the param is accepted (200) — cheap and
+ * honest freshness signal, mirrored from Google tbs / Bing filters.
+ * Unknown/undefined at runtime → no param. Backlog (NOT wired): the DDG
+ * news vertical (html.duckduckgo.com/news/ mangles the query; the
+ * full-site vertical is JS-heavy).
  */
 
 /** DDG endpoint (server-rendered HTML SERP; see module doc + ddgDom.ts). */
 const DDG_ENDPOINT = "https://html.duckduckgo.com/html/";
+
+/**
+ * DDG html-endpoint time-filter value per TimeRange: day→d, week→w,
+ * month→m, year→y. Unknown value (defensive, runtime only — the type is
+ * closed) → undefined (no df param), mirroring bingTimeRangeFilter().
+ */
+function ddgTimeRangeFilter(timeRange: TimeRange | undefined): "d" | "w" | "m" | "y" | undefined {
+	switch (timeRange) {
+		case "day": return "d";
+		case "week": return "w";
+		case "month": return "m";
+		case "year": return "y";
+		default: return undefined;
+	}
+}
+
+/**
+ * DDG search URL (pure — testable without a browser): the html endpoint
+ * with the encoded query + optional `&df=<d|w|m|y>` time filter
+ * (timeRange set AND known). exactOptionalPropertyTypes: the df param is
+ * only appended when the filter resolves.
+ */
+export function ddgSearchUrl(query: string, timeRange?: TimeRange): string {
+	const df = ddgTimeRangeFilter(timeRange);
+	return `${DDG_ENDPOINT}?q=${encodeURIComponent(query)}${df !== undefined ? `&df=${df}` : ""}`;
+}
 /** Timeout of the navigation (domcontentloaded; the page is plain). */
 const GOTO_TIMEOUT_MS = 20_000;
 /**
@@ -64,6 +100,12 @@ export interface DuckDuckGoSearchOptions {
 	query: string;
 	/** Maximum number of results (1–10, default 10; DDG delivers 10/page). */
 	numResults?: number;
+	/**
+	 * Time filter (s3): maps onto the html-endpoint param `&df=d|w|m|y`
+	 * (ddgSearchUrl(); probe finding: weak SERP effect, correct semantics —
+	 * see module doc). Unknown/undefined → no param.
+	 */
+	timeRange?: TimeRange;
 	/** Abort signal (e. g. Pi tool abort via Esc). */
 	signal?: AbortSignal;
 	/** Progress callback for the tool UI. */
@@ -129,7 +171,7 @@ export async function duckDuckGoSearch(
 	step("DuckDuckGo: Seite öffnen…");
 	const page = await newPage();
 	try {
-		const url = `${DDG_ENDPOINT}?q=${encodeURIComponent(trimmed)}`;
+		const url = ddgSearchUrl(trimmed, opts.timeRange);
 		// User signal + remaining-budget deadline chained as ONE signal (D2):
 		// raceAbort() breaks on either; the catch below tells them apart.
 		const signal = combinedSignal(opts.signal, opts.deadline);

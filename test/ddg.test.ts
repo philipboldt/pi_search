@@ -11,6 +11,10 @@
  *                           (result--ad class resp. badge text only).
  *  - drift-Canary:          empty/destroyed HTML inline (anomaly-
  *                           challenge variant: no .result blocks).
+ *
+ * Pure URL-builder cases (s3, no browser): ddgSearchUrl() with the
+ * `&df=d|w|m|y` time filter from options.timeRange (probe finding:
+ * weak SERP effect, correct semantics).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,6 +22,7 @@ import { chromium } from "playwright";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractDdgSerp } from "../src/ddgDom.js";
+import { ddgSearchUrl } from "../src/duckduckgo.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, "fixtures", "ddg-serp.html");
@@ -114,4 +119,46 @@ test("DDG-Parser: drift-Canary bei leerem/zerstörtem SERP (Anomaly-Challenge)",
 	parsed = await page.evaluate(extractDdgSerp);
 	assert.equal(parsed.results.length, 0, "Challenge-Seite → 0 Treffer");
 	assert.equal(parsed.stats.canary, "drift", "Challenge-Seite → canary drift");
+});
+
+// ---------------------------------------------------------------------------
+// ddgSearchUrl() — pure URL builder (s3): time filter &df=d|w|m|y.
+// ---------------------------------------------------------------------------
+
+test("DDG-URL: kein timeRange → kein df-Param (query-only)", () => {
+	assert.equal(
+		ddgSearchUrl("titanic cast"),
+		"https://html.duckduckgo.com/html/?q=titanic%20cast",
+	);
+	assert.equal(ddgSearchUrl("titanic cast", undefined),
+		"https://html.duckduckgo.com/html/?q=titanic%20cast");
+});
+
+test("DDG-URL: timeRange day|week|month|year → df=d|w|m|y", () => {
+	assert.equal(ddgSearchUrl("titanic", "day"),
+		"https://html.duckduckgo.com/html/?q=titanic&df=d");
+	assert.equal(ddgSearchUrl("titanic", "week"),
+		"https://html.duckduckgo.com/html/?q=titanic&df=w");
+	assert.equal(ddgSearchUrl("titanic", "month"),
+		"https://html.duckduckgo.com/html/?q=titanic&df=m");
+	assert.equal(ddgSearchUrl("titanic", "year"),
+		"https://html.duckduckgo.com/html/?q=titanic&df=y");
+});
+
+test("DDG-URL: Query-Encoding bleibt erhalten (Sonderzeichen + df)", () => {
+	const url = ddgSearchUrl("bär & büro café 100%?", "week");
+	assert.ok(url.startsWith("https://html.duckduckgo.com/html/?q="), url);
+	assert.ok(url.endsWith("&df=w"), url);
+	// The encoded query round-trips through the URL parser untouched.
+	const parsed = new URL(url);
+	assert.equal(parsed.searchParams.get("q"), "bär & büro café 100%?");
+	assert.equal(parsed.searchParams.get("df"), "w");
+});
+
+test("DDG-URL: unbekannter timeRange-Wert (defensiv, Laufzeit) → kein df-Param", () => {
+	// TimeRange ist typing-geschlossen; der Switch-Default deckt
+	// unbekannte Runtime-Werte ab (Spiegel von bingTimeRangeFilter()).
+	const bogus = "decade" as unknown as "day";
+	assert.equal(ddgSearchUrl("titanic", bogus),
+		"https://html.duckduckgo.com/html/?q=titanic");
 });

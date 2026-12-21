@@ -501,6 +501,9 @@ async function googleEngineRun(run: SearchRun): Promise<GoogleEngineRun> {
   * (remaining budget) and its OWN PhaseTracker (ddg-*-phases in the
   * section). onProgress passes through unfiltered (prefix "DuckDuckGo:"
   * already in the text). Graceful-degrade notes: canary drift, 0 results, unresolvable URLs.
+  * Time filter (s3): options.timeRange rides the html endpoint as
+  * `&df=d|w|m|y` (duckduckgo.ts ddgSearchUrl; weak SERP effect, correct
+  * semantics — news vertical stays backlog).
  */
 async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: string }> {
 	const tracker = new PhaseTracker();
@@ -509,8 +512,9 @@ async function ddgEngineRun(run: SearchRun): Promise<EngineRunOutcome & { html: 
 		numResults: run.numResults,
 		deadline: run.deadline,
 		tracker,
-		// exactOptionalPropertyTypes: only write signal/onProgress when
-		// set (DuckDuckGoSearchOptions declares them without |undefined).
+		// exactOptionalPropertyTypes: only write timeRange/signal/onProgress
+		// when set (DuckDuckGoSearchOptions declares them without |undefined).
+		...(run.options.timeRange !== undefined ? { timeRange: run.options.timeRange } : {}),
 		...(run.options.signal !== undefined ? { signal: run.options.signal } : {}),
 		...(run.options.onProgress !== undefined ? { onProgress: run.options.onProgress } : {}),
 	});
