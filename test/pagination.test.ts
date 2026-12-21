@@ -1,19 +1,19 @@
 /**
- * R6-Pagination-Tests (plan-r6-r8.md Teil 2, offline/headless-unit):
- *  - canonicalUrl (src/urls.ts): www-/Trailing-Slash-/Case-Normalisierung,
- *    Query bleibt, ""/unparsebar → null.
- *  - buildSearchUrl(…, start) (src/navigate.ts): ?start=10/20, ohne
- *    start kein Parameter, Kombination mit tbs/gl.
- *  - clampPages (src/pagination.ts): 1–3-Clamp, Opt-in-Default 1.
- *  - runPaginationPages (src/pagination.ts, injectierte Fakes):
- *    URL-Dedupe über Seiten, Early-Stop, Budget-Regel (Fake-Clock:
- *    remaining < 2000 → kein Versuch), Page-2+-Degrade (Fehler → Note,
- *    kein Wurf, keine weitere Seite), Phase-Timings paginate-2/3.
- *  - Integration: gemergte Ergebnisse laufen durch mapParsedResults
- *    (Positionen ab 1, numResults-Slice) → classifyStatus degradiert
- *    bei Degrade-Notes.
- * Kein Live-Test gegen Google (der echte loadSerpPage-Pfad braucht den
- * Browser — Live-Smoke optional).
+ * R6 pagination tests (plan-r6-r8.md part 2, offline/headless-unit):
+ *  - canonicalUrl (src/urls.ts): www/trailing-slash/case normalization,
+ *    query stays, ""/unparseable → null.
+ *  - buildSearchUrl(…, start) (src/navigate.ts): ?start=10/20, without
+ *    start no parameter, combination with tbs/gl.
+ *  - clampPages (src/pagination.ts): 1–3 clamp, opt-in default 1.
+ *  - runPaginationPages (src/pagination.ts, injected fakes):
+ *    URL dedupe across pages, early stop, budget rule (fake clock:
+ *    remaining < 2000 → no attempt), page-2+-degrade (error → note,
+ *    no run, no further page), phase timings paginate-2/3.
+ *  - Integration: merged results go through mapParsedResults
+ *    (positions from 1, numResults slice) → classifyStatus degrades
+ *    on degrade notes.
+ * No live test against Google (the real loadSerpPage path needs the
+ * browser — live smoke optional).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,8 +29,8 @@ import { classifyStatus } from "../src/status.js";
 import type { ParsedSerp } from "../src/types.js";
 
 // ---------------------------------------------------------------------------
-// Fixtures (generiertes RawResult-Struct — der Parser liefert
-// strukturell dieselben Felder; Spiegel aus types.ts ParsedSerp).
+// Fixtures (generated RawResult struct — the parser delivers
+// structurally the same fields; mirror of types.ts ParsedSerp).
 // ---------------------------------------------------------------------------
 
 type Raw = ParsedSerp["results"][number];
@@ -53,10 +53,10 @@ function serp(results: Raw[], canary: "ok" | "drift" = "ok"): ParsedSerp {
 }
 
 /**
- * Fake-Loader für runPaginationPages: wrappt eine sync-Implementierung
- * (Roh-Result ODER Error zum Auslösen des Degrades) in das
- * loadPage-Promise (lint: require-await sitzt einmal hier, nicht in
- * jedem Test-Callback).
+ * Fake loader for runPaginationPages: wraps a sync implementation
+ * (raw result OR error to trigger the degrade) in the
+ * loadPage promise (lint: require-await sits once here, not in
+ * every test callback).
  */
 function loader(
 	impl: (start: number) => ParsedSerp | Error,
@@ -67,7 +67,7 @@ function loader(
 	};
 }
 
-/** Fake-Tracker: sammelt end()-Aufrufe (Phasen-Namen, `+capped` bei capped). */
+/** Fake tracker: collects end() calls (phase names, `+capped` when capped). */
 function fakeTracker(): PaginationTracker & { ends: string[] } {
 	const ends: string[] = [];
 	return {
@@ -79,7 +79,7 @@ function fakeTracker(): PaginationTracker & { ends: string[] } {
 	};
 }
 
-/** 10 Treffer mit eindeutigen URLs (Seite-1-Fixture). */
+/** 10 results with unique URLs (page-1 fixture). */
 function page1Results(prefix = "a"): Raw[] {
 	return Array.from({ length: 10 }, (_, i) =>
 		raw(`${prefix}${i + 1}`, `https://example.com/${prefix}${i + 1}`),
@@ -87,7 +87,7 @@ function page1Results(prefix = "a"): Raw[] {
 }
 
 // ---------------------------------------------------------------------------
-// canonicalUrl (URL-Dedupe-Schlüssel)
+// canonicalUrl (URL dedupe key)
 // ---------------------------------------------------------------------------
 
 test("R6: canonicalUrl normalisiert Host/Trailing-Slash, behält Query", () => {
@@ -103,7 +103,7 @@ test("R6: canonicalUrl normalisiert Host/Trailing-Slash, behält Query", () => {
 	);
 	assert.equal(canonicalUrl("http://example.com/x"), "example.com/x", "Schema egal");
 	assert.equal(canonicalUrl("https://example.com"), "example.com", "Leerpfad bleibt leer");
-	// Dedupe-Äquivalenz: www-/Slash-Varianten sind DIESELBE URL.
+	// Dedupe equivalence: www/slash variants are THE SAME URL.
 	assert.equal(
 		canonicalUrl("https://www.example.com/pfad/"),
 		canonicalUrl("https://example.com/pfad"),
@@ -121,7 +121,7 @@ test("R6: canonicalUrl — leer/unparsebar → null (URL-lose Rettungen)", () =>
 });
 
 // ---------------------------------------------------------------------------
-// buildSearchUrl mit ?start= (Stride 10)
+// buildSearchUrl with ?start= (stride 10)
 // ---------------------------------------------------------------------------
 
 test("R6: buildSearchUrl — start=10/20 trägt den ?start=-Parameter", () => {
@@ -162,7 +162,7 @@ test("R6: clampPages — Opt-in-Default 1, Cap PAGES_MAX, floor/NaN", () => {
 });
 
 // ---------------------------------------------------------------------------
-// runPaginationPages: Dedupe, Early-Stop, Budget-Regel, Degrade
+// runPaginationPages: dedupe, early stop, budget rule, degrade
 // ---------------------------------------------------------------------------
 
 test("R6: runPaginationPages — Seite 2 wird geladen, unique Treffer gemergt", async () => {
@@ -199,9 +199,9 @@ test("R6: runPaginationPages — URL-Dedupe über Seiten (www-/Slash-Varianten)"
 		remainingMs: () => 10_000,
 		loadPage: loader(() =>
 			serp([
-				// Wiederholung von example.com/a1 (www + Trailing-Slash):
+				// Repeat of example.com/a1 (www + trailing slash):
 				raw("a1 doppelt", "https://www.example.com/a1/"),
-				// Query-Variete von a2 — andere Query = andere Zielseite:
+				// Query variant of a2 — different query = different target page:
 				raw("a2-query", "https://example.com/a2?x=1"),
 				raw("neu", "https://other.example.org/n"),
 			]),
@@ -260,13 +260,13 @@ test("R6: runPaginationPages — Budget-Regel: Rest < Floor → Skip-Note, kein 
 	assert.deepEqual(outcome.notes, [paginationBudgetNote(2, 10, remaining)]);
 	assert.match(outcome.notes[0]!, /Seite 2 \(start=10\) übersprungen/);
 	assert.match(outcome.notes[0]!, /Restbudget 1500 ms < 2000 ms/);
-	// Budget-Skip ist eine echte Teilausfall-Note → degraded (Q2-Semantik).
+	// Budget skip is a real partial-failure note → degraded (Q2 semantics).
 	assert.equal(classifyStatus(outcome.notes), "degraded");
 });
 
 test("R6: runPaginationPages — Budget-Regel mit Fake-Clock: Floor-Grenze", async () => {
-	// Genau am Floor (2000 ms) wird noch versucht; danach fällt der
-	// Fake-Clock unter den Floor → weitere Seite skippt.
+	// Exactly at the floor (2000 ms) an attempt is still made; afterwards the
+	// fake clock drops below the floor → further page skips.
 	let remaining = PAGE_BUDGET_FLOOR_MS;
 	const outcome = await runPaginationPages({
 		pages: 3,
@@ -274,7 +274,7 @@ test("R6: runPaginationPages — Budget-Regel mit Fake-Clock: Floor-Grenze", asy
 		page1: serp(page1Results()),
 		remainingMs: () => remaining,
 		loadPage: loader(() => {
-			remaining = 100; // nach Seite 2 ist das Budget fast weg
+			remaining = 100; // after page 2 the budget is nearly gone
 			return serp([raw("b11", "https://example.com/b11")]);
 		}),
 	});
@@ -313,8 +313,8 @@ test("R6: runPaginationPages — Page-2+-Fehler degradiert (Note statt Wurf, kei
 });
 
 test("R6: runPaginationPages — leere Seite 2 (Wall) läuft weiter zu Seite 3", async () => {
-	// Der echte Loader (search.ts loadSerpPage) wirft bei 0 Treffern;
-	// hier auf Loop-Ebene: added 0, kein Fehler → Seite 3 wird versucht.
+	// The real loader (search.ts loadSerpPage) throws on 0 results;
+	// here at loop level: added 0, no error → page 3 is attempted.
 	const loaded: number[] = [];
 	const outcome = await runPaginationPages({
 		pages: 3,
@@ -323,7 +323,7 @@ test("R6: runPaginationPages — leere Seite 2 (Wall) läuft weiter zu Seite 3",
 		remainingMs: () => 10_000,
 		loadPage: loader((start) => {
 			loaded.push(start);
-			if (start === 10) return serp([]); // Wall: nichts extrahiert
+			if (start === 10) return serp([]); // Wall: nothing extracted
 			return serp([raw("c21", "https://example.com/c21")]);
 		}),
 	});
@@ -366,8 +366,8 @@ test("R6: runPaginationPages — canary-drift auf Seite 2 propagiert in die Stat
 });
 
 // ---------------------------------------------------------------------------
-// Integration: gemergte Ergebnisse → mapParsedResults (Positionen ab 1,
-// numResults-Slice) — der Pfad hinter assembleResults().
+// Integration: merged results → mapParsedResults (positions from 1,
+// numResults slice) — the path behind assembleResults().
 // ---------------------------------------------------------------------------
 
 test("R6: Integration — Merge → mapParsedResults repositioniert + slice", async () => {
@@ -378,8 +378,8 @@ test("R6: Integration — Merge → mapParsedResults repositioniert + slice", as
 		remainingMs: () => 10_000,
 		loadPage: loader(() =>
 			serp([
-				// Andere Domain (Domain-Cap 2/domain in applyDomainDedupe):
-				// sonst rutschen Seiten-2-Treffer ins Overflow-Ende.
+				// Other domain (domain cap 2/domain in applyDomainDedupe):
+				// otherwise page-2 results slip into the overflow end.
 				raw("b11", "https://other.example.org/b11"),
 				raw("ohne URL", ""),
 			]),
@@ -392,21 +392,21 @@ test("R6: Integration — Merge → mapParsedResults repositioniert + slice", as
 		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 		"Positionen neu ab 1",
 	);
-	// Primärliste (Domain-Cap): a1, a2 (example.com) + b11 (other) + ohne
-	// URL — der Seiten-2-Treffer ist mit drin, URL-loser bleibt erhalten.
+	// Primary list (domain cap): a1, a2 (example.com) + b11 (other) + no
+	// URL — the page-2 result is included, the URL-less one stays.
 	const titles = mapped.map((r) => r.title);
 	assert.ok(titles.includes("b11"), "Seiten-2-Treffer rutscht mit rein");
 	assert.ok(titles.includes("ohne URL"), "URL-loser Treffer bleibt erhalten");
 });
 
 test("R6: Integration — Degrade-Note vor buildRunNotes bleibt degraded", () => {
-	// Reihenfolge wie assembleResults: Pagination-Notes VOR buildRunNotes.
+	// Order like assembleResults: pagination notes BEFORE buildRunNotes.
 	const notes = [
 		paginationFailureNote(2, "Wall"),
-		"3 /goto-Token deferred (Hintergrund-Job)", // reine Info-Note
+		"3 /goto-Token deferred (Hintergrund-Job)", // pure info note
 	];
 	assert.equal(classifyStatus(notes), "degraded");
-	// Ohne die Pagination-Note blieben nur Deferred-Notes → "ok".
+	// Without the pagination note only deferred notes would remain → "ok".
 	assert.equal(classifyStatus(notes.slice(1)), "ok");
 });
 

@@ -1,14 +1,14 @@
 /**
- * Engine-Health-Cooldown-Tests (R8, plan-r6-r8.md Teil 1.2; offline,
- * Fake-Clock + echte Temp-Ablage wie engines.test.ts Cache-Roundtrip):
- *  - Thresholds: generisch 2 (duckduckgo/bing), google 6 (lax),
- *  - Cooldown: isAvailable false bis Ablauf; Ablauf → Reset
- *    (coolDownUntil weg, verfügbar),
- *  - recordSuccess löst Failure-Zählung + Cooldown,
- *  - Persistenz-Roundtrip: .cache-Schema über zwei Stores hinweg
- *    (Temp-Verzeichnis, danach weggeräumt); kaputtes JSON → leer,
- *  - reset(): Map + Datei weg,
- *  - engineHealthSkipNote / failureThreshold (Tuning-Konstanten).
+ * Engine-health cooldown tests (R8, plan-r6-r8.md part 1.2; offline,
+ * fake clock + real temp storage like engines.test.ts cache roundtrip):
+ *  - Thresholds: generic 2 (duckduckgo/bing), google 6 (lax),
+ *  - Cooldown: isAvailable false until expiry; expiry → reset
+ *    (coolDownUntil gone, available again),
+ *  - recordSuccess clears the failure count + cooldown,
+ *  - Persistence roundtrip: .cache schema across two stores
+ *    (temp directory, cleaned up afterwards); broken JSON → empty,
+ *  - reset(): Map + file gone,
+ *  - engineHealthSkipNote / failureThreshold (tuning constants).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ import {
 	FAILURE_THRESHOLD, GOOGLE_FAILURE_THRESHOLD, COOLDOWN_MS,
 } from "../src/health.js";
 
-/** Temp-Verzeichnis mit Persistenzpfad + Aufräum-Callback. */
+/** Temp directory with persistence path + cleanup callback. */
 async function tempStore(): Promise<{ dir: string; persistPath: string; cleanup: () => Promise<void> }> {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pi-search-health-"));
 	const persistPath = path.join(dir, "engine-health.json");
@@ -28,22 +28,22 @@ async function tempStore(): Promise<{ dir: string; persistPath: string; cleanup:
 		dir,
 		persistPath,
 		cleanup: async () => {
-			// Fire-and-forget-Schreib-through abwarten, sonst kann ein
-			// Write NACH dem Löschen die Datei neu anlegen lassen (und
-			// Windows-ENOTEMPTY beim rmdir abfedern).
+			// Wait for the fire-and-forget write-through, otherwise a
+			// write AFTER the delete could recreate the file (and
+			// cushion Windows-ENOTEMPTY on rmdir).
 			await new Promise((resolve) => setTimeout(resolve, 30));
 			await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
 		},
 	};
 }
 
-/** Fire-and-forget-Schreib-through abwarten (persist() ist async). */
+/** Wait for the fire-and-forget write-through (persist() is async). */
 async function settleWrite(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 25));
 }
 
 // ---------------------------------------------------------------------------
-// Tuning-Konstanten
+// Tuning constants
 // ---------------------------------------------------------------------------
 
 test("Thresholds: generisch 2, google 6 (lax), Cooldown 10 min", () => {
@@ -60,7 +60,7 @@ test("Thresholds: generisch 2, google 6 (lax), Cooldown 10 min", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Threshold-Verhalten
+// Threshold behavior
 // ---------------------------------------------------------------------------
 
 test("generische Engine: 1 Failure → verfügbar, 2. Failure → Cooldown", async (t) => {
@@ -93,7 +93,7 @@ test("google: 5 Failures → noch verfügbar, 6. Failure → Cooldown", async (t
 });
 
 // ---------------------------------------------------------------------------
-// Cooldown-Ablauf + Success-Reset (Fake-Clock)
+// Cooldown expiry + success reset (fake clock)
 // ---------------------------------------------------------------------------
 
 test("Cooldown läuft ab: isAvailable true + coolDownUntil-Reset", async (t) => {
@@ -106,15 +106,15 @@ test("Cooldown läuft ab: isAvailable true + coolDownUntil-Reset", async (t) => 
 	health.recordFailure("duckduckgo", "Anomaly-Challenge");
 	assert.equal(health.isAvailable("duckduckgo"), false);
 
-	// Knapp vor Ablauf: noch im Cooldown.
+	// Just before expiry: still in cooldown.
 	clock += COOLDOWN_MS - 1;
 	assert.equal(health.isAvailable("duckduckgo"), false);
-	// Auf/über Ablauf: verfügbar, coolDownUntil zurückgesetzt.
+	// At/above expiry: available, coolDownUntil reset.
 	clock += 1;
 	assert.equal(health.isAvailable("duckduckgo"), true);
 	assert.equal(health.get("duckduckgo")?.coolDownUntil, undefined, "Cooldown abgelaufen → Reset");
 
-	// Explizites now-Argument (ohne Store-Uhr) nutzt denselben Maßstab.
+	// Explicit now argument (without store clock) uses the same scale.
 	health.recordFailure("duckduckgo", "0 Treffer");
 	health.recordFailure("duckduckgo", "0 Treffer");
 	assert.equal(health.isAvailable("duckduckgo", clock + COOLDOWN_MS - 1), false);
@@ -133,7 +133,7 @@ test("recordSuccess: Zähler auf 0, Cooldown gelöst, Latenz notiert", async (t)
 	assert.equal(health.get("bing")?.successes, 1);
 	assert.equal(health.get("bing")?.lastLatencyMs, 120);
 
-	// Im Cooldown: ein Success löst ihn.
+	// In cooldown: one success clears it.
 	health.recordFailure("bing", "Turnstile");
 	health.recordFailure("bing", "Turnstile");
 	assert.equal(health.isAvailable("bing"), false);
@@ -144,7 +144,7 @@ test("recordSuccess: Zähler auf 0, Cooldown gelöst, Latenz notiert", async (t)
 });
 
 // ---------------------------------------------------------------------------
-// Persistenz-Roundtrip + reset()
+// Persistence roundtrip + reset()
 // ---------------------------------------------------------------------------
 
 test("Persistenz-Roundtrip: zweiter Store liest denselben Stand", async (t) => {
@@ -166,7 +166,7 @@ test("Persistenz-Roundtrip: zweiter Store liest denselben Stand", async (t) => {
 	assert.equal(store2.get("bing")?.consecutiveFailures, 1);
 	assert.equal(store2.isAvailable("google"), true);
 
-	// Cooldown überlebt den Neustart ebenfalls.
+	// Cooldown also survives the restart.
 	for (let i = 0; i < GOOGLE_FAILURE_THRESHOLD; i++) {
 		store1.recordFailure("google", "captcha");
 	}
@@ -194,13 +194,13 @@ test("reset(): In-Memory-Store + Persistenz-Datei weg", async (t) => {
 	health.recordFailure("duckduckgo", "Anomaly-Challenge");
 	assert.equal(health.isAvailable("duckduckgo"), false);
 
-	// Fire-and-forget-Schreib-through abwarten, sonst könnte der
-	// Persist-Write NACH dem rmSync von reset() noch die Datei neu anlegen.
+	// Wait for the fire-and-forget write-through, otherwise the
+	// persist write could recreate the file AFTER reset()'s rmSync.
 	await settleWrite();
 	health.reset();
 	assert.equal(health.get("duckduckgo"), undefined);
 	assert.equal(health.isAvailable("duckduckgo"), true);
-	// Datei weg (Lesen im frischen Store → leer).
+	// File gone (read in a fresh store → empty).
 	await settleWrite();
 	const reopened = createEngineHealthStore({ persistPath });
 	assert.equal(reopened.get("duckduckgo"), undefined);

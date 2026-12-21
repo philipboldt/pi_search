@@ -1,19 +1,19 @@
 /**
- * SearchProvider + Fallback-Tests (R8, plan-r6-r8.md Teil 1.1/1.3;
- * offline mit Stub-Runnern, Fake-Clock und Temp-Persistenz wie
+ * SearchProvider + Fallback tests (R8, plan-r6-r8.md part 1.1/1.3;
+ * offline with stub runners, fake clock, and temp persistence, like
  * engines.test.ts):
- *  - buildProviders(): Gewichte (google 10 / bing 3 / ddg 2), Runner
- *    ohne Registrierung fehlen im Record,
- *  - planProviders(): Cooldown-Skips + Note, Referenz-Regel auf den
- *    aktiven Engines, alle-im-Cooldown → Referenz erzwungen,
- *  - classifyFallback(): CaptchaError / Wurf / degraded-0-Treffer /
- *    Selector-Drift / deadline-only / deferred-only / ok,
- *  - outcomeFailureReason(): 0 Treffer, Drift-Note, deferred-only → null,
- *  - runProvider(): Health-Recording bei Success/0-Treffer/Wurf,
- *  - runFallbackChain(): google wirft → bing promoted; bing+Sektion
- *    schon da → promote ohne zweiten Lauf; beide fallen aus →
- *    !accepted; Budget-Gate; Cooldown-Skip des Kandidaten; ddg als
- *    zweiter Kandidat; Health-Records für alle Beteiligten.
+ *  - buildProviders(): weights (google 10 / bing 3 / ddg 2), runner
+ *    without registration missing from the record,
+ *  - planProviders(): cooldown skips + note, reference rule over the
+ *    active engines, all-in-cooldown → reference forced,
+ *  - classifyFallback(): CaptchaError / run / degraded-0-results /
+ *    selector drift / deadline-only / deferred-only / ok,
+ *  - outcomeFailureReason(): 0 results, drift note, deferred-only → null,
+ *  - runProvider(): health recording on success/0-results/run,
+ *  - runFallbackChain(): google throws → bing promoted; bing + section
+ *    already present → promote without a second run; both fail →
+ *    !accepted; budget gate; cooldown skip of the candidate; ddg as
+ *    second candidate; health records for all participants.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ import { CaptchaError } from "../src/errors.js";
 import type { EngineId, SearchResult } from "../src/types.js";
 
 // ---------------------------------------------------------------------------
-// Stub-Bausteine (Spiegel test/engines.test.ts)
+// Stub building blocks (mirror of test/engines.test.ts)
 // ---------------------------------------------------------------------------
 
 function result(title: string, url: string): SearchResult {
@@ -52,7 +52,7 @@ function outcome(overrides: Partial<EngineRunOutcome> = {}): EngineRunOutcome {
 	};
 }
 
-/** Zähler-Runner: success (Default), 0 Treffer, oder Wurf. */
+/** Counting runner: success (default), 0 results, or run. */
 function stubRunner(
 	behavior: "ok" | "empty" | "error" | (() => EngineRunOutcome | Promise<EngineRunOutcome>),
 	calls: { n: number },
@@ -66,7 +66,7 @@ function stubRunner(
 	};
 }
 
-/** Provider-Record mit Zählern je Engine. */
+/** Provider record with counters per engine. */
 function stubProviders(
 	behaviors: Partial<Record<EngineId, Parameters<typeof stubRunner>[0]>>,
 ): { providers: Partial<Record<EngineId, SearchProvider>>; calls: Record<string, { n: number }> } {
@@ -81,13 +81,13 @@ function stubProviders(
 	return { providers: buildProviders(Object.keys(behaviors) as EngineId[], runners), calls };
 }
 
-/** Health-Store mit Temp-Persistenz (Roundtrip wie engines.test.ts). */
+/** Health store with temp persistence (roundtrip like engines.test.ts). */
 async function tempHealth(): Promise<{ health: ReturnType<typeof createEngineHealthStore>; cleanup: () => Promise<void> }> {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pi-search-provider-"));
 	return {
 		health: createEngineHealthStore({ persistPath: path.join(dir, "engine-health.json") }),
 		cleanup: async () => {
-			// Fire-and-forget-Schreib-through abwarten + Windows-ENOTEMPTY abfedern.
+			// Wait for the fire-and-forget write-through + absorb Windows-ENOTEMPTY.
 			await new Promise((resolve) => setTimeout(resolve, 30));
 			await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
 		},
@@ -103,7 +103,7 @@ test("buildProviders: Gewichte google 10 / bing 3 / ddg 2, fehlende Runner fehle
 		google: "ok",
 		bing: "ok",
 		duckduckgo: "ok",
-		// google ohne Runner? → separater Fall unten
+		// google without runner? → separate case below
 	});
 	assert.equal(PROVIDER_WEIGHTS.google, 10);
 	assert.equal(PROVIDER_WEIGHTS.bing, 3);
@@ -113,7 +113,7 @@ test("buildProviders: Gewichte google 10 / bing 3 / ddg 2, fehlende Runner fehle
 	assert.equal(providers.duckduckgo?.weight, 2);
 	assert.equal(providers.google?.id, "google");
 
-	// Runner fehlt → Engine fehlt im Record.
+	// Runner missing → engine missing from record.
 	const partial = buildProviders(["google", "bing"], {
 		google: stubRunner("ok", { n: 0 }),
 	});
@@ -155,7 +155,7 @@ test("planProviders: alle im Cooldown → Referenz erzwungen (ihr Skip entfällt
 	const plan = planProviders(["google", "duckduckgo"], providers, health);
 	assert.deepEqual(plan.active, ["google"], "Referenz erzwungen");
 	assert.equal(plan.reference, "google");
-	// erzwungene Referenz ohne Skip-Eintrag; übrige Skips bleiben als Notes.
+	// forced reference without a skip entry; the remaining skips stay as notes.
 	assert.deepEqual(plan.skipped, [
 		{ id: "duckduckgo", note: "engine-health: duckduckgo im Cooldown übersprungen" },
 	]);
@@ -174,8 +174,8 @@ test("planProviders: Fake-Clock — Cooldown läuft ab → wieder aktiv", () => 
 });
 
 /**
- * Synchroner Helper: In-Memory-Store mit Temp-Persistenzpfad (sync
- * mkdtempSync) — für die sync planProviders-Tests; Aufräum-Callback
+ * Synchronous helper: in-memory store with temp persistence path (sync
+ * mkdtempSync) — for the sync planProviders tests; cleanup callback
  * t.after(cleanup).
  */
 function createSyncStore(): { health: ReturnType<typeof createEngineHealthStore>; cleanup: () => void } {
@@ -199,13 +199,13 @@ test("classifyFallback: CaptchaError → captcha, sonstiger Wurf → error: <msg
 	const generic = classifyFallback({ err: new Error("Keine Suchtreffer gefunden (DOM-Struktur geändert?).") });
 	assert.deepEqual(generic, { trigger: true, reason: "error: Keine Suchtreffer gefunden (DOM-Struktur geändert?)." });
 
-	// Nicht-Error-Reject → String-Form.
+	// Non-Error rejection → String form.
 	const thrown = classifyFallback({ err: "kaputt" });
 	assert.deepEqual(thrown, { trigger: true, reason: "error: kaputt" });
 });
 
 test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/deferred/deadline-only → kein Trigger", () => {
-	// 0 Treffer trotz SERP (assembleResults-Note):
+	// 0 results despite SERP (assembleResults note):
 	const zeroHit = classifyFallback({
 		section: {
 			results: [],
@@ -219,7 +219,7 @@ test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/defer
 		reason: "degraded: 0 Treffer extrahiert trotz vorhandenem SERP (DOM-Struktur geändert?)",
 	});
 
-	// DDG-Drift-Note:
+	// DDG drift note:
 	const drift = classifyFallback({
 		section: {
 			results: [result("T", "https://x/1")],
@@ -231,7 +231,7 @@ test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/defer
 	assert.equal(drift.trigger, true);
 	assert.match(String((drift as { reason: string }).reason), /degraded: .*Selector-Drift/);
 
-	// Nur Deadline-Cut-Note → kein Trigger (keine Zeit für Fallback).
+	// Only deadline-cut note → no trigger (no time left for fallback).
 	const deadlineOnly = classifyFallback({
 		section: {
 			results: [],
@@ -242,8 +242,8 @@ test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/defer
 	});
 	assert.deepEqual(deadlineOnly, { trigger: false });
 
-	// Zifferngrenze: dropped-Note „10 Treffer ohne auflösbare URL verworfen"
-	// enthält den Teilstring „0 Treffer" — darf NICHT triggeren (Issue s6-1).
+	// Digit boundary: dropped note „10 Treffer ohne auflösbare URL verworfen"
+	// contains the substring „0 Treffer" — must NOT trigger (Issue s6-1).
 	const droppedTen = classifyFallback({
 		section: {
 			results: [result("T", "https://x/1")],
@@ -254,7 +254,7 @@ test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/defer
 	});
 	assert.deepEqual(droppedTen, { trigger: false });
 
-	// Deferred-only → kein Trigger (Q2-Info-Note), Level "ok":
+	// Deferred-only → no trigger (Q2 info note), level "ok":
 	const deferredOnly = classifyFallback({
 		section: {
 			results: [result("T", "https://x/1")],
@@ -265,7 +265,7 @@ test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/defer
 	});
 	assert.deepEqual(deferredOnly, { trigger: false });
 
-	// Ok-Sektion mit Treffern → kein Trigger; weder err noch section → kein Trigger.
+	// Ok section with results → no trigger; neither err nor section → no trigger.
 	const ok = classifyFallback({
 		section: {
 			results: [result("T", "https://x/1")],
@@ -293,16 +293,16 @@ test("outcomeFailureReason: 0 Treffer / Drift-Note → Grund; deferred-only → 
 });
 
 // ---------------------------------------------------------------------------
-// Filler-SERP-Note (S2, plan-bing-repair.md C): dieselbe Regex-Quelle
-// (ZERO_HIT_DRIFT_RE) wie 0-Treffer/Selector-Drift — die Note muss bis in
-// classifyFallback() UND outcomeFailureReason() → Health-Store fließen.
+// Filler-SERP note (S2, plan-bing-repair.md C): same regex source
+// (ZERO_HIT_DRIFT_RE) as 0-results/selector drift — the note must flow all the way into
+// classifyFallback() AND outcomeFailureReason() → health store.
 // ---------------------------------------------------------------------------
 
 test("Filler-SERP-Note: classifyFallback-Trigger + Failure-Grund + Health-Recording", async (t) => {
-	// Wortlaut wie von bingDegradeNotes() (src/search.ts) erzeugt:
+	// Wording as produced by bingDegradeNotes() (src/search.ts):
 	const fillerNote = "bing: Filler-SERP erkannt (2/3 Top-Titel ohne Query-Bezug)";
 
-	// classifyFallback: degraded-Sektion mit Filler-Note → Trigger:
+	// classifyFallback: degraded section with filler note → trigger:
 	const trigger = classifyFallback({
 		section: {
 			results: [
@@ -317,9 +317,9 @@ test("Filler-SERP-Note: classifyFallback-Trigger + Failure-Grund + Health-Record
 	});
 	assert.deepEqual(trigger, { trigger: true, reason: `degraded: ${fillerNote}` });
 
-	// Negativ: level "ok" + Treffer → kein Trigger (der Level kommt aus
-	// classifyStatus() — die Filler-Note ist nicht-deferred, also degraded;
-	// "ok" wäre nur bei defensiv unverändertem Level denkbar).
+	// Negative: level "ok" + results → no trigger (the level comes from
+	// classifyStatus() — the filler note is not-deferred, so degraded;
+	// "ok" would only be conceivable with a defensively unchanged level).
 	const okLevel = classifyFallback({
 		section: {
 			results: [result("T", "https://x/1")],
@@ -330,11 +330,11 @@ test("Filler-SERP-Note: classifyFallback-Trigger + Failure-Grund + Health-Record
 	});
 	assert.deepEqual(okLevel, { trigger: false });
 
-	// outcomeFailureReason: Filler-Note = Failure-Grund (die Note selbst):
+	// outcomeFailureReason: filler note = failure reason (the note itself):
 	assert.equal(outcomeFailureReason(outcome({ notes: [fillerNote] })), fillerNote);
 
-	// Health-Store: der Filler zählt als Failure (runProvider-Recording);
-	// Failure-Threshold 2 (generisch) → Cooldown nach dem zweiten Filler:
+	// Health store: the filler counts as a failure (runProvider recording);
+	// failure threshold 2 (generic) → cooldown after the second filler:
 	const { health, cleanup } = await tempHealth();
 	t.after(cleanup);
 	const { providers } = stubProviders({ bing: () => outcome({ notes: [fillerNote] }) });
@@ -373,7 +373,7 @@ test("runProvider: Success/0-Treffer/Wurf/Captcha werden recorded", async (t) =>
 	assert.equal(health.get("duckduckgo")?.consecutiveFailures, 1);
 	assert.equal(health.get("duckduckgo")?.lastFailureReason, "Turnstile-Challenge (count=30 hilft nicht).");
 
-	// CaptchaError → Reason "captcha".
+	// CaptchaError → reason "captcha".
 	const calls = { n: 0 };
 	const captchaProvider: SearchProvider = {
 		id: "google",
@@ -413,7 +413,7 @@ test("Fallback-Kette: google wirft (captcha) → bing promoted, Health-Records",
 	assert.equal(chain.notes[0], "fallback: google → bing (captcha)");
 	assert.equal(calls.bing?.n, 1);
 	assert.equal(calls.duckduckgo?.n, 0);
-	// Sektion aus dem Nachlauf steht + Health recorded.
+	// Section from the follow-up run is present + health recorded.
 	const bingSection = chain.sections.bing;
 	assert.ok(bingSection);
 	assert.equal(bingSection.status.level, "ok");
@@ -546,7 +546,7 @@ test("Fallback-Kette: Reihenfolge bing → ddg (FALLBACK_ORDER) + Nicht-Referenz
 	t.after(cleanup);
 	const { providers, calls } = stubProviders({ google: "error", bing: "error", duckduckgo: "error" });
 
-	// duckduckgo nicht konfiguriert → nur bing als Kandidat.
+	// duckduckgo not configured → only bing as candidate.
 	const chain = await runFallbackChain({
 		engines: ["google", "bing"],
 		sections: {},
@@ -559,6 +559,6 @@ test("Fallback-Kette: Reihenfolge bing → ddg (FALLBACK_ORDER) + Nicht-Referenz
 	assert.deepEqual(chain.attempts, [{ id: "bing", outcome: "failed" }]);
 	assert.equal(calls.duckduckgo?.n, 0);
 
-	// FALLBACK_ORDER-Konstante: bing vor duckduckgo.
+	// FALLBACK_ORDER constant: bing before duckduckgo.
 	assert.deepEqual(FALLBACK_ORDER, ["bing", "duckduckgo"]);
 });

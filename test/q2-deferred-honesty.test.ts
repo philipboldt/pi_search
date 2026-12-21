@@ -1,23 +1,23 @@
 /**
- * Q2-Tests (plan-search-quality.md, Schritt „Deferred-Honesty +
- * Goto-Parität"):
- *  - Status-Semantik: reine Deferred-Notes („X /goto-Token(s) deferred
- *    (Hintergrund-Job)“) sind Info-Notes → Level bleibt/wird "ok";
- *    `degraded` nur bei mind. einer echten Teilausfall-Note (canary
- *    drift, 0 Treffer, Parse-Fehler, Engine-Ausfall, …). Unit (Regex/
- *    classifyStatus) + Integration über orchestrateEngines (Stub-
- *    Runner, kein Browser, kein Netz). Die Semantik lebt in src/status.ts
- *    (SSOT); engines.ts re-exportiert classifyStatus/GOTO_DEFERRED_NOTE_RE
- *    weiter, die Response-Form heißt classifyStatusResponse (status.ts).
- *  - Phase-1-Scope: phase1CandidateHrefs() = erste numResults unique
- *    Hrefs (Dedupe, Slice); Konstanten MAX_PARALLEL 6 /
- *    GOTO_PHASE1_CAP_MS 5_000; mapLimit-Verhalten (Reihenfolge +
- *    Parallelitäts-Cap).
- *  - Cache-Hit-Honesty: smoothStatus()/smoothEngines() (SSOT src/status.ts;
- *    im Test als smoothCacheHitStatus/smoothCacheHitEngines aliasiert)
- *    glätten deferred-only-„degraded" → "ok" (Notes bleiben), und
- *    upgradeSnapshot() setzt den Level nach erfolgreichem Upgrade auf
- *    "ok" (Temp-Datei, wie persist-upgrade.test.ts).
+ * Q2 tests (plan-search-quality.md, step „Deferred-Honesty +
+ * goto parity"):
+ *  - status semantics: pure deferred notes („X /goto-Token(s) deferred
+ *    (Hintergrund-Job)") are info notes → level stays/becomes "ok";
+ *    `degraded` only with at least one real partial-failure note (canary
+ *    drift, 0 results, parse error, engine failure, …). Unit (regex/
+ *    classifyStatus) + integration via orchestrateEngines (stub
+ *    runner, no browser, no network). The semantics live in src/status.ts
+ *    (SSOT); engines.ts keeps re-exporting classifyStatus/GOTO_DEFERRED_NOTE_RE,
+ *    the response form is called classifyStatusResponse (status.ts).
+ *  - phase-1 scope: phase1CandidateHrefs() = first numResults unique
+ *    hrefs (dedupe, slice); constants MAX_PARALLEL 6 /
+ *    GOTO_PHASE1_CAP_MS 5_000; mapLimit behavior (order +
+ *    parallelism cap).
+ *  - cache-hit honesty: smoothStatus()/smoothEngines() (SSOT src/status.ts;
+ *    aliased in the test as smoothCacheHitStatus/smoothCacheHitEngines)
+ *    smooth deferred-only „degraded" → "ok" (notes stay), and
+ *    upgradeSnapshot() sets the level to "ok" after a successful upgrade
+ *    (temp file, like persist-upgrade.test.ts).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,7 +48,7 @@ import type {
 } from "../src/types.js";
 
 // ---------------------------------------------------------------------------
-// Status-Semantik — Regex + Klassifikation (rein)
+// Status semantics — regex + classification (pure)
 // ---------------------------------------------------------------------------
 
 const DEFERRED_PLURAL = "4 /goto-Token deferred (Hintergrund-Job)";
@@ -62,19 +62,19 @@ const DROPPED_NOTE = "1 Treffer ohne auflösbare URL verworfen";
 test("Q2: Deferred-Info-Note-Muster matcht genau die deferred-Notes", () => {
 	assert.ok(GOTO_DEFERRED_NOTE_RE.test(DEFERRED_PLURAL), "Plural-Mustermann");
 	assert.ok(GOTO_DEFERRED_NOTE_RE.test(DEFERRED_SINGULAR), "Singular-Mustermann");
-	// Echte Teilausfall-Notes dürfen NICHT ins deferred-Muster rutschen.
+	// Real partial-failure notes must NOT slip into the deferred pattern.
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(UNRESOLVED_NOTE));
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(DRIFT_NOTE));
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(ZERO_HITS_NOTE));
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(DEADLINE_NOTE));
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(DROPPED_NOTE));
-	// Präfix-Suffix-Trickserei zählt nicht (verankerte Regex).
+	// Prefix/suffix tricks don't count (anchored regex).
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(`Hinweis: ${DEFERRED_PLURAL}`));
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(`${DEFERRED_PLURAL} (ungefähr)`));
 });
 
 test("Q2-Status-Semantik: deferred-only → ok; + echter Ausfall → degraded", () => {
-	// Vorher: notes.length > 0 → degraded. Nachher: nur echte Notes.
+	// Before: notes.length > 0 → degraded. After: only real notes.
 	assert.equal(classifyStatusLevel([]), "ok", "leere Notes → ok");
 	assert.equal(classifyStatusLevel([DEFERRED_PLURAL]), "ok", "deferred-only → ok");
 	assert.equal(classifyStatusLevel([DEFERRED_SINGULAR]), "ok", "Singular → ok");
@@ -83,7 +83,7 @@ test("Q2-Status-Semantik: deferred-only → ok; + echter Ausfall → degraded", 
 		"ok",
 		"mehrere deferred-Notes → ok",
 	);
-	// Zugleich echte Teilausfall-Note → degraded.
+	// Plus a real partial-failure note → degraded.
 	assert.equal(
 		classifyStatusLevel([DEFERRED_PLURAL, DRIFT_NOTE]),
 		"degraded",
@@ -110,7 +110,7 @@ test("Q2: classifyStatusResponse liefert Response-Form {level, notes} (Kopie)", 
 });
 
 // ---------------------------------------------------------------------------
-// Status-Semantik — Integration über orchestrateEngines (Stub-Runner)
+// Status semantics — integration via orchestrateEngines (stub runner)
 // ---------------------------------------------------------------------------
 
 function result(title: string, url: string): SearchResult {
@@ -163,8 +163,8 @@ test("orchestrateEngines: drift + deferred → degraded (echter Teilausfall)", a
 });
 
 test("orchestrateEngines: Engine-Ausfall + deferred-only-Notes → degraded", async () => {
-	// Google hat nur deferred-Notes; DDG fällt aus → die Ausfall-Note
-	// an der Referenz-Sektion macht den Level zurück auf degraded.
+	// Google has only deferred notes; DDG fails → the failure note
+	// on the reference section pushes the level back to degraded.
 	const { sections, reference } = await orchestrateEngines(["google", "duckduckgo"], {
 		google: () => Promise.resolve(googleOutcome({ notes: [DEFERRED_PLURAL] })),
 		duckduckgo: () => Promise.reject(new Error("Anomaly-Challenge (HTTP 202)")),
@@ -177,20 +177,20 @@ test("orchestrateEngines: Engine-Ausfall + deferred-only-Notes → degraded", as
 });
 
 // ---------------------------------------------------------------------------
-// Phase-1-Scope + Konstanten
+// Phase-1 scope + constants
 // ---------------------------------------------------------------------------
 
 test("phase1CandidateHrefs: erste numResults unique Hrefs, Dedupe + Slice", () => {
 	const hrefs = ["/goto/a", "/goto/b", "/goto/a", "/goto/c", "/goto/d"];
-	// SERP-Reihenfolge erhalten, Duplikate raus, Slice auf numResults.
+	// SERP order preserved, duplicates out, slice to numResults.
 	assert.deepEqual(phase1CandidateHrefs(hrefs, 2), ["/goto/a", "/goto/b"]);
 	assert.deepEqual(phase1CandidateHrefs(hrefs, 4), ["/goto/a", "/goto/b", "/goto/c", "/goto/d"]);
-	// numResults ≥ unique-Anzahl → alles.
+	// numResults ≥ unique count → everything.
 	assert.deepEqual(phase1CandidateHrefs(hrefs, 10), ["/goto/a", "/goto/b", "/goto/c", "/goto/d"]);
-	// Randfälle.
+	// Edge cases.
 	assert.deepEqual(phase1CandidateHrefs(hrefs, 0), []);
 	assert.deepEqual(phase1CandidateHrefs([], 5), []);
-	// Eingabe bleibt unangetastet (Kopie).
+	// Input stays untouched (copy).
 	assert.equal(hrefs.length, 5);
 });
 
@@ -213,7 +213,7 @@ test("mapLimit: Ergebnis-Reihenfolge wie Eingabe, Parallelität ≤ Limit", asyn
 	assert.deepEqual(out, items.map((i) => i * 2), "Reihenfolge = Eingabereihenfolge");
 	assert.ok(maxRunning <= 3, `Parallelität respected: max ${maxRunning} ≤ 3`);
 	assert.ok(maxRunning > 1, "echte Parallelität (nicht versehentlich sequentiell)");
-	// Limit > Items → nichts kippt.
+	// Limit > items → nothing flips.
 	assert.deepEqual(
 		await mapLimit([1, 2], 6, async (x) => {
 			await Promise.resolve();
@@ -221,7 +221,7 @@ test("mapLimit: Ergebnis-Reihenfolge wie Eingabe, Parallelität ≤ Limit", asyn
 		}),
 		[2, 3],
 	);
-	// Leer → leer.
+	// Empty → empty.
 	assert.deepEqual(
 		await mapLimit<number, number>([], 4, async (x) => {
 			await Promise.resolve();
@@ -232,30 +232,30 @@ test("mapLimit: Ergebnis-Reihenfolge wie Eingabe, Parallelität ≤ Limit", asyn
 });
 
 // ---------------------------------------------------------------------------
-// Cache-Hit-Honesty (Glättung im Response-Mapping)
+// Cache-hit honesty (smoothing in the response mapping)
 // ---------------------------------------------------------------------------
 
 test("smoothCacheHitStatus: deferred-only degraded → ok; echte Notes bleiben", () => {
-	// Alter Snapshot ohne status → undefined (Consumer wie bisher).
+	// Old snapshot without status → undefined (consumer as before).
 	assert.equal(smoothCacheHitStatus(undefined), undefined);
-	// ok bleibt ok.
+	// ok stays ok.
 	assert.deepEqual(
 		smoothCacheHitStatus({ level: "ok", notes: [] }),
 		{ level: "ok", notes: [] },
 	);
-	// degraded + deferred-only → geglättet, Notes bleiben als Info.
+	// degraded + deferred-only → smoothed, notes stay as info.
 	assert.deepEqual(
 		smoothCacheHitStatus({ level: "degraded", notes: [DEFERRED_PLURAL] }),
 		{ level: "ok", notes: [DEFERRED_PLURAL] },
 	);
-	// degraded + echter Teilausfall → bleibt degraded.
+	// degraded + real partial failure → stays degraded.
 	const smoothed = smoothCacheHitStatus({
 		level: "degraded",
 		notes: [DEFERRED_PLURAL, UNRESOLVED_NOTE],
 	});
 	assert.equal(smoothed?.level, "degraded");
 	assert.equal(smoothed?.notes.length, 2);
-	// Notes-Array wird kopiert.
+	// Notes array is copied.
 	const src = { level: "degraded" as const, notes: [DEFERRED_PLURAL] };
 	const out = smoothCacheHitStatus(src);
 	assert.notEqual(out?.notes, src.notes);
@@ -277,15 +277,15 @@ test("smoothCacheHitEngines: Sektions-Status werden mitgeglättet", () => {
 	assert.equal(engines?.google?.status.level, "ok", "deferred-only-Sektion geglättet");
 	assert.deepEqual(engines?.google?.status.notes, [DEFERRED_PLURAL], "Info-Note bleibt");
 	assert.equal(engines?.duckduckgo?.status.level, "degraded", "echte Note bleibt");
-	// Übrige Felder unangetastet.
+	// Remaining fields untouched.
 	assert.equal(engines?.google?.results.length, 1);
 	assert.equal(engines?.google?.wallTimeMs, 10);
 });
 
 test("upgradeSnapshot: deferred-only-Snapshot → Level \"ok\" (Cache-Hit-Honesty)", async () => {
-	// Snapshot mit reiner deferred-Note, alle Tokens im Hintergrund
-	// aufgelöst → nach Upgrade: Note raus (deferred-Note matcht
-	// GOTO_NOTE_RE), Level "ok" — der nächste Cache-Hit liefert ok.
+	// Snapshot with a pure deferred note, all tokens resolved in the background
+	// → after upgrade: note out (deferred note matches
+	// GOTO_NOTE_RE), level "ok" — the next cache hit delivers ok.
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "q2-honesty-"));
 	const jsonPath = path.join(dir, "snapshot.json");
 	const response: SearchResponse = {
@@ -313,7 +313,7 @@ test("upgradeSnapshot: deferred-only-Snapshot → Level \"ok\" (Cache-Hit-Honest
 	assert.equal(upgraded.status?.level, "ok", "deferred-only → ok");
 	assert.deepEqual(upgraded.status?.notes, []);
 
-	// Gegenprobe: echte Note bleibt übrig → bleibt degraded.
+	// Counter-probe: a real note remains → stays degraded.
 	const dir2 = await fs.mkdtemp(path.join(os.tmpdir(), "q2-honesty2-"));
 	const jsonPath2 = path.join(dir2, "snapshot.json");
 	const response2: SearchResponse = {

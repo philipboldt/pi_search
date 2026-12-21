@@ -1,24 +1,24 @@
 /**
- * qs=ns-Retry-Tests (s3, plan-bing-repair.md D): Second-Chance-Route bei
- * erkannten Filler-SERPs.
+ * qs=ns retry tests (s3, plan-bing-repair.md D): second-chance route for
+ * detected filler SERPs.
  *
- *  1. URL-Bau: buildBingUrl() qsNs-Variante haengt `qs=ns` an (Base-URL
- *     ohne qs-Param, Kombi mit filters/mkt).
- *  2. Retry-Entscheidung (pure): bingQsNsRetryDecision() — Mock-Titel
- *     filler/clean × Deadline drüber/drunter/ohne → none/attempted/skipped.
- *  3. Notes-Verdrahtung: bingDegradeNotes() mit qsNsRetry-Status —
- *     "attempted" + zweiter Wurf filler → Retry-Note + Filler-Note MIT
- *     Ratio des zweiten Wurfs; "attempted" + sauber → keine Note;
- *     "skipped" → Budget-Note + Filler-Note; "none" unverändert (s2).
- *  4. Failure-Semantik: beide Retry-Wortlaute tragen den Anker
- *     „Filler-SERP" von ZERO_HIT_DRIFT_RE → classifyFallback()-Trigger +
- *     outcomeFailureReason() (Spiegel test/provider.test.ts).
- *  5. Verdrahtung browserseitig: runBingSerp() gegen LOKALES Chromium mit
- *     route-Interception (Muster test/bing.test.ts, aber ohne Fixture-
- *     Dateien — fulfill mit Inline-SERP): Filler-Erstwurf → zweiter Wurf
- *     mit qs=ns in der URL → korrekte Treffer; Budget-Gate (Fake-
- *     Deadline < Floor) → kein zweiter Wurf, skipped; korrekter Erstwurf
- *     → ein Wurf, none; Filler bleibt → zwei Würfe, Retry-Note + Ratio.
+ *  1. URL construction: buildBingUrl() qsNs variant appends `qs=ns` (base URL
+ *     without qs param, combination with filters/mkt).
+ *  2. Retry decision (pure): bingQsNsRetryDecision() — mock titles
+ *     filler/clean × deadline above/below/none → none/attempted/skipped.
+ *  3. Notes wiring: bingDegradeNotes() with qsNsRetry status —
+ *     "attempted" + second run filler → retry note + filler note WITH
+ *     ratio of the second run; "attempted" + clean → no note;
+ *     "skipped" → budget note + filler note; "none" unchanged (s2).
+ *  4. Failure semantics: both retry wordings carry the anchor
+ *     „Filler-SERP" of ZERO_HIT_DRIFT_RE → classifyFallback() trigger +
+ *     outcomeFailureReason() (mirror test/provider.test.ts).
+ *  5. Browser-side wiring: runBingSerp() against LOCAL Chromium with
+ *     route interception (pattern test/bing.test.ts, but without fixture
+ *     files — fulfill with inline SERP): filler first run → second run
+ *     with qs=ns in the URL → correct results; budget gate (fake
+ *     deadline < floor) → no second run, skipped; correct first run
+ *     → one run, none; filler remains → two runs, retry note + ratio.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,15 +34,15 @@ import type { EngineRunOutcome } from "../src/engines.js";
 import type { SearchResult } from "../src/types.js";
 
 // ---------------------------------------------------------------------------
-// Fixtures (Query-Terme: elon/musk/news — keine Stoppwörter)
+// Fixtures (query terms: elon/musk/news — no stop words)
 // ---------------------------------------------------------------------------
 
 const QUERY = "elon musk news";
 
-/** Q1-Filler-Set (s1-Belege: Yahoo/Maps + Portionen) — 0/3 relevant. */
+/** Q1 filler set (s1 evidence: Yahoo/Maps + portions) — 0/3 relevant. */
 const FILLER_TITLES = ["Yahoo Mail", "Google Maps", "Porsche 911"];
 
-/** Korrekt-Set (s1-Referenz: tagesschau/DIE ZEIT/Wikipedia) — 3/3 relevant. */
+/** Correct set (s1 reference: tagesschau/DIE ZEIT/Wikipedia) — 3/3 relevant. */
 const CLEAN_TITLES = [
 	"Elon Musk – Wikipedia",
 	"tagesschau: Elon Musk",
@@ -68,7 +68,7 @@ function toResults(titles: string[]): SearchResult[] {
 }
 
 // ---------------------------------------------------------------------------
-// 1) URL-Bau
+// 1) URL construction
 // ---------------------------------------------------------------------------
 
 test("buildBingUrl: qs=ns-Variante haengt qs=ns an (Base ohne qs)", () => {
@@ -77,46 +77,46 @@ test("buildBingUrl: qs=ns-Variante haengt qs=ns an (Base ohne qs)", () => {
 	const retry = buildBingUrl(QUERY, { language: "de", timeRange: "week", qsNs: true });
 	const retryParams = new URL(retry).searchParams;
 	assert.equal(retryParams.get("qs"), "ns");
-	// Alle Base-Params bleiben erhalten (Turnstile-Bypass, mkt, filters):
+	// All base params stay preserved (Turnstile bypass, mkt, filters):
 	const baseParams = new URL(base).searchParams;
 	for (const [key, value] of baseParams) {
 		assert.equal(retryParams.get(key), value, `Param ${key} muss erhalten bleiben`);
 	}
 	assert.equal(retryParams.get("count"), "30");
-	// qsNs: false / weggelassen → wie Base:
+	// qsNs: false / omitted → like base:
 	assert.equal(buildBingUrl(QUERY, { language: "de", timeRange: "week", qsNs: false }), base);
 });
 
 // ---------------------------------------------------------------------------
-// 2) Retry-Entscheidung (pure, Mock-Resultat filler/clean × Deadline)
+// 2) Retry decision (pure, mock result filler/clean × deadline)
 // ---------------------------------------------------------------------------
 
 test("bingQsNsRetryDecision: filler/clean × Deadline drüber/drunter/ohne", () => {
-	// Korrekte SERPs (2/3 bzw. 3/3) → nie ein Retry:
+	// Correct SERPs (2/3 resp. 3/3) → never a retry:
 	assert.equal(bingQsNsRetryDecision(QUERY, CLEAN_TITLES, undefined), "none");
 	assert.equal(bingQsNsRetryDecision(QUERY, CLEAN_TITLES, 1_000), "none");
-	// 2/3 ist über der Schwelle (hits × 3 > checked) → none:
+	// 2/3 is above the threshold (hits × 3 > checked) → none:
 	assert.equal(
 		bingQsNsRetryDecision(QUERY, ["Elon Musk – Wikipedia", "tagesschau: Elon Musk", "eBay"], undefined),
 		"none",
 	);
-	// Filler (0/3), ohne Deadline (Direct-Call) → festes Budget, Retry:
+	// Filler (0/3), without deadline (direct call) → fixed budget, retry:
 	assert.equal(bingQsNsRetryDecision(QUERY, FILLER_TITLES, undefined), "attempted");
-	// Filler, Rest-Deadline über dem Floor → Retry:
+	// Filler, remaining deadline above the floor → retry:
 	assert.equal(
 		bingQsNsRetryDecision(QUERY, FILLER_TITLES, BING_RETRY_MIN_REMAINING_MS),
 		"attempted",
 	);
-	// Filler, Rest-Deadline unter dem Floor → skipped:
+	// Filler, remaining deadline below the floor → skipped:
 	assert.equal(bingQsNsRetryDecision(QUERY, FILLER_TITLES, BING_RETRY_MIN_REMAINING_MS - 1), "skipped");
 	assert.equal(bingQsNsRetryDecision(QUERY, FILLER_TITLES, 0), "skipped");
-	// Nicht urteilbar (nur Stoppwörter / < 3 Titel) → none:
+	// Not judgeable (only stop words / < 3 titles) → none:
 	assert.equal(bingQsNsRetryDecision("und der die", FILLER_TITLES, undefined), "none");
 	assert.equal(bingQsNsRetryDecision(QUERY, ["Yahoo Mail", "Google Maps"], undefined), "none");
 });
 
 // ---------------------------------------------------------------------------
-// 3) Notes-Verdrahtung: bingDegradeNotes() mit Retry-Status
+// 3) Notes wiring: bingDegradeNotes() with retry status
 // ---------------------------------------------------------------------------
 
 test("bingDegradeNotes + qsNsRetry: attempted/skipped/none-Notizketten", () => {
@@ -130,32 +130,32 @@ test("bingDegradeNotes + qsNsRetry: attempted/skipped/none-Notizketten", () => {
 		return [bingDegradeNotes(QUERY, fake, fake.qsNsRetry), fake.qsNsRetry];
 	};
 
-	// attempted + zweiter Wurf SAUBER → keine Note (gute Treffer):
+	// attempted + second run CLEAN → no note (good results):
 	const [cleanNotes] = res(CLEAN_TITLES, "attempted");
 	assert.deepEqual(cleanNotes, []);
 
-	// attempted + zweiter Wurf weiterhin filler → Retry-Note VOR der
-	// Filler-Note (Ratio des zweiten Wurfs, hier 3/3):
+	// attempted + second run still filler → retry note BEFORE the
+	// filler note (ratio of the second run, here 3/3):
 	const [retryNotes] = res(FILLER_TITLES, "attempted");
 	assert.deepEqual(retryNotes, [
 		"bing: Filler-SERP → Retry mit &qs=ns gefahren (max. 1 Wurf)",
 		"bing: Filler-SERP erkannt (3/3 Top-Titel ohne Query-Bezug)",
 	]);
 
-	// skipped → Budget-Note + Filler-Note:
+	// skipped → budget note + filler note:
 	const [skipNotes] = res(FILLER_TITLES, "skipped");
 	assert.deepEqual(skipNotes, [
 		`bing: Filler-SERP → qs=ns-Retry übersprungen (Restbudget < ${BING_RETRY_MIN_REMAINING_MS} ms)`,
 		"bing: Filler-SERP erkannt (3/3 Top-Titel ohne Query-Bezug)",
 	]);
 
-	// Regression s2: "none" → Plain-Filler-Note (1/3-Fall meldet 2/3):
+	// Regression s2: "none" → plain filler note (1/3 case reports 2/3):
 	const [plainNotes] = res(["Elon Musk – tagesschau.de", "Yahoo Mail", "Google Maps"], "none");
 	assert.deepEqual(plainNotes, ["bing: Filler-SERP erkannt (2/3 Top-Titel ohne Query-Bezug)"]);
 });
 
 // ---------------------------------------------------------------------------
-// 4) Failure-Semantik: beide Retry-Wortlaute tragen den Regex-Anker
+// 4) Failure semantics: both retry wordings carry the regex anchor
 // ---------------------------------------------------------------------------
 
 test("Retry-Notes: classifyFallback-Trigger + outcomeFailureReason (ZERO_HIT_DRIFT_RE)", () => {
@@ -170,12 +170,12 @@ test("Retry-Notes: classifyFallback-Trigger + outcomeFailureReason (ZERO_HIT_DRI
 			phaseTimings: [],
 			wallTimeMs: 100,
 		};
-		// Degraded-Sektion mit Retry-Note → Fallback-Trigger (die erste
-		// Notiz mit Anker — bei „attempted" die Retry-Note selbst):
+		// Degraded section with retry note → fallback trigger (the first
+		// note with the anchor — for „attempted" the retry note itself):
 		const trigger = classifyFallback({ section });
 		assert.deepEqual(trigger, { trigger: true, reason: `degraded: ${note}` });
-		// outcomeFailureReason: dieselbe Failure-Semantik wie die
-		// Plain-Filler-Note (runProvider-Recording → Health-Store):
+		// outcomeFailureReason: same failure semantics as the
+		// plain filler note (runProvider recording → health store):
 		const outcome: EngineRunOutcome = {
 			results: toResults(FILLER_TITLES),
 			notes: [note, fillerNote],
@@ -187,13 +187,13 @@ test("Retry-Notes: classifyFallback-Trigger + outcomeFailureReason (ZERO_HIT_DRI
 });
 
 // ---------------------------------------------------------------------------
-// 5) Verdrahtung browserseitig: runBingSerp() mit route-Interception
+// 5) Browser-side wiring: runBingSerp() with route interception
 // ---------------------------------------------------------------------------
 
 type Behavior = "filler-then-clean" | "all-filler" | "all-clean";
 
-/** Lokales Chromium + Page, deren bing.com-Navigations per route()
- *  mit Inline-SERP beantwortet werden (qs=ns-URL → anderes Fixture). */
+/** Local Chromium + page whose bing.com navigations are answered via route()
+ *  with inline SERP (qs=ns URL → different fixture). */
 async function stubSerpPage(
 	t: { after(cb: () => void | Promise<void>): void },
 	behavior: Behavior,
@@ -214,7 +214,7 @@ async function stubSerpPage(
 	return { page, navs };
 }
 
-/** Fake-Deadline mit festem Rest-Budget (Budget-Gate-Test). */
+/** Fake deadline with fixed remaining budget (budget-gate test). */
 function fakeDeadline(remainingMs: number): DeadlineController {
 	return {
 		remainingMs: () => remainingMs,
@@ -234,7 +234,7 @@ test("runBingSerp: Filler-Erstwurf → EIN qs=ns-Retry → korrekte Treffer, kei
 	assert.equal(res.qsNsRetry, "attempted");
 	assert.equal(res.canary, "ok");
 	assert.deepEqual(res.results.map((r) => r.title), CLEAN_TITLES);
-	// Zweiter Wurf sauber → keine Degrade-Note:
+	// Second run clean → no degrade note:
 	assert.deepEqual(bingDegradeNotes(QUERY, res, res.qsNsRetry), []);
 });
 

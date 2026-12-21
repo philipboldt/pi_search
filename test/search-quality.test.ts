@@ -1,16 +1,16 @@
 /**
- * Q1-Tests (plan-search-quality.md, Schritt "Treffer-Vielfalt"):
- *  - Domain-Dedupe (src/dedupe.ts): max. 2 Treffer pro Domain, Rest
- *    rutscht nach hinten (Reihenfolge der Besten bleibt stabil).
- *  - Result-Mapping (src/goto.ts mapParsedResults): numResults-Cap,
- *    URL-lose Rettungen (url: "", resolvedVia: "title") behalten ihre
- *    Position, goto-Ziele werden eingezogen.
- *  - Cap-Konstante NUM_RESULTS_MAX (10→20).
- *  - Scroll-Konstanten (SCROLL_MAX_ROUNDS 3→5, SCROLL_FAST_PATH_MIN_HITS
- *    10→15) + Fastpath-/Runden-Cap-Verhalten mit Fake-Page.
+ * Q1 tests (plan-search-quality.md, step "result diversity"):
+ *  - domain dedupe (src/dedupe.ts): max. 2 results per domain, the rest
+ *    slips to the back (order of the best stays stable).
+ *  - result mapping (src/goto.ts mapParsedResults): numResults cap,
+ *    URL-less rescues (url: "", resolvedVia: "title") keep their
+ *    position, goto targets are pulled in.
+ *  - cap constant NUM_RESULTS_MAX (10→20).
+ *  - scroll constants (SCROLL_MAX_ROUNDS 3→5, SCROLL_FAST_PATH_MIN_HITS
+ *    10→15) + fastpath/round-cap behavior with fake page.
  *
- * Parser-Fixture-Tests (URL-lose Rettung + Verwerfung) liegen in
- * test/parser.test.ts (serp3.html), da sie den Browser-Kernel brauchen.
+ * Parser fixture tests (URL-less rescue + dropping) live in
+ * test/parser.test.ts (serp3.html), since they need the browser kernel.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,13 +23,13 @@ import type { ParsedSerp, SearchResult } from "../src/types.js";
 import type { Page } from "playwright";
 
 // ---------------------------------------------------------------------------
-// Domain-Dedupe (rein, ohne Browser)
+// Domain dedupe (pure, without browser)
 // ---------------------------------------------------------------------------
 
 test("Dedupe: domainOf extrahiert die registrable Domain", () => {
 	assert.equal(domainOf("https://www.Example.com/a/b"), "example.com");
 	assert.equal(domainOf("https://example.com"), "example.com");
-	// URL-lose Rettungen und Schrott zählen nicht in den Domain-Counter.
+	// URL-less rescues and junk don't count in the domain counter.
 	assert.equal(domainOf(""), null);
 	assert.equal(domainOf("nicht-eine-url"), null);
 });
@@ -44,13 +44,13 @@ test("Dedupe: pro Domain max. 2 Treffer, Rest rutscht nach hinten", () => {
 		{ url: "https://www.example.com/d", tag: "ex4" },
 	];
 	const deduped = applyDomainDedupe(results);
-	// example.com: ex1+ex2 bleiben vorn (Originalposition), ex3/ex4
-	// (inkl. www-Variante → gleiche Domain) rutschen hinter die Primärliste.
+	// example.com: ex1+ex2 stay up front (original position), ex3/ex4
+	// (incl. www variant → same domain) slip behind the primary list.
 	assert.deepEqual(
 		deduped.map((r) => r.tag),
 		["ex1", "beta1", "ex2", "ex3", "ex4"],
 	);
-	// URL-lose Rettungen bleiben immer in der Primärliste.
+	// URL-less rescues always stay in the primary list.
 	const withRescue = [
 		{ url: "", tag: "rescue" },
 		{ url: "https://example.com/a", tag: "ex1" },
@@ -63,10 +63,10 @@ test("Dedupe: pro Domain max. 2 Treffer, Rest rutscht nach hinten", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Result-Mapping: Cap, Rettungen, goto-Ziele (rein, ohne Browser)
+// Result mapping: cap, rescues, goto targets (pure, without browser)
 // ---------------------------------------------------------------------------
 
-/** Roh-Treffer-Hilfe für die Mapping-Tests. */
+/** Raw-result helper for the mapping tests. */
 function raw(i: number, domain = "example.com"): ParsedSerp["results"][number] {
 	return {
 		title: `Treffer ${i}`,
@@ -77,16 +77,16 @@ function raw(i: number, domain = "example.com"): ParsedSerp["results"][number] {
 }
 
 test("Cap: numResults 15 → bis zu 15 Treffer durchgereicht (Cap-Konstante 20)", () => {
-	// Konstante selbst (Clamp in googleSearch() ist hier nicht erreichbar).
+	// The constant itself (clamp in googleSearch() is not reachable here).
 	assert.equal(NUM_RESULTS_MAX, 20, "Q1: numResults-Cap 10→20");
-	// 20 verschiedene Domains (kein Dedupe-Effekt) → Cap 15 schneidet.
+	// 20 different domains (no dedupe effect) → cap 15 cuts.
 	const parsed = Array.from({ length: 20 }, (_, i) => raw(i, `domain${i}.com`));
 	const results = mapParsedResults(parsed, 15, new Map());
 	assert.equal(results.length, 15, "numResults 15 → genau 15 Treffer");
 	assert.deepEqual(results.map((r) => r.position), Array.from({ length: 15 }, (_, i) => i + 1));
-	// Erstbeste bleiben vorn (Reihenfolge stabil).
+	// First-best stay up front (order stable).
 	assert.equal(results[0]!.url, "https://domain0.com/page-0");
-	// numResults über der Listenlänge → alles durch (Clamp klemmt oben).
+	// numResults above the list length → everything through (clamp caps at the top).
 	assert.equal(mapParsedResults(parsed, 25, new Map()).length, 20);
 });
 
@@ -102,7 +102,7 @@ test("Mapping: URL-lose Rettung behält Position (url: \"\", resolvedVia: \"titl
 	assert.equal(results[1]!.url, "");
 	assert.equal(results[1]!.resolvedVia, "title");
 	assert.equal(results[1]!.snippet, "Nur Titel und Snippet.");
-	// Als SearchResult-Form typisiert (url ist String, darf "" sein).
+	// Typed as SearchResult form (url is string, may be "").
 	const typed: SearchResult = results[1]!;
 	assert.equal(typeof typed.url, "string");
 });
@@ -124,10 +124,10 @@ test("Mapping: goto-Ziel aus gotoMap winscht (resolvedVia 'goto')", () => {
 });
 
 test("Mapping: Domain-Dedupe wirkt VOR dem numResults-Slice (Slots effizient)", () => {
-	// 7 Treffer: 4× example.com vorn + beta/gamma/delta — ohne Dedupe
-	// würden die ersten 4 Slots komplett example.com gehören; mit Dedupe
-	// hält example.com nur seine 2 erlaubten Slots und beta/gamma rutschen
-	// into die Liste (delta bleibt overflow).
+	// 7 results: 4× example.com up front + beta/gamma/delta — without dedupe
+	// the first 4 slots would belong to example.com entirely; with dedupe
+	// example.com holds only its 2 allowed slots and beta/gamma slip
+	// into the list (delta stays overflow).
 	const parsed: ParsedSerp["results"] = [
 		raw(1, "example.com"),
 		raw(2, "example.com"),
@@ -140,15 +140,15 @@ test("Mapping: Domain-Dedupe wirkt VOR dem numResults-Slice (Slots effizient)", 
 	const results = mapParsedResults(parsed, 4, new Map());
 	assert.equal(results.length, 4);
 	const domains = results.map((r) => domainOf(r.url));
-	// 4 Slots, example.com maximal 2× → mindestens 3 verschiedene Domains
-	// (ohne Dedupe wären es 1 sein: example.com ×4).
+	// 4 slots, example.com max 2× → at least 3 different domains
+	// (without dedupe it would be 1: example.com ×4).
 	assert.equal(new Set(domains).size, 3, "example.com maximal 2 Slots, Rest divers");
 	assert.equal(
 		domains.filter((d) => d === "example.com").length,
 		MAX_PER_DOMAIN,
 		"example.com hält genau seine 2 erlaubten Slots",
 	);
-	// Reihenfolge der Besten bleibt stabil.
+	// Order of the best stays stable.
 	assert.equal(results[0]!.url, "https://example.com/page-1");
 	assert.equal(results[1]!.url, "https://example.com/page-2");
 	assert.equal(results[2]!.url, "https://beta.example/page-5");
@@ -156,7 +156,7 @@ test("Mapping: Domain-Dedupe wirkt VOR dem numResults-Slice (Slots effizient)", 
 });
 
 // ---------------------------------------------------------------------------
-// Scroll-Konstanten + Verhalten (Fake-Page, ohne Browser)
+// Scroll constants + behavior (fake page, without browser)
 // ---------------------------------------------------------------------------
 
 test("Scroll-Konstanten (Q1): Runden-Cap 5, Fastpath-Schwelle 15", () => {
@@ -165,9 +165,9 @@ test("Scroll-Konstanten (Q1): Runden-Cap 5, Fastpath-Schwelle 15", () => {
 });
 
 /**
- * Fake-Page für scrollUntilResultsStabilize: page.evaluate() liefert je
- * nach Funktionsquelle entweder den nächsten Count aus der Skript-Queue
- * (querySelectorAll-Zähler) oder ist ein No-Op (scrollBy aus humanScroll).
+ * Fake page for scrollUntilResultsStabilize: page.evaluate() delivers depending
+ * on the function source either the next count from the script queue
+ * (querySelectorAll counter) or is a no-op (scrollBy from humanScroll).
  */
 function fakePage(counts: number[]): { page: Page; countCalls: () => number } {
 	let i = 0;
@@ -184,16 +184,16 @@ function fakePage(counts: number[]): { page: Page; countCalls: () => number } {
 }
 
 test("Scroll-Fastpath: ab 15 Treffern genügt EINE stabile Runde", async () => {
-	// Ab SCROLL_FAST_PATH_MIN_HITS Treffern requiredStable = 1: die erste
-	// (stabile) Runde beendet die Schleife.
+	// From SCROLL_FAST_PATH_MIN_HITS results requiredStable = 1: the first
+	// (stable) round ends the loop.
 	const { page, countCalls } = fakePage([16, 16, 16, 16]);
 	await scrollUntilResultsStabilize(page, () => 10_000);
-	// 1 Initialzählung + 1 Rundenzählung.
+	// 1 initial count + 1 round count.
 	assert.equal(countCalls(), 2, "16 Treffer → 1 stabile Runde genügt");
 });
 
 test("Scroll-Runden-Cap: nie stabil → genau SCROLL_MAX_ROUNDS Runden", async () => {
-	// Count wächst jede Runde → stableRounds resettet → Cap 5 greift.
+	// Count grows every round → stableRounds resets → cap 5 kicks in.
 	const { page, countCalls } = fakePage([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 	await scrollUntilResultsStabilize(page, () => 10_000);
 	assert.equal(
@@ -206,6 +206,6 @@ test("Scroll-Runden-Cap: nie stabil → genau SCROLL_MAX_ROUNDS Runden", async (
 test("Scroll-Deadline: remaining() ≤ 0 bricht vor der ersten Runde ab", async () => {
 	const { page, countCalls } = fakePage([4, 4, 4]);
 	await scrollUntilResultsStabilize(page, () => 0);
-	// Nur die Initialzählung (serp.ts zählt vor der Schleife), keine Runde.
+	// Only the initial count (serp.ts counts before the loop), no round.
 	assert.equal(countCalls(), 1, "Deadline ≤ 0 → keine Scroll-Runde");
 });

@@ -1,15 +1,15 @@
 /**
- * Consensus-Ranking-Tests (R8, plan-r6-r8.md Teil 1.4; offline, reine
- * Sektions-Objekte — browserfrei wie provider.test.ts):
- *  - canonicalUrl-Varianten (www / Trailing-Slash / Query / leer),
- *  - Score-Formel: weightSum + (n−1)×2 (google 10 / bing 3 / ddg 2),
- *  - foundIn-Aggregation + Engine-Prioritätsreihenfolge,
- *  - Repräsentative URL/Titel/Snippet = bestes (erstes) Vorkommen,
- *  - Domain-Cap (max. 2/Domain) als Reorder-Pass NACH dem Scoring,
- *  - Tiebreak-Stabilität (Score → Engine-Priorität → erste Position),
- *  - Single-Engine-Passthrough (Positionsreihenfolge bleibt),
- *  - URL-lose Treffer (url: "") stehen einzeln da,
- *  - limit-Slice + leere Sektionen.
+ * Consensus ranking tests (R8, plan-r6-r8.md part 1.4; offline, pure
+ * section objects — browser-free like provider.test.ts):
+ *  - canonicalUrl variants (www / trailing slash / query / empty),
+ *  - score formula: weightSum + (n−1)×2 (google 10 / bing 3 / ddg 2),
+ *  - foundIn aggregation + engine priority order,
+ *  - representative URL/title/snippet = best (first) occurrence,
+ *  - domain cap (max. 2/domain) as reorder pass AFTER the scoring,
+ *  - tiebreak stability (score → engine priority → first position),
+ *  - single-engine passthrough (position order stays),
+ *  - URL-less results (url: "") stand individually,
+ *  - limit slice + empty sections.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ import { PROVIDER_WEIGHTS } from "../src/provider.js";
 import type { EngineId, EngineSearchSection } from "../src/types.js";
 
 // ---------------------------------------------------------------------------
-// Stub-Bausteine
+// Stub building blocks
 // ---------------------------------------------------------------------------
 
 interface StubResult { title: string; url: string; position?: number }
@@ -41,7 +41,7 @@ function sect(results: StubResult[]): EngineSearchSection {
 	};
 }
 
-/** Sektionen aus [engine, results]-Paaren bauen (Reihenfolge egal). */
+/** Build sections from [engine, results] pairs (order irrelevant). */
 function sectionsOf(entries: [EngineId, StubResult[]][]): Partial<Record<EngineId, EngineSearchSection>> {
 	const out: Partial<Record<EngineId, EngineSearchSection>> = {};
 	for (const [id, results] of entries) out[id] = sect(results);
@@ -49,7 +49,7 @@ function sectionsOf(entries: [EngineId, StubResult[]][]): Partial<Record<EngineI
 }
 
 // ---------------------------------------------------------------------------
-// canonicalUrl (Teil 1.4: Normalisierung, geteilt mit R6)
+// canonicalUrl (part 1.4: normalization, shared with R6)
 // ---------------------------------------------------------------------------
 
 test("R8b: canonicalUrl — www/Trailing-Slash/Query/leer", () => {
@@ -61,7 +61,7 @@ test("R8b: canonicalUrl — www/Trailing-Slash/Query/leer", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Score-Formel (webaio: weightSum + (n−1)×2)
+// Score formula (webaio: weightSum + (n−1)×2)
 // ---------------------------------------------------------------------------
 
 test("R8b: consensusScore — weightSum + Consensus-Bonus", () => {
@@ -98,12 +98,12 @@ test("R8b: rankConsensus — Score = weightSum + (n−1)×2 am Ergebnis", () => 
 	assert.equal(single.score, 10);
 	assert.equal(double.score, 10 + 3 + 2);
 	assert.deepEqual(double.foundIn, ["google", "bing"], "foundIn in Prioritätsreihenfolge");
-	// Konsensustreffer rutscht vor den Single-Engine-Treffer.
+	// Consensus result slips before the single-engine result.
 	assert.equal(ranked[0]?.url, "https://double.com/1");
 });
 
 // ---------------------------------------------------------------------------
-// foundIn-Aggregation + bestes Vorkommen als Repräsentant
+// foundIn aggregation + best occurrence as representative
 // ---------------------------------------------------------------------------
 
 test("R8b: rankConsensus — foundIn über bing+ddg, Reihenfolge google>bing>ddg", () => {
@@ -125,14 +125,14 @@ test("R8b: rankConsensus — Repräsentant = bestes (erstes) Vorkommen", () => {
 	]);
 	const [top] = rankConsensus(sections, 10);
 	assert.ok(top);
-	// google hat Priorität (Rank 0) → dessen Titel/URL/Position gewinnt.
+	// google has priority (rank 0) → its title/URL/position wins.
 	assert.equal(top.title, "Google-Titel");
 	assert.equal(top.url, "https://x.com/1");
 	assert.deepEqual(top.foundIn, ["google", "bing"]);
 });
 
 // ---------------------------------------------------------------------------
-// Domain-Cap als Reorder-Pass (Nach dem Scoring)
+// Domain cap as reorder pass (after the scoring)
 // ---------------------------------------------------------------------------
 
 test("R8b: rankConsensus — Domain-Cap 2/Domain als Reorder-Pass", () => {
@@ -145,8 +145,8 @@ test("R8b: rankConsensus — Domain-Cap 2/Domain als Reorder-Pass", () => {
 		]],
 	]);
 	const ranked = rankConsensus(sections, 10);
-	// Alle Score 10 → Positionsreihenfolge; A3 (dritter a.com-Treffer)
-	// rutscht als Overflow HINTER die Primärliste (nicht verworfen).
+	// All score 10 → position order; A3 (third a.com result)
+	// slips as overflow BEHIND the primary list (not dropped).
 	assert.deepEqual(
 		ranked.map((r) => r.title),
 		["A1", "A2", "B1", "A3"],
@@ -156,7 +156,7 @@ test("R8b: rankConsensus — Domain-Cap 2/Domain als Reorder-Pass", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tiebreak-Stabilität + Single-Engine-Passthrough
+// Tiebreak stability + single-engine passthrough
 // ---------------------------------------------------------------------------
 
 test("R8b: rankConsensus — Tiebreak: gleiche Scores bleiben in Positionsreihenfolge", () => {
@@ -172,8 +172,8 @@ test("R8b: rankConsensus — Tiebreak: gleiche Scores bleiben in Positionsreihen
 });
 
 test("R8b: rankConsensus — Single-Engine-Passthrough", () => {
-	// Eine Engine: kein Konsensus möglich — Reihenfolge = Positionen,
-	// Score = Engine-Gewicht, jeder Treffer einzeln mit foundIn.
+	// One engine: no consensus possible — order = positions,
+	// score = engine weight, each result individually with foundIn.
 	const sections = sectionsOf([
 		["bing", [
 			{ title: "Eins", url: "https://e1.com/1" },
@@ -198,8 +198,8 @@ test("R8b: rankConsensus — URL-lose Treffer (url: \"\") stehen einzeln da", ()
 		]],
 	]);
 	const ranked = rankConsensus(sections, 10);
-	// Alle Score 10 → Positionsreihenfolge; die URL-losen bleiben
-	// EINZELN stehen (kein Merge über "" hinweg).
+	// All score 10 → position order; the URL-less ones stay
+	// INDIVIDUALLY (no merge across "").
 	assert.deepEqual(
 		ranked.map((r) => r.title),
 		["Ohne-URL-1", "Ohne-URL-2", "Mit-URL"],
@@ -208,7 +208,7 @@ test("R8b: rankConsensus — URL-lose Treffer (url: \"\") stehen einzeln da", ()
 });
 
 // ---------------------------------------------------------------------------
-// limit-Slice + leere/fehlende Sektionen
+// limit slice + empty/missing sections
 // ---------------------------------------------------------------------------
 
 test("R8b: rankConsensus — limit schneidet, leere Sektionen werden ignoriert", () => {

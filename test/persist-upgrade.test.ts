@@ -7,14 +7,14 @@ import { upgradeSnapshot } from "../src/persist.js";
 import type { SearchResponse } from "../src/types.js";
 
 /**
- * S5: persist.upgradeSnapshot() rüstet einen cacheden Snapshot nach der
- * /goto-Auflösung nach — gotoHref-Results bekommen die Ziel-URL +
- * resolvedVia "goto", /goto-Status-Notes werden korrigiert und
- * "degraded" zurück auf "ok" gesetzt, wenn nichts offen bleibt.
- * Läuft komplett offline (Temp-Datei, kein Google, kein Browser).
+ * S5: persist.upgradeSnapshot() upgrades a cached snapshot after the
+ * /goto resolution — gotoHref results get the target URL +
+ * resolvedVia "goto", /goto status notes are corrected and
+ * "degraded" is set back to "ok" when nothing stays open.
+ * Runs completely offline (temp file, no Google, no browser).
  */
 
-/** Snapshot-JSON in ein Temp-Verzeichnis schreiben; Pfad zurückgeben. */
+/** Write snapshot JSON into a temp directory; return the path. */
 async function writeTempSnapshot(response: SearchResponse): Promise<string> {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "persist-upgrade-"));
 	const jsonPath = path.join(dir, "2026-12-13T06-08-45.json");
@@ -51,15 +51,15 @@ test("upgradeSnapshot setzt Ziel-URLs + resolvedVia \"goto\"", async () => {
 
 	assert.equal(out?.upgraded, 1);
 	const upgraded = JSON.parse(await fs.readFile(jsonPath, "utf8")) as SearchResponse;
-	// Fixtures mit gesicherter Reihenfolge → Index-Zugriffe belegt.
+	// Fixtures with guaranteed order → index accesses covered.
 	const r0 = upgraded.results[0]!;
 	const r1 = upgraded.results[1]!;
 	assert.equal(r0.url, "https://kicker.de/tabelle");
 	assert.equal(r0.resolvedVia, "goto");
-	// Nicht-Goto-Result bleibt unangetastet.
+	// Non-goto result stays untouched.
 	assert.equal(r1.url, "https://example.org/");
 	assert.equal(r1.resolvedVia, "direct");
-	// 2-Space-JSON wie saveSnapshot.
+	// 2-space JSON like saveSnapshot.
 	const raw = await fs.readFile(jsonPath, "utf8");
 	assert.ok(raw.includes('\n  "query"'), "2-Space-Einrückung");
 });
@@ -104,10 +104,10 @@ test("upgradeSnapshot korrigiert Notes + Level (alles aufgelöst → ok)", async
 
 	assert.equal(out?.upgraded, 2);
 	const upgraded = JSON.parse(await fs.readFile(jsonPath, "utf8")) as SearchResponse;
-	// Fixtures mit gesicherter Reihenfolge → Index-Zugriffe belegt.
+	// Fixtures with guaranteed order → index accesses covered.
 	assert.equal(upgraded.results[0]!.url, "https://ziel.example/1");
 	assert.equal(upgraded.results[1]!.url, "https://ziel.example/2");
-	// /goto-Note raus, "Treffer ohne auflösbare URL" bleibt → bleibt degraded.
+	// /goto note out, "Treffer ohne auflösbare URL" stays → stays degraded.
 	assert.deepEqual(upgraded.status?.notes, ["1 Treffer ohne auflösbare URL verworfen"]);
 	assert.equal(upgraded.status?.level, "degraded");
 });
@@ -176,9 +176,9 @@ test("upgradeSnapshot behält offene /goto-Notes mit korrigierter Anzahl", async
 
 	assert.equal(out?.upgraded, 1);
 	const upgraded = JSON.parse(await fs.readFile(jsonPath, "utf8")) as SearchResponse;
-	// Fixture mit gesicherter Reihenfolge → Index-Zugriff belegt.
+	// Fixture with guaranteed order → index access covered.
 	assert.equal(upgraded.results[0]!.url, "https://ziel.example/1");
-	// Note mit restlicher Anzahl neu geschrieben, Level bleibt degraded.
+	// Note rewritten with the remaining count, level stays degraded.
 	assert.deepEqual(upgraded.status?.notes, ["1 /goto-URL(s) nicht auflösbar (cite-Fallback)"]);
 	assert.equal(upgraded.status?.level, "degraded");
 });

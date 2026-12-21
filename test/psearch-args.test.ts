@@ -1,21 +1,21 @@
 /**
- * A4-Tests (plan-bing-ddg-ai.md, Schritt A4): Flag-Matrix des /psearch-
- * Args-Parsers (parseGsearchArgs aus .pi/extensions/lib/schemas.ts).
+ * A4 tests (plan-bing-ddg-ai.md, step A4): flag matrix of the /psearch-
+ * args parser (parseGsearchArgs from .pi/extensions/lib/schemas.ts).
  *
- * R8b-Erweiterung (plan-r6-r8.md): +page2/+page3 (→ pages), +consensus
- * (→ ranking), +nofallback/+no-fallback (→ fallback false) — inkl.
- * Kombination mit Engine-/Zeit-Flags + ValueCheck der Extension-Schemas
- * (SEARCH_RESPONSE_SCHEMA gegen eine Consensus-Response mit foundIn).
+ * R8b extension (plan-r6-r8.md): +page2/+page3 (→ pages), +consensus
+ * (→ ranking), +nofallback/+no-fallback (→ fallback false) — incl.
+ * combination with engine/time flags + ValueCheck of the extension schemas
+ * (SEARCH_RESPONSE_SCHEMA against a consensus response with foundIn).
  *
- * Die D3-/Q3-Flag-Tests (+ddg/+both/+ddg-only/+google, +day…+year) leben
- * seit Q3 in test/query-filters.test.ts; hier steht die vollständige
- * Matrix inkl. der neuen Bing-/all-Flags (A4) plus die Regel „letztes
- * Engine-Flag gewinnt, engines nicht doppelt":
+ * The D3-/Q3 flag tests (+ddg/+both/+ddg-only/+google, +day…+year) live
+ * since Q3 in test/query-filters.test.ts; here stands the full
+ * matrix incl. the new bing/all flags (A4) plus the rule „last
+ * engine flag wins, engines not doubled":
  *  - "+bing"            → engines ["google", "bing"] (parallel)
- *  - "+bing-only"       → engines ["bing"] (allein)
+ *  - "+bing-only"       → engines ["bing"] (alone)
  *  - "+all"             → engines ["google", "duckduckgo", "bing"]
- *  - "+ddg"/"+both"/"+ddg-only" unverändert (Rückwärtskompatibilität)
- *  - Engine- UND Zeit-Flags kombinieren sich unabhängig
+ *  - "+ddg"/"+both"/"+ddg-only" unchanged (backwards compatibility)
+ *  - engine AND time flags combine independently
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ import {
 } from "../.pi/extensions/lib/schemas.js";
 
 // ---------------------------------------------------------------------------
-// Rückwärtskompatibilität: D3-Flags (+ddg/+both/+ddg-only/+google)
+// Backwards compatibility: D3 flags (+ddg/+both/+ddg-only/+google)
 // ---------------------------------------------------------------------------
 
 test("A4: parseGsearchArgs — ohne Flag → engines/timeRange fehlen", () => {
@@ -57,7 +57,7 @@ test("A4: parseGsearchArgs — D3-Flags bleiben unverändert", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Neue Flags (A4): +bing / +bing-only / +all
+// New flags (A4): +bing / +bing-only / +all
 // ---------------------------------------------------------------------------
 
 test("A4: parseGsearchArgs — +bing → google+bing parallel", () => {
@@ -94,7 +94,7 @@ test("A4: parseGsearchArgs — +all → google+duckduckgo+bing", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Konflikte/Position: letztes Engine-Flag gewinnt, Flags überall im String
+// Conflicts/position: last engine flag wins, flags anywhere in the string
 // ---------------------------------------------------------------------------
 
 test("A4: parseGsearchArgs — letztes Engine-Flag gewinnt", () => {
@@ -106,7 +106,7 @@ test("A4: parseGsearchArgs — letztes Engine-Flag gewinnt", () => {
 		query: "Titanic",
 		engines: ["duckduckgo"],
 	});
-	// +google ist No-Op und überschreibt ein vorheriges Engine-Flag nicht.
+	// +google is a no-op and does not override a previous engine flag.
 	assert.deepEqual(parseGsearchArgs("Titanic +bing +google"), {
 		query: "Titanic",
 		engines: ["google", "bing"],
@@ -118,7 +118,7 @@ test("A4: parseGsearchArgs — Flags stehen beliebig in der Query", () => {
 		query: "Bosch News 2026",
 		engines: ["google", "duckduckgo", "bing"],
 	});
-	// Query-Wörter mit "+" in der Mitte (z. B. „C++\") bleiben Query.
+	// Query words with "+" in the middle (e.g. „C++") stay query.
 	assert.deepEqual(parseGsearchArgs("C++ +bing Tutorial"), {
 		query: "C++ Tutorial",
 		engines: ["google", "bing"],
@@ -126,7 +126,7 @@ test("A4: parseGsearchArgs — Flags stehen beliebig in der Query", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Engine- UND Zeit-Flags kombinieren (independence)
+// Engine AND time flags combine (independence)
 // ---------------------------------------------------------------------------
 
 test("A4: parseGsearchArgs — Engine- UND Zeit-Flags kombinieren", () => {
@@ -148,7 +148,7 @@ test("A4: parseGsearchArgs — Engine- UND Zeit-Flags kombinieren", () => {
 });
 
 // ---------------------------------------------------------------------------
-// R8b: pages/ranking/fallback-Flags (+page2/+page3/+consensus/+nofallback)
+// R8b: pages/ranking/fallback flags (+page2/+page3/+consensus/+nofallback)
 // ---------------------------------------------------------------------------
 
 test("R8b: parseGsearchArgs — R6/R8-Flags ohne Kombination", () => {
@@ -185,7 +185,7 @@ test("R8b: parseGsearchArgs — R6/R8-Flags kombinieren sich unabhängig", () =>
 		pages: 3,
 		fallback: false,
 	});
-	// „C++“ bleibt Query, +consensus/+page2 werden als Flags erkannt.
+	// „C++" stays query, +consensus/+page2 are recognized as flags.
 	assert.deepEqual(parseGsearchArgs("C++ +consensus"), {
 		query: "C++",
 		ranking: "consensus",
@@ -193,8 +193,8 @@ test("R8b: parseGsearchArgs — R6/R8-Flags kombinieren sich unabhängig", () =>
 });
 
 // ---------------------------------------------------------------------------
-// R8b: Extension-Schema (SEARCH_RESPONSE_SCHEMA/RESULT_ITEM_SCHEMA) gegen
-// eine Consensus-Response (foundIn + ranking, R8 Teil 1.4)
+// R8b: extension schema (SEARCH_RESPONSE_SCHEMA/RESULT_ITEM_SCHEMA) against
+// a consensus response (foundIn + ranking, R8 part 1.4)
 // ---------------------------------------------------------------------------
 
 test("R8b: SEARCH_RESPONSE_SCHEMA — Consensus-Response mit foundIn/ranking validiert", () => {
@@ -224,7 +224,7 @@ test("R8b: SEARCH_RESPONSE_SCHEMA — Consensus-Response mit foundIn/ranking val
 	};
 	assert.equal(Check(SEARCH_RESPONSE_SCHEMA, response), true);
 	assert.equal(Check(RESULT_ITEM_SCHEMA, response.results[0]), true);
-	// Alte Cache-Snapshots ohne foundIn/ranking bleiben gültig.
+	// Old cache snapshots without foundIn/ranking stay valid.
 	const legacy = {
 		query: "Titanic",
 		results: [{ position: 1, title: "T", url: "https://t.com/1", snippet: "…" }],

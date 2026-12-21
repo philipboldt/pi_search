@@ -1,21 +1,21 @@
 /**
- * S1/V1-Tests für src/status.ts (SSOT der Q2-Status-Semantik,
+ * S1/V1 tests for src/status.ts (SSOT of the Q2 status semantics,
  * plan-refactor-v2.md):
- *  - GOTO_DEFERRED_NOTE_RE: matcht genau die deferred-Info-Notes
- *    (Singular + Plural), echte Teilausfall-Notes rutschen NICHT ins
- *    Muster (verankerte Regex).
- *  - classifyStatus(): [] → ok; deferred-only → ok; + echte Note →
- *    degraded; deferred + Engine-Failure-Note → degraded.
- *  - smoothStatus() / smoothEngines(): Cache-Hit-Glättung —
- *    undefined durchgereicht, deferred-only-degraded → ok, echte Notes
- *    bleiben, Notes-Array wird kopiert (keine Mutation des Inputs).
- *  - Note-Builder: liefern exakt die Strings, die die
- *    GOTO_DEFERRED_NOTE_RE-Familie + orchestrateEngines erzeugen.
- *  - buildRunNotes() (S2/V2): die Note-Rechnung aus assembleResults —
- *    Tabellenfall je Note einzeln + Kombis, exakte Strings + Reihenfolge
- *    (parity mit der alten assembleResults-Rechnung; Referenz: die
- *    q2-deferred-honesty-Notes).
- * Muster wie test/q2-deferred-honesty.test.ts (tsx --test, kein Browser).
+ *  - GOTO_DEFERRED_NOTE_RE: matches exactly the deferred info notes
+ *    (singular + plural); real partial-failure notes must NOT slip into
+ *    the pattern (anchored regex).
+ *  - classifyStatus(): [] → ok; deferred-only → ok; + real note →
+ *    degraded; deferred + engine-failure note → degraded.
+ *  - smoothStatus() / smoothEngines(): cache-hit smoothing —
+ *    undefined passed through, deferred-only-degraded → ok, real notes
+ *    stay, notes array is copied (no mutation of the input).
+ *  - note builders: deliver exactly the strings that the
+ *    GOTO_DEFERRED_NOTE_RE family + orchestrateEngines produce.
+ *  - buildRunNotes() (S2/V2): the note arithmetic from assembleResults —
+ *    table case per note individually + combos, exact strings + order
+ *    (parity with the old assembleResults arithmetic; reference: the
+ *    q2-deferred-honesty notes).
+ * Patterns like test/q2-deferred-honesty.test.ts (tsx --test, no browser).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ const ENGINE_FAILURE_NOTE = "duckduckgo: Anomaly-Challenge (HTTP 202)";
 const DRIFT_NOTE = "Selector-Drift: keine yuRUbf/UWckNb-Anker mehr (Pass-2-Fallback aktiv) – Parser-Selectoren prüfen!";
 
 // ---------------------------------------------------------------------------
-// Regex — eine Quelle der deferred-Info-Note
+// Regex — one source of the deferred info note
 // ---------------------------------------------------------------------------
 
 test("status: GOTO_DEFERRED_NOTE_RE matcht Singular UND Plural", () => {
@@ -59,13 +59,13 @@ test("status: GOTO_DEFERRED_NOTE_RE matcht fremde Notes NICHT", () => {
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(DROPPED_NOTE), "dropped-Note");
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(UNRESOLVED_NOTE), "unresolved-Note");
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(DRIFT_NOTE), "canary-drift-Note");
-	// Präfix-Suffix-Trickserei zählt nicht (verankerte Regex).
+	// Prefix/suffix tricks don't count (anchored regex).
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(`Hinweis: ${DEFERRED_PLURAL}`));
 	assert.ok(!GOTO_DEFERRED_NOTE_RE.test(`${DEFERRED_PLURAL} (ungefähr)`));
 });
 
 // ---------------------------------------------------------------------------
-// classifyStatus — deferred-only bleibt "ok"
+// classifyStatus — deferred-only stays "ok"
 // ---------------------------------------------------------------------------
 
 test("status: classifyStatus [] → ok; deferred-only → ok", () => {
@@ -96,7 +96,7 @@ test("status: classifyStatus deferred + echte Note → degraded", () => {
 });
 
 // ---------------------------------------------------------------------------
-// smoothStatus — Cache-Hit-Glättung (Top-Level)
+// smoothStatus — cache-hit smoothing (top-level)
 // ---------------------------------------------------------------------------
 
 test("status: smoothStatus undefined → undefined (alte Snapshots)", () => {
@@ -130,14 +130,14 @@ test("status: smoothStatus kopiert das Notes-Array (keine Mutation)", () => {
 	const out = smoothStatus(src);
 	assert.notEqual(out?.notes, src.notes, "Notes-Array ist eine Kopie");
 	assert.deepEqual(src.notes, [DEFERRED_SINGULAR], "Input unverändert");
-	// Auch die Glättung selbst mutiert nichts.
+	// The smoothing itself mutates nothing either.
 	const input = { level: "degraded" as const, notes: [DEFERRED_PLURAL] };
 	smoothStatus(input);
 	assert.deepEqual(input, { level: "degraded", notes: [DEFERRED_PLURAL] });
 });
 
 // ---------------------------------------------------------------------------
-// smoothEngines — Cache-Hit-Glättung der Sektionen
+// smoothEngines — cache-hit smoothing of the sections
 // ---------------------------------------------------------------------------
 
 function section(status: EngineSearchSection["status"]): EngineSearchSection {
@@ -159,21 +159,21 @@ test("status: smoothEngines Sektionen mitgeglättet; unbekannte Formen überlebe
 	assert.equal(smoothed?.google?.status.level, "ok", "deferred-only-Sektion geglättet");
 	assert.deepEqual(smoothed?.google?.status.notes, [DEFERRED_PLURAL], "Info-Note bleibt");
 	assert.equal(smoothed?.duckduckgo?.status.level, "degraded", "echte Note bleibt degraded");
-	// Übrige Felder unangetastet (Spread bleibt intakt).
+	// Remaining fields untouched (spread stays intact).
 	assert.equal(smoothed?.google?.results.length, 1);
 	assert.equal(smoothed?.google?.wallTimeMs, 10);
-	// Fehlende/leere Sektionen überleben (Partial<Record<…>>-Semantik).
+	// Missing/empty sections survive (Partial<Record<…>> semantics).
 	const sparse = smoothEngines({ google: section({ level: "ok", notes: [] }) });
 	assert.equal(sparse?.google?.status.level, "ok");
 	assert.equal(sparse?.duckduckgo, undefined, "nicht gefahrene Engine bleibt weg");
 });
 
 // ---------------------------------------------------------------------------
-// Note-Builder — exakt die bestehenden Strings
+// Note builders — exactly the existing strings
 // ---------------------------------------------------------------------------
 
 test("status: Note-Builder liefern die bestehenden Note-Templates", () => {
-	// Das Template nutzt immer das Singular-Wort (Regex deckt „(s)?" ab).
+	// The template always uses the singular word (regex covers „(s)?").
 	assert.equal(deferredNote(1), DEFERRED_SINGULAR);
 	assert.equal(deferredNote(3), "3 /goto-Token deferred (Hintergrund-Job)");
 	assert.ok(GOTO_DEFERRED_NOTE_RE.test(deferredNote(3)));
@@ -181,17 +181,17 @@ test("status: Note-Builder liefern die bestehenden Note-Templates", () => {
 	assert.equal(droppedNote(3), DROPPED_NOTE);
 	assert.equal(deadlineCutNote("goto-phase1"), DEADLINE_NOTE);
 	assert.equal(engineFailureNote("duckduckgo", "Anomaly-Challenge (HTTP 202)"), ENGINE_FAILURE_NOTE);
-	// Builder ↔ Regex-Konsistenz: deferred-Notes matchen das SSOT-Muster.
+	// Builder ↔ regex consistency: deferred notes match the SSOT pattern.
 	assert.ok(GOTO_DEFERRED_NOTE_RE.test(deferredNote(5)));
 });
 
 // ---------------------------------------------------------------------------
-// buildRunNotes (S2/V2) — die Note-Rechnung des Google-Laufs, browserfrei.
-// Parität mit der alten assembleResults-Rechnung: exakte Strings +
-// Reihenfolge (deadline → deferred → unresolved → dropped → canary).
+// buildRunNotes (S2/V2) — the note arithmetic of the Google run, browser-free.
+// Parity with the old assembleResults arithmetic: exact strings +
+// order (deadline → deferred → unresolved → dropped → canary).
 // ---------------------------------------------------------------------------
 
-/** Null-Input: kein Teilausfall, keine Notes. */
+/** Null input: no partial failure, no notes. */
 function notesInput(overrides: Partial<RunNotesInput> = {}): RunNotesInput {
 	return {
 		gotoHrefs: [],
@@ -205,7 +205,7 @@ function notesInput(overrides: Partial<RunNotesInput> = {}): RunNotesInput {
 
 test("buildRunNotes: nullInputs → keine Notes", () => {
 	assert.deepEqual(buildRunNotes(notesInput()), []);
-	// Explizit alle Optional-Felder leeren — gleiches Ergebnis.
+	// Explicitly empty all optional fields — same result.
 	assert.deepEqual(buildRunNotes({ cutPhase: null, ...notesInput() }), []);
 });
 
@@ -227,28 +227,28 @@ test("buildRunNotes: deferred-only → reine Info-Note", () => {
 		[DEFERRED_SINGULAR],
 		"Singular (1 Token)",
 	);
-	// Q2: deferred-only → classifyStatus bleibt "ok".
+	// Q2: deferred-only → classifyStatus stays "ok".
 	assert.equal(classifyStatus(buildRunNotes(notesInput({ gotoPending: 2 }))), "ok");
 });
 
 test("buildRunNotes: unresolved-Rechnung (dedupliziert, pending zählt nicht mit)", () => {
-	// 2 unique Hrefs, nichts aufgelöst, nichts pending → 2 fehlgeschlagen.
+	// 2 unique hrefs, nothing resolved, nothing pending → 2 failed.
 	assert.deepEqual(
 		buildRunNotes(notesInput({ gotoHrefs: ["/goto/a", "/goto/b"] })),
 		[UNRESOLVED_NOTE],
 	);
-	// Dedupe: [a, a, b] → 2 unique; 1 aufgelöst → 1 fehlgeschlagen.
+	// Dedupe: [a, a, b] → 2 unique; 1 resolved → 1 failed.
 	assert.deepEqual(
 		buildRunNotes(notesInput({ gotoHrefs: ["/goto/a", "/goto/a", "/goto/b"], gotoResolved: 1 })),
 		["1 /goto-URL(s) nicht auflösbar (cite-Fallback)"],
 	);
-	// Q2: alles außer sofort-302 UND deferred = fehlgeschlagen.
-	// 3 unique, 0 aufgelöst, 2 pending → 1 fehlgeschlagen.
+	// Q2: everything except instant-302 AND deferred = failed.
+	// 3 unique, 0 resolved, 2 pending → 1 failed.
 	assert.deepEqual(
 		buildRunNotes(notesInput({ gotoHrefs: ["/goto/a", "/goto/b", "/goto/c"], gotoPending: 2 })),
 		[deferredNote(2), "1 /goto-URL(s) nicht auflösbar (cite-Fallback)"],
 	);
-	// 3 unique, 0 aufgelöst, 3 pending → 0 fehlgeschlagen → nur deferred.
+	// 3 unique, 0 resolved, 3 pending → 0 failed → only deferred.
 	assert.deepEqual(
 		buildRunNotes(notesInput({
 			gotoHrefs: ["/goto/a", "/goto/b", "/goto/c"],
@@ -270,7 +270,7 @@ test("buildRunNotes: canary drift → Drift-Note", () => {
 		buildRunNotes(notesInput({ canaryDrift: true })),
 		[DRIFT_NOTE],
 	);
-	// canaryDrift false (Default) → keine Note (abgedeckt in nullInputs).
+	// canaryDrift false (default) → no note (covered in nullInputs).
 });
 
 test("buildRunNotes: Kombi deferred + dropped", () => {
@@ -282,7 +282,7 @@ test("buildRunNotes: Kombi deferred + dropped", () => {
 });
 
 test("buildRunNotes: cutPhase + alles → exakte Reihenfolge", () => {
-	// Parität mit der alten assembleResults-Rechnung:
+	// Parity with the old assembleResults arithmetic:
 	// deadline → deferred → unresolved → dropped → canary-drift.
 	assert.deepEqual(
 		buildRunNotes(notesInput({

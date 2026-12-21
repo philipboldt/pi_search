@@ -1,22 +1,22 @@
 /**
- * SERP-Qualitäts-Guard / Filler-Erkennung (s2, plan-bing-repair.md
- * Abschnitt B/C/F):
- *  - Tokenizer (src/serp-quality.ts): Lowercase + Umlaut-Expansion
- *    (beide Seiten), Punctuation-Strip, Einzeichen-Raus, Stoppwörter,
- *    Dedupe, Leerstring.
- *  - Match-Regel: Substring/Komposita („aktie" ⊂ „aktien", Umlaut ↔
- *    ae-Expansion matcht in beiden Richtungen).
- *  - Schwellwert: 0/3 UND 1/3 → Filler; 2/3, 3/3 → relevant;
- *    < 3 Titel oder nur Stoppwörter → nicht urteilbar (KEIN Filler).
- *  - Fixture-Titel aus den s1-Debug-Logs (docs/plan-bing-repair.md §1):
- *    echte Filler-Sets (Media Player/Kapverden/FAMU/BA, Temu/Cyberpunk/
+ * SERP quality guard / filler detection (s2, plan-bing-repair.md
+ * sections B/C/F):
+ *  - tokenizer (src/serp-quality.ts): lowercasing + umlaut expansion
+ *    (both sides), punctuation stripping, single-character removal, stop words,
+ *    dedupe, empty string.
+ *  - match rule: substring/compounds („aktie" ⊂ „aktien", umlaut ↔
+ *    ae expansion matches in both directions).
+ *  - threshold: 0/3 AND 1/3 → filler; 2/3, 3/3 → relevant;
+ *    < 3 titles or only stop words → not judgeable (NOT filler).
+ *  - fixture titles from the s1 debug logs (docs/plan-bing-repair.md §1):
+ *    real filler sets (Media Player/Kapverden/FAMU/BA, Temu/Cyberpunk/
  *    MyBroadband/eBay/Telefonbuch, Yahoo/Maps/Adam&Eva/Porsche/Reddit/
- *    Mbonyi) je gegen ihre Query → Filler; Korrekt-Sets (IMDb/Wikipedia/
+ *    Mbonyi) each against their query → filler; correct sets (IMDb/Wikipedia/
  *    TMDB, kicker/Bundesliga.de, tagesschau/DIE ZEIT, Wikipedia/GALA) →
- *    nicht Filler.
- *  - Verdrahtung bingDegradeNotes() (src/search.ts): Filler-Note-Wortlaut
- *    (Regex-Anker „Filler-SERP" für ZERO_HIT_DRIFT_RE), Drift/0-Treffer/
- *    dropped-Notes bleiben Vorrang, < 3 Titel → keine Note.
+ *    not filler.
+ *  - wiring bingDegradeNotes() (src/search.ts): filler note wording
+ *    (regex anchor „Filler-SERP" for ZERO_HIT_DRIFT_RE), drift/0-results/
+ *    dropped notes keep priority, < 3 titles → no note.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,52 +28,52 @@ import { bingDegradeNotes } from "../src/search.js";
 import type { BingSearchResponse } from "../src/bing.js";
 
 // ---------------------------------------------------------------------------
-// Fixture-Titel (wortwörtlich die s1-Belege aus docs/plan-bing-repair.md §1)
+// Fixture titles (verbatim the s1 evidence from docs/plan-bing-repair.md §1)
 // ---------------------------------------------------------------------------
 
-/** Q2-Filler-Set (base, ein Load der 5 Filler-Ladungen). */
+/** Q2 filler set (base, one load of the 5 filler loads). */
 const Q2_FILLER_TITLES = [
 	"Windows Media Player ruft keine CD Albuminfos mehr ab - Lösung",
 	"Kapverden: Währung, Zahlmittel und Geldwechsel",
 	"Florida A&M University",
 ];
 
-/** Q2-Korrekt-Set unter qs=ns (S1-Zelle: 3/3 Overlap). */
+/** Q2 correct set under qs=ns (S1 cell: 3/3 overlap). */
 const Q2_QSNS_TITLES = [
 	"Elon Musk – Wikipedia",
 	"GALA: Elon Musk - Leben & Karriere",
 	"SpaceX – Wikipedia",
 ];
 
-/** Q3-Filler-Set (base). */
+/** Q3 filler set (base). */
 const Q3_FILLER_TITLES = [
 	"Temu: Ako funguje vrátenie peňazí? – Návod",
 	"Cyberpunk 2077 General Discussions",
 	"Netflix in South Africa | MyBroadband",
 ];
 
-/** Q1-Filler-Set (frühere Runden: Yahoo/Maps/Adam&Eva + Portionen). */
+/** Q1 filler set (earlier rounds: Yahoo/Maps/Adam&Eva + portions). */
 const Q1_FILLER_TITLES = [
 	"Yahoo Mail – Anmelden",
 	"Google Maps",
 	"Adam & Eva | Mode & Schuhe",
 ];
 
-/** Q1-Korrekt-Referenzen (tagesschau/DIE ZEIT). */
+/** Q1 correct references (tagesschau/DIE ZEIT). */
 const Q1_OK_TITLES = [
 	"Elon Musk – tagesschau.de",
 	"Tesla & SpaceX: DIE ZEIT Topic",
 	"Elon Musk | Nachrichten | Zeit Online",
 ];
 
-/** Q4-Kontrolle (IMDb/Wikipedia/TMDB, 5/5 Loads korrekt). */
+/** Q4 control (IMDb/Wikipedia/TMDB, 5/5 loads correct). */
 const Q4_OK_TITLES = [
 	"Titanic (1997) – Full cast and crew – IMDb",
 	"Titanic (1997) – Wikipedia",
 	"Titanic (1997) | TMDB",
 ];
 
-/** Q5-Korrekt-Referenzen (bundesliga.de/kicker). */
+/** Q5 correct references (bundesliga.de/kicker). */
 const Q5_OK_TITLES = [
 	"Bundesliga-Tabelle – kicker",
 	"Tabelle | Bundesliga.de",
@@ -86,22 +86,22 @@ const Q5_OK_TITLES = [
 
 test("Tokenizer: Lowercase, Punctuation-Strip, Split, Dedupe", () => {
 	assert.deepEqual(tokenizeTerms("Elon Musk News"), ["elon", "musk", "news"]);
-	// Punctuation wird zu Leerzeichen; Innerhalb-Wort-Bindestrich bleibt
-	// EIN Term (webaio-Muster), Rand-Bindestriche fallen.
+	// Punctuation becomes spaces; within-word hyphen stays
+	// ONE term (webaio pattern), edge hyphens drop.
 	assert.deepEqual(tokenizeTerms("sub-Title: foo!"), ["sub-title", "foo"]);
-	// Dedupe, Reihenfolge erhalten.
+	// Dedupe, order preserved.
 	assert.deepEqual(tokenizeTerms("musk musk Musk"), ["musk"]);
-	// Leerstring / nur Punctuation → keine Terme.
+	// Empty string / only punctuation → no terms.
 	assert.deepEqual(tokenizeTerms(""), []);
 	assert.deepEqual(tokenizeTerms("…!?"), []);
 });
 
 test("Tokenizer: Umlaut-Expansion auf BEIDEN Seiten (ä→ae, ö→oe, ü→ue, ß→ss)", () => {
-	// webaio-Vorlage würde Umlaute einfach STRIPPEN — hier Expansion:
+	// The webaio template would simply STRIP umlauts — here expansion:
 	assert.deepEqual(tokenizeTerms("ä ö ü ß"), ["ae", "oe", "ue", "ss"]);
-	// Großschreibung zuerst gemappt (toLowerCase läuft vor Expansion).
+	// Uppercase mapped first (toLowerCase runs before expansion).
 	assert.deepEqual(tokenizeTerms("Ä Ö Ü"), ["ae", "oe", "ue"]);
-	// Wortkontext: „Schöne" → „schoene" (matcht dann auch „Schoen"-Titel).
+	// Word context: „Schöne" → „schoene" (then also matches „Schoen" titles).
 	assert.ok(tokenizeTerms("Schöne Fahrzeuge").includes("schoene"));
 });
 
@@ -113,22 +113,22 @@ test("Tokenizer: Einzeichen-Terme raus (sonst matcht 'a' fast alles)", () => {
 test("Tokenizer: Stoppwörter raus (DE+EN-Minimalset)", () => {
 	assert.deepEqual(tokenizeTerms("der die das und oder für"), []);
 	assert.deepEqual(tokenizeTerms("the a an and or of to in on for"), []);
-	// Mischform: nur die Signalwörter bleiben.
+	// Mixed form: only the signal words remain.
 	assert.deepEqual(tokenizeTerms("Bundesliga der Tabelle und die kicker"), [
 		"bundesliga", "tabelle", "kicker",
 	]);
 });
 
 // ---------------------------------------------------------------------------
-// Match-Regel + Schwellwert
+// Match rule + threshold
 // ---------------------------------------------------------------------------
 
 test("Match: Substring deckt Komposita/Suffixe ab", () => {
-	// „aktie" ⊂ „aktien" (Komposita-Plural), Bindestrich egal:
+	// „aktie" ⊂ „aktien" (compound plural), hyphen irrelevant:
 	assert.ok(
 		serpRelevance("tesla aktie", ["Tesla-Aktien Kursverlauf 2024"]).hits === 1,
 	);
-	// Umlaut ↔ ae-Expansion in beiden Richtungen:
+	// Umlaut ↔ ae expansion in both directions:
 	const rel = serpRelevance("schoene fahrzeuge", ["Schöne Fahrzeuge – Test"]);
 	assert.equal(rel.hits, 1, "Umlaut-Expansion matcht in beiden Richtungen (schön ↔ schoen)");
 });
@@ -142,7 +142,7 @@ test("Schwellwert: 0/3 und 1/3 → Filler; 2/3 und 3/3 → relevant", () => {
 	let rel = serpRelevance("elon musk news", ["Yahoo Mail", "Google Maps", "Porsche"]);
 	assert.deepEqual(rel, { hits: 0, checked: 3, ratio: 0, judgeable: true });
 	assert.equal(isFillerSerp("elon musk news", ["Yahoo Mail", "Google Maps", "Porsche"]), true);
-	// 1/3 → noch Filler (Grauzone zugunsten des Guards):
+	// 1/3 → still filler (gray zone in favor of the guard):
 	rel = serpRelevance("elon musk news", ["Elon Musk – Wikipedia", "Yahoo Mail", "Google Maps"]);
 	assert.equal(rel.hits, 1);
 	assert.equal(isFillerSerp("elon musk news", ["Elon Musk – Wikipedia", "Yahoo Mail", "Google Maps"]), true);
@@ -158,24 +158,24 @@ test("Schwellwert: 0/3 und 1/3 → Filler; 2/3 und 3/3 → relevant", () => {
 });
 
 test("Nicht urteilbar: < 3 Titel oder nur Stoppwörter → KEIN Filler", () => {
-	// 2 Titel (1/2 wäre > 1/3, aber unter FILLER_MIN_TITLES): nicht urteilbar.
+	// 2 titles (1/2 would be > 1/3, but under FILLER_MIN_TITLES): not judgeable.
 	let rel = serpRelevance("elon musk news", ["Yahoo Mail", "Google Maps"]);
 	assert.equal(rel.checked, 2);
 	assert.equal(rel.judgeable, false);
 	assert.equal(isFillerSerp("elon musk news", ["Yahoo Mail", "Google Maps"]), false);
-	// 0 Titel:
+	// 0 titles:
 	rel = serpRelevance("elon musk news", []);
 	assert.equal(rel.checked, 0);
 	assert.equal(rel.ratio, 0);
 	assert.equal(rel.judgeable, false);
-	// Nur Stoppwörter als Terme:
+	// Only stop words as terms:
 	rel = serpRelevance("und der die", ["Yahoo Mail", "Google Maps", "Porsche"]);
 	assert.equal(rel.judgeable, false, "kein unterscheidbares Signal → Guard läuft nicht");
 	assert.equal(isFillerSerp("und der die", ["Yahoo Mail", "Google Maps", "Porsche"]), false);
 });
 
 // ---------------------------------------------------------------------------
-// Fixture-Titel aus den s1-Debug-Logs (plan-bing-repair.md §1)
+// Fixture titles from the s1 debug logs (plan-bing-repair.md §1)
 // ---------------------------------------------------------------------------
 
 test("Fixtures: echte Filler-Sets → Filler (0/3 gegen ihre Query)", () => {
@@ -185,7 +185,7 @@ test("Fixtures: echte Filler-Sets → Filler (0/3 gegen ihre Query)", () => {
 	assert.equal(isFillerSerp("elon musk tesla aktie", Q3_FILLER_TITLES), true);
 	// Q1 „elon musk news": Yahoo/Maps/Adam&Eva.
 	assert.equal(isFillerSerp("elon musk news", Q1_FILLER_TITLES), true);
-	// Weitere s1-Belege einzeln (1/3 reicht schon als Filler):
+	// Further s1 evidence individually (1/3 already suffices as filler):
 	assert.equal(
 		isFillerSerp("elon musk spacex fusion", [
 			"Startseite | Bundesagentur für Arbeit",
@@ -213,21 +213,21 @@ test("Fixtures: echte Filler-Sets → Filler (0/3 gegen ihre Query)", () => {
 });
 
 test("Fixtures: korrekte SERPs → nicht Filler (≥ 2/3)", () => {
-	// Q4 „titanic cast" (Kontrolle, 5/5 Loads korrekt): IMDb/Wikipedia/TMDB.
+	// Q4 „titanic cast" (control, 5/5 loads correct): IMDb/Wikipedia/TMDB.
 	assert.equal(isFillerSerp("titanic cast", Q4_OK_TITLES), false);
 	// Q5 „bundesliga Tabellenstand": kicker/bundesliga.de.
 	assert.equal(isFillerSerp("bundesliga Tabellenstand", Q5_OK_TITLES), false);
-	// Q1-Korrekt-Referenzen (tagesschau/DIE ZEIT).
+	// Q1 correct references (tagesschau/DIE ZEIT).
 	assert.equal(isFillerSerp("elon musk news", Q1_OK_TITLES), false);
-	// qs=ns-Ergebnis von Q2 (Wikipedia/GALA — die offenen s1-Zellen):
+	// qs=ns result from Q2 (Wikipedia/GALA — the open s1 cells):
 	assert.equal(isFillerSerp("elon musk spacex fusion", Q2_QSNS_TITLES), false);
 });
 
 // ---------------------------------------------------------------------------
-// Verdrahtung: bingDegradeNotes() (src/search.ts)
+// Wiring: bingDegradeNotes() (src/search.ts)
 // ---------------------------------------------------------------------------
 
-/** Minimal-Response für bingDegradeNotes (canary/results/stats). */
+/** Minimal response for bingDegradeNotes (canary/results/stats). */
 function fakeRes(
 	titles: string[],
 	overrides: Partial<Pick<BingSearchResponse, "canary" | "stats">> = {},
@@ -242,15 +242,15 @@ function fakeRes(
 }
 
 test("bingDegradeNotes: Filler-SERPs → Filler-Note mit Ratio im Wortlaut", () => {
-	// Q2-Filler-Set (0/3):
+	// Q2 filler set (0/3):
 	const notes = bingDegradeNotes("elon musk spacex fusion", fakeRes(Q2_FILLER_TITLES));
 	assert.deepEqual(notes, ["bing: Filler-SERP erkannt (3/3 Top-Titel ohne Query-Bezug)"]);
-	// 1/3-Fälle melden 2/3 ohne Bezug (n = checked − hits):
+	// 1/3 cases report 2/3 without relation (n = checked − hits):
 	const partial = bingDegradeNotes("elon musk news", fakeRes([
 		"Elon Musk – tagesschau.de", "Yahoo Mail", "Google Maps",
 	]));
 	assert.deepEqual(partial, ["bing: Filler-SERP erkannt (2/3 Top-Titel ohne Query-Bezug)"]);
-	// Der Wortlaut muss den Regex-Anker von ZERO_HIT_DRIFT_RE enthalten:
+	// The wording must contain the regex anchor of ZERO_HIT_DRIFT_RE:
 	assert.match(notes[0] ?? "", /Filler-SERP/);
 });
 
@@ -261,23 +261,23 @@ test("bingDegradeNotes: korrekte SERPs → keine Note", () => {
 });
 
 test("bingDegradeNotes: Drift/0-Treffer/dropped behalten ihren Vorrang", () => {
-	// Drift trotz „Filler"-Titeln (canary schlägt):
+	// Drift despite „Filler" titles (canary wins):
 	const drift = bingDegradeNotes("elon musk news", fakeRes(Q1_FILLER_TITLES, {
 		canary: "drift",
 		stats: { entries: 0, dropped: 0, ads: 0, canary: "drift" },
 	}));
 	assert.deepEqual(drift, ["bing: Selector-Drift oder Turnstile-Wall (keine li.b_algo-Blöcke)"]);
-	// 0 Treffer:
+	// 0 results:
 	const zero = bingDegradeNotes("elon musk news", fakeRes([], {
 		stats: { entries: 0, dropped: 0, ads: 0, canary: "ok" },
 	}));
 	assert.deepEqual(zero, ["bing: 0 Treffer extrahiert"]);
-	// < 3 Titel → Guard nicht urteilbar, keine Filler-Note:
+	// < 3 titles → guard not judgeable, no filler note:
 	const short = bingDegradeNotes("elon musk news", fakeRes(["Yahoo Mail", "Google Maps"], {
 		stats: { entries: 2, dropped: 0, ads: 0, canary: "ok" },
 	}));
 	assert.deepEqual(short, []);
-	// dropped-Note zusätzlich (korrekte Titel, sonst keine Note):
+	// dropped note additionally (correct titles, otherwise no note):
 	const dropped = bingDegradeNotes("titanic cast", fakeRes(Q4_OK_TITLES, {
 		stats: { entries: 13, dropped: 3, ads: 0, canary: "ok" },
 	}));
