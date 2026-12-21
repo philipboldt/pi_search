@@ -1,53 +1,53 @@
-> **Status: erledigt, archiviert (Schritt V7, 2026-12).** H1–H4 (Headless-Härtung + Validierung — Judgment: produktivreif)
+> **Status: done, archived (step V7, 2026-12).** H1–H4 (headless hardening + validation — judgment: production-ready)
 >
-# plan-headless.md — Headless-Option: webaio-Latenz-Ära, webaio-Headless-Weg
+# plan-headless.md — Headless option: webaio latency era, webaio headless path
 
-> Branch: `feat/headless-option` (Base `f8c7b84`, L9-Stand). Motivation:
-> **Die Browser-Fenster nerven.** pi-webaio fährt seinen Google-Broker
-> BEHARRLICH headless (`--headless=new` Default, sichtbar nur per
-> `GREEDY_SEARCH_VISIBLE=1`). Wir haben `GOOGLESEARCH_HEADLESS=1` zwar schon,
-> aber ungehärtet (kein UA-Override → „HeadlessChrome"-UA = Detection-Signal
-> Nr. 1). Frage: **Können wir headless fahren?** Antwort: Analyse (H1),
-> Härtung (H2), Evidenz (H3), Doku (H4).
+> Branch: `feat/headless-option` (base `f8c7b84`, state of L9). Motivation:
+> **The browser windows are annoying.** pi-webaio drives its Google broker
+> PERSISTENTLY headless (`--headless=new` default, visible only via
+> `GREEDY_SEARCH_VISIBLE=1`). We have `GOOGLESEARCH_HEADLESS=1` already,
+> but unhardened (no UA override → „HeadlessChrome"-UA = detection signal
+> No. 1). Question: **Can we run headless?** Answer: analysis (H1),
+> hardening (H2), evidence (H3), docs (H4).
 
 ---
 
-## 1. Bekannte Fakten (Recherche-Stand vor Plan-Erstellung)
+## 1. Known facts (research state before plan creation)
 
-- pi-webaio `bin/launch.mjs`: Default headless; Headless-Args:
-  `--headless=new`, `--user-agent=…Chrome/<major>…` (Major aus dem
-  Installationsordner, OHNE „HeadlessChrome"); Both-modes:
+- pi-webaio `bin/launch.mjs`: headless by default; headless args:
+  `--headless=new`, `--user-agent=…Chrome/<major>…` (major from the
+  install folder, WITHOUT „HeadlessChrome"); both modes:
   `--window-size=1920,1080`, `--force-color-profile=srgb`,
   `--disable-features=DevToolsPrivacyUI`; `about:blank`; `--no-sandbox`
-  nur bei root. Mode-Marker-File + Kill-and-Relaunch bei Modewechsel.
-- Wir `src/stealth.ts`: `GOOGLESEARCH_HEADLESS=1` → Playwright
-  `headless: true`. Init-Script patcht webdriver/chrome/plugins/languages.
-  **Fehlen**: UA-Override, window-size, srgb, DevToolsPrivacyUI.
-- Host: Windows → `--headless=new` ohne Xvfb. Playwright ^1.58.
+  only when root. Mode-marker file + kill-and-relaunch on mode switch.
+- Us `src/stealth.ts`: `GOOGLESEARCH_HEADLESS=1` → Playwright
+  `headless: true`. Init script patches webdriver/chrome/plugins/languages.
+  **Missing**: UA override, window-size, srgb, DevToolsPrivacyUI.
+- Host: Windows → `--headless=new` without Xvfb. Playwright ^1.58.
 
-## 2. Schritte (je EIN Agent, sequenziell, Commit pro Schritt)
+## 2. Steps (EACH ONE agent, sequential, commit per step)
 
-| # | Schritt | Kern |
+| # | Step | Core |
 |---|---|---|
-| **H1** | Analyse + Web-Recherche | `docs/headless-analysis.md`: webaio-Strategie, **live gemessene** Headless-Fingerabdrücke bei uns (UA/webdriver/plugins/WebGL), Detection-Vektoren-Matrix 2025/26 mit Quellen, H2-Arbeitsliste |
-| **H2** | Härtung | UA-Override (echte Chrome-Major), `--window-size`, srgb, DevToolsPrivacyUI; `npm run broker -- --headless`; Fingerprint-Smoke + Such-Smoke |
-| **H3** | Validierung | bench + Validator **×2** headless vs. headed-Baselines (p50 4,2 s / 32,2 s); sorry/captcha-Zähler; Judgment PRODUKTIVREIF/BEDINGT/NEIN + Default-Empfehlung |
-| **H4** | Doku | project.md §2/§7.4/§9/§10, README, docs/headless-analysis.md (Entscheidung), next.md |
+| **H1** | Analysis + web research | `docs/headless-analysis.md`: webaio strategy, **live-measured** headless fingerprints on our machine (UA/webdriver/plugins/WebGL), detection-vectors matrix 2025/26 with sources, H2 work list |
+| **H2** | Hardening | UA override (real Chrome major), `--window-size`, srgb, DevToolsPrivacyUI; `npm run broker -- --headless`; fingerprint smoke + search smoke |
+| **H3** | Validation | bench + validator **×2** headless vs. headed baselines (p50 4.2 s / 32.2 s); sorry/captcha counters; judgment PRODUCTION-READY/CONDITIONAL/NO + default recommendation |
+| **H4** | Docs | project.md §2/§7.4/§9/§10, README, docs/headless-analysis.md (decision), next.md |
 
-## 3. Risiken
+## 3. Risks
 
-- **Captcha-Rate headless**: unbewiesen — deshalb Validator ×2 in H3;
-  Notausgang bleibt `GOOGLESEARCH_HEADLESS` weg (headed).
-- **UA-Override-Konsistenz**: UA ↔ Platform ↔ Accept-Language ↔ plugins
-  müssen zusammenpassen (webaio-Argument: Cloudflare/DataDome prüfen das).
-- **WebGL/SwiftShader** in headless=new: Renderer-String könnte anders sein;
-  H1 misst, H2 härtet NUR wenn H1 es prioritisiert (kein erfundenes Spoofing).
-- **18-fach-Parallel headless**: Pages teilen den Browser — sollte
-  verhaltenstotal identisch sein, H3 Validator deckt es ab.
+- **Captcha rate headless**: unproven — hence validator ×2 in H3;
+  escape hatch stays `GOOGLESEARCH_HEADLESS` off (headed).
+- **UA-override consistency**: UA ↔ platform ↔ Accept-Language ↔ plugins
+  have to match (webaio argument: Cloudflare/DataDome check that).
+- **WebGL/SwiftShader** in headless=new: renderer string could differ;
+  H1 measures, H2 hardens ONLY if H1 prioritizes it (no invented spoofing).
+- **18-way parallel headless**: pages share the browser — should be
+  behaviorally totally identical, H3 validator covers it.
 
-## 4. Konventionen (für alle Agenten)
+## 4. Conventions (for all agents)
 
-- Branch `feat/headless-option`, ein Commit pro Schritt; Tabs, doppelte
-  Quotes, ESM `.js`-Suffixe, deutsche JSDoc; keine neuen Dependencies;
-  `npm run check` grün vor Commit; `npm run lint:fix` erlaubt.
-- Agenten committen selbst; Orchestrator verifiziert.
+- Branch `feat/headless-option`, one commit per step; tabs, double
+  quotes, ESM `.js` suffixes, German JSDoc; no new dependencies;
+  `npm run check` green before commit; `npm run lint:fix` allowed.
+- Agents commit themselves; orchestrator verifies.

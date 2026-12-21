@@ -1,116 +1,116 @@
-> **Status: erledigt, archiviert (Schritt V7, 2026-12).** D1–D3 (DuckDuckGo als parallele Zusatz-Engine)
+> **Status: done, archived (step V7, 2026-12).** D1–D3 (DuckDuckGo as parallel additional engine)
 >
-# Plan: Parallele DuckDuckGo-Suche (Zusatz-Engine)
+# Plan: Parallel DuckDuckGo search (additional engine)
 
-**Branch:** `feat/ddg-parallel` (ab `refactor/ts-modernization` @ 7622c09)
-**Methodik:** ein Agent pro Schritt (`bash tools/run-agent.sh D<n>`),
-danach `npm run check`, dann Commit.
-**Abschluss-Test:** ECHTE parallele Suche nach dem kompletten Cast von
-*Titanic* (Leonardo DiCaprio) — beide Engines.
+**Branch:** `feat/ddg-parallel` (from `refactor/ts-modernization` @ 7622c09)
+**Methodology:** one agent per step (`bash tools/run-agent.sh D<n>`),
+then `npm run check`, then commit.
+**Final test:** REAL parallel search for the complete cast of
+*Titanic* (Leonardo DiCaprio) — both engines.
 
-## Recherche-Fakten (2026)
+## Research facts (2026)
 
-- DDG hat **keine offizielle Web-Search-API**. Die Instant-Answer-API
-  (`api.duckduckgo.com/?q=…&format=json`) liefert nur Entity-Summaries
-  und leere Results-Liste → **ungeeignet** für organische Treffer.
-- Verlässliche organische Quelle: **`html.duckduckgo.com/html/`** —
-  serverseitig gerendertes, schlichtes HTML (`.result`-Blöcke,
-  `a.result__a`), ohne JS, ohne API-Key. Auch `lite.duckduckgo.com/lite/`
-  als Fallback-Kandidat.
-- PopuläreLibraries (Python `ddgs`, JS `ddgs`) brechen regelmäßig, weil
-  DDG Endpunkte/Markup dreht → **eigener Parser im Browser-Context** ist
-  die robusteste Wahl, weil wir ohnehin Chrome halten.
-- Unsere Architektur vorteilhaft: CDP-Broker hält einen warmen Chrome;
-  DDG-Suche = **zweiter Page im selben BrowserContext** (gleiches
-  Stealth-Profil, gleiche Rate-Limit-Infrastruktur, kein Extra-Prozess).
+- DDG has **no official web search API**. The instant answer API
+  (`api.duckduckgo.com/?q=…&format=json`) delivers only entity summaries
+  and an empty results list → **unsuitable** for organic results.
+- Reliable organic source: **`html.duckduckgo.com/html/`** —
+  server-side rendered, plain HTML (`.result` blocks,
+  `a.result__a`), no JS, no API key. `lite.duckduckgo.com/lite/`
+  as fallback candidate too.
+- Popular libraries (Python `ddgs`, JS `ddgs`) break regularly, because
+  DDG rotates endpoints/markup → **own parser in browser context** is
+  the most robust choice, because we keep Chrome anyway.
+- Our architecture to our advantage: CDP broker holds a warm Chrome;
+  DDG search = **second page in the same browser context** (same
+  stealth profile, same rate-limit infrastructure, no extra process).
 
-## Ziel-Architektur
+## Target architecture
 
 ```
-src/duckduckgo.ts       NEU: duckDuckGoSearch(query, opts) — Page auf
-                        html.duckduckgo.com, DOM-Parser, DDG-Result-Typen
-src/ddgDom.ts           NEU: DOM-Extraktion (erasable TS, page.evaluate-
-                        Muster wie parserDom.ts): .result-Blöcke,
-                        Titel/URL/Snippet, Ad-Warenerkennung
-src/search.ts           engines-Option + parallele Orchestrierung:
-                        Promise.allSettled([google, ddg]) auf separaten Pages
+src/duckduckgo.ts       NEW: duckDuckGoSearch(query, opts) — page on
+                        html.duckduckgo.com, DOM parser, DDG result types
+src/ddgDom.ts           NEW: DOM extraction (erasable TS, page.evaluate
+                        pattern like parserDom.ts): .result blocks,
+                        title/URL/snippet, ad detection
+src/search.ts           engines option + parallel orchestration:
+                        Promise.allSettled([google, ddg]) on separate pages
 .pi/extensions/google-search.ts
-                        Param `engines: ("google"|"duckduckgo")[]`
-                        (Default ["google"] = Rückwärtskompat; Test kann
-                        einzelne Engine wählen), outputSchema erweitert
+                        param `engines: ("google"|"duckduckgo")[]`
+                        (default ["google"] = backward-compat; test can
+                        pick a single engine), outputSchema extended
 ```
 
-**Antwort-Form (additiv, alt-Kompatibel):**
-`SearchResponse` bekommt optionale Sektionen:
+**Response shape (additive, old-compatible):**
+`SearchResponse` gets optional sections:
 ```ts
 engines?: {
   google?: EngineSearchSection;      // results+aiSummary+status+timings
   duckduckgo?: EngineSearchSection;  // results+status+timings
 }
 ```
-Top-Level `results`/`aiSummary`/`status` bleiben die Google-Sektion
-(oder bei engines=["duckduckgo"] die DDG-Sektion) → alte Consumer,
-Cache-Snapshots und Tools brechen nicht.
+Top-level `results`/`aiSummary`/`status` remain the Google section
+(or the DDG section when engines=["duckduckgo"]) → old consumers,
+cache snapshots and tools don't break.
 
 **Invariants:**
-- Graceful Degrade je Engine: fällt DDG aus (Adwall/Captcha/Parser-Drift),
-  bleibt Google allein (Status-Note) — umgekehrt ebenso.
-- Cache: Google wie bisher; DDG-Sektion im selben Snapshot persistiert
-  (upgrade-Semantik unverändert).
-- Deadline: DDG-Lauf bekommt sein eigenes Phase-Cap, shared Deadline.
+- Graceful degrade per engine: if DDG fails (ad wall/captcha/parser drift),
+  Google stays alone (status note) — and vice versa.
+- Cache: Google as before; DDG section persisted in the same snapshot
+  (upgrade semantics unchanged).
+- Deadline: DDG run gets its own phase cap, shared deadline.
 
 ---
 
-## Schritt D1 — DDG-Kern: `src/duckduckgo.ts` + `src/ddgDom.ts`
+## Step D1 — DDG core: `src/duckduckgo.ts` + `src/ddgDom.ts`
 
-- `ddgDom.ts`: page.evaluate-Kernel (erasable TS) — extrahiert aus
-  `html.duckduckgo.com/html/`: `.result`-Blöcke → Titel, URL (aus
-  `a.result__a[href]`), Snippet (`.result__snippet`), Position;
-  Erkennung von `result--ad`/`result__badge`-Ad-Markern (aussortieren
-  oder flaggen); Canary-Anker (`.result` vorhanden?).
+- `ddgDom.ts`: page.evaluate kernel (erasable TS) — extracts from
+  `html.duckduckgo.com/html/`: `.result` blocks → title, URL (from
+  `a.result__a[href]`), snippet (`.result__snippet`), position;
+  detection of `result--ad`/`result__badge` ad markers (filter out
+  or flag); canary anchor (`.result` present?).
 - `duckduckgo.ts`: `duckDuckGoSearch({query, numResults, signal, …})`:
-  eigener Page via `newPage()`, Navig zu
-  `https://html.duckduckgo.com/html/?q=<enc>` (klartext q, `kg=`-Redirects
-  falls nötig im Parser auflösen — DDG-mal manuell verifizieren),
-  Warten auf `.result`, Extraktion, Mapping auf ein `DdgResult[]`
-  (position/title/url/snippet), page.close() immer im finally.
-  Stealth/Ratenlimits: nutzt bestehende Context-Infrastruktur.
-- Fixture-Test: echtes DDG-SERP-HTML (vom Agent live holen, in
-  `test/fixtures/ddg-serp.html`) → Parser-Test analog parser.test.ts.
-- Live-Smoke-Test (manuell via tsx-Einzeiler, nicht npm test):
-  5 Treffer für „Titanic cast Leonardo DiCaprio".
-- Gate: `npm run check` grün.
+  own page via `newPage()`, navigate to
+  `https://html.duckduckgo.com/html/?q=<enc>` (plaintext q, resolve
+  `kg=` redirects in the parser if needed — verify DDG manually once),
+  wait for `.result`, extraction, mapping to a `DdgResult[]`
+  (position/title/url/snippet), page.close() always in finally.
+  Stealth/rate limits: uses existing context infrastructure.
+- Fixture test: real DDG SERP HTML (fetched live by the agent, into
+  `test/fixtures/ddg-serp.html`) → parser test analogous to parser.test.ts.
+- Live smoke test (manually via tsx one-liner, not npm test):
+  5 results for „Titanic cast Leonardo DiCaprio".
+- Gate: `npm run check` green.
 
-## Schritt D2 — Orchestrierung: parallele Engines
+## Step D2 — Orchestration: parallel engines
 
-- `SearchOptions.engines?: EngineId[]` (types.ts, Default `["google"]`).
-- search.ts: wenn DDG dabei → beide Läufe parallel via
-  `Promise.allSettled`, je eigener Page; Google-Pfad bleibt Referenz-
-  implementation (Phasen-Tracker bekommt Engine-Präfix je Phase,
-  z. B. `ddg-navigate`).
-- `EngineSearchSection` + `engines?` in SearchResponse; Sektions-
-  Zuordnung top-level gemäß Regel oben; Status-Notes je Engine
-  (degraded bei Teilausfall).
-- Cache: Snapshot enthält `engines`-Sektion; Cache-Hit liefert beide.
-- Tests: Orchestrator-Tests mit gesnapshotteten Engine-Rohdaten
-  (Merging, Degraded-Notes, engines-Option-Parsing).
+- `SearchOptions.engines?: EngineId[]` (types.ts, default `["google"]`).
+- search.ts: if DDG is included → both runs in parallel via
+  `Promise.allSettled`, each its own page; Google path stays the reference
+  implementation (phase tracker gets an engine prefix per phase,
+  e.g. `ddg-navigate`).
+- `EngineSearchSection` + `engines?` in SearchResponse; top-level
+  section assignment per the rule above; status notes per engine
+  (degraded on partial failure).
+- Cache: snapshot contains the `engines` section; cache hit delivers both.
+- Tests: orchestrator tests with snapshotted engine raw data
+  (merging, degraded notes, engines-option parsing).
 
-## Schritt D3 — Extension + Tools
+## Step D3 — Extension + tools
 
-- `.pi/extensions/google-search.ts`: `engines`-Parameter
-  (Type.Array(Enum), Optional, Default google), description/guidelines
-  aktualisiert, outputSchema + renderResult für Sektionen,
-  renderCall zeigt Engine-Auswahl.
-- `tools/validate-*` bzw. `test:live`-Skript: Query-Durchreich-Test
-  mit engines-Parameter („Titanic cast" liegt als Live-Test bereit).
-- Prompt-Snippets/README: Nutzung dokumentieren.
+- `.pi/extensions/google-search.ts`: `engines` parameter
+  (Type.Array(Enum), optional, default google), description/guidelines
+  updated, outputSchema + renderResult for sections,
+  renderCall shows engine selection.
+- `tools/validate-*` resp. `test:live` script: query pass-through test
+  with engines parameter („Titanic cast" is ready as a live test).
+- Prompt snippets/README: document usage.
 
-## Abschluss-Test (kein Agent)
+## Final test (no agent)
 
 ```
 npm run check
 npx tsx -e '… googleSearch("Titanic cast Leonardo DiCaprio", { engines: ["google","duckduckgo"], numResults: 10 }) …'
 ```
-Erwartung: beide Sektionen gefüllt (google: Treffer + AI-Summary;
-duckduckgo: Cast-Treffer — DiCaprio, Kate Winslet, Billy Zane, Kate
-Winslet …), Status ok, gemeldete Wall-Time ≤ Einzel-Suche + ε.
+Expectation: both sections filled (google: results + AI summary;
+duckduckgo: cast results — DiCaprio, Kate Winslet, Billy Zane, Kate
+Winslet …), status ok, reported wall time ≤ single search + ε.

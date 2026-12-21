@@ -1,125 +1,125 @@
-> **Status: erledigt, archiviert (Schritt V7, 2026-12).** Q1–Q3 (mehr/bessere/frischere Treffer, Deferred-Honesty)
+> **Status: done, archived (step V7, 2026-12).** Q1–Q3 (more/better/fresher results, deferred honesty)
 >
-# Plan: Suchqualität — mehr, bessere, frischere Google-Treffer
+# Plan: Search quality — more, better, fresher Google results
 
-**Branch:** `feat/search-quality` (ab `main` @ 60e65c3)
-**Methodik:** ein Agent pro Schritt (`bash tools/run-agent.sh Q<n>`),
-danach `npm run check`, dann Commit.
-**Abschluss-Test:** `npm run test:ddg-parallel` (Titanic-Cast) +
-News-Query („Bosch News" mit `timeRange`-Filter).
+**Branch:** `feat/search-quality` (from `main` @ 60e65c3)
+**Methodology:** one agent per step (`bash tools/run-agent.sh Q<n>`),
+then `npm run check`, then commit.
+**Final test:** `npm run test:ddg-parallel` (Titanic cast) +
+news query („Bosch News" with `timeRange` filter).
 
-## Beobachtete Schwächen (Motivation)
+## Observed weaknesses (motivation)
 
-Titanic-Livetest (12/2026):
-- Google lieferte **6 von 10** numResults-Treffern (DDG: 10) —
-  Parser verwirft URL-lose Einträge hart (`parserDom.ts:387 dropped++`)
-- Google-Sektion **degraded** wegen „4 /goto-Token deferred" — dabei
-  lösen die Tokens im Hintergrund fast immer auf → Degraded-Score ist
-  zu streng
-- numResults hart auf 10 geklemmt (`search.ts:104`), Scroll-Cap
+Titanic live test (12/2026):
+- Google delivered **6 of 10** numResults results (DDG: 10) —
+  parser hard-discards URL-less entries (`parserDom.ts:387 dropped++`)
+- Google section **degraded** due to „4 /goto tokens deferred" — yet
+  the tokens almost always resolve in the background → the degraded score
+  is too strict
+- numResults hard-clamped to 10 (`search.ts:104`), scroll cap
   `SCROLL_MAX_ROUNDS = 3` (`serp.ts:49`)
-- Cast/Listen-Queries wollen 15–20 Slots
-News-Query („Bosch News"):
-- Ohne Zeitfilter dominierten alte Artikel; Google-URLs unterstützen
-  `tbs=qdr:d|w|m|y` — wir setzen nie `tbs`, Domain ist immer `google.com`
-  (bei `hl=de` wäre `google.de`/native Region naheliegender)
+- Cast/list queries want 15–20 slots
+News query („Bosch News"):
+- Without a time filter, old articles dominated; Google URLs support
+  `tbs=qdr:d|w|m|y` — we never set `tbs`, domain is always `google.com`
+  (with `hl=de`, `google.de`/native region would be more natural)
 
-## Zielbild
+## Target picture
 
-| Fähigkeit | Vorher | Nachher |
+| Capability | Before | After |
 |---|---|---|
-| numResults | ≤ 10 | ≤ 20 (Scroll-Runden 3→5) |
-| URL-lose Treffer | verworfen | behalten als `resolvedVia: "title"`, klar als Teiltreffer markiert |
-| Deferred-Notes | degraded | Hinweis-Note, degraded nur bei echten Ausfällen |
-| Zeitfilter | — | `timeRange?: "day" \| "week" \| "month" \| "year"` → `tbs` |
-| Domain | google.com | `gl=de`-Parameter (Domain-Umbau optional, s. Q3) |
+| numResults | ≤ 10 | ≤ 20 (scroll rounds 3→5) |
+| URL-less results | discarded | kept as `resolvedVia: "title"`, clearly marked as partial result |
+| Deferred notes | degraded | info note, degraded only on real failures |
+| Time filter | — | `timeRange?: "day" \| "week" \| "month" \| "year"` → `tbs` |
+| Domain | google.com | `gl=de` parameter (domain switch optional, see Q3) |
 
 ---
 
-## Schritt Q1 — Treffer-Vielfalt (Parser + Scroll + Cap)
+## Step Q1 — Result diversity (parser + scroll + cap)
 
-**Dateien:** `src/parserDom.ts`, `src/search.ts`, `src/serp.ts`, `src/types.ts`
+**Files:** `src/parserDom.ts`, `src/search.ts`, `src/serp.ts`, `src/types.ts`
 
-1. **Cap öffnen:** `numResults`-Clamp 10→20; `SCROLL_MAX_ROUNDS` 3→5,
-   `SCROLL_FAST_PATH_MIN_HITS` 10→15 (Fastpath greift erst, wenn wirklich
-   viel da ist), Stabilisierungs-Kriterium prüfen (2 stabile Runden
-   bleiben ok).
-2. **URL-lose Treffer retten:** `dropped`-Einträge im Kernel nicht
-   verwerfen, sondern mit `url: ""` + neuem `resolvedVia: "title"`
-   (Union-Erweiterung in `types.ts`) bis zum Ende durchreichen; in
-   `search.ts`-Mapping: Position behalten, Snippet/Title trotzdem;
-   `SearchResult.url` darf `""` sein → **Doku + Schema-Check** in der
-   Extension (RESULT_ITEM_SCHEMA: url bleibt String, ok).
-   Verworfene werden nur noch, wenn auch Titel UND Snippet leer sind.
-3. **Domain-Dedupe (leicht):** pro Domain max. 2 Treffer in der
-   Ergebnisliste (bester = erster); Rest rutscht nach hinten statt
-   nach vorn verdrängt zu werden — Reihenfolge stabil, Slots effizient.
-4. **Tests:** Fixture mit URL-losem Eintrag (Behalten + Markierung),
-   Domain-Dedupe-Test, Cap-Test (numResults 15 → bis zu 15 Treffer),
-   Scroll-Runden-Konstanten-Test wo testbar.
-5. Gate: `npm run check` grün. **Nicht committen.**
+1. **Open the cap:** `numResults` clamp 10→20; `SCROLL_MAX_ROUNDS` 3→5,
+   `SCROLL_FAST_PATH_MIN_HITS` 10→15 (fast path only kicks in when there
+   really is a lot), check the stabilization criterion (2 stable rounds
+   stay ok).
+2. **Rescue URL-less results:** don't discard `dropped` entries in the
+   kernel, but pass them through to the end with `url: ""` + new
+   `resolvedVia: "title"` (union extension in `types.ts`);
+   in the `search.ts` mapping: keep position, snippet/title anyway;
+   `SearchResult.url` may be `""` → **docs + schema check** in the
+   extension (RESULT_ITEM_SCHEMA: url stays string, ok).
+   Entries are only discarded when title AND snippet are also empty.
+3. **Domain dedupe (light):** max. 2 results per domain in the
+   result list (best = first); the rest slide to the back instead of
+   being pushed out from the front — order stable, slots efficient.
+4. **Tests:** fixture with a URL-less entry (kept + marked),
+   domain-dedupe test, cap test (numResults 15 → up to 15 results),
+   scroll-round constants test where testable.
+5. Gate: `npm run check` green. **Do not commit.**
 
-## Schritt Q2 — Deferred-Honesty + Goto-Parität
+## Step Q2 — Deferred honesty + goto parity
 
-**Dateien:** `src/search.ts`, `src/resolveGoto.ts`, `src/types.ts`
+**Files:** `src/search.ts`, `src/resolveGoto.ts`, `src/types.ts`
 
-1. **Goto-Phase-1 straffen:** `MAX_PARALLEL` 4→6, `GOTO_PHASE1_CAP_MS`
-   3_000→5_000 (Rest-Deadline-Klemmung greift weiterhin), Phase-1 nur
-   für die **ersten numResults** Tokens (Rest bleibt deferred —
-   bisher werden alle aufgelöst, auch die jenseits der Auslieferung).
-2. **Status-Semantik:** reine „X Tokens deferred (laufen im
-   Hintergrund)"-Notes machen `degraded` NICHT mehr zu degraded,
-   sondern bleiben Info-Notes bei `level: "ok"` — **nur** wenn zugleich
-   echte Teilausfälle vorliegen (canary drift, 0 Treffer, Parse-Fehler)
-   → degraded. `SearchStatus`-Doku präzisieren; Notes-Array bleibt.
-3. **Cache-Hit-Honesty:** `loadCachedResponse` liefert SnAPSHOT-Stand;
-   nach Upgrade-Pfad prüfen, ob frische upgrades den Status改掉 →
-   Agent bewertet (klein halten: Note im Response-Mapping glätten,
-   kein Nachladen im Hotpath).
-4. **Tests:** Status-Semantik (deferred-only → ok; drift + deferred →
-   degraded), Phase-1-Scope (nur Top-N), MAX_PARALLEL-Verhalten wo
-   unit-testbar (mapLimit-Reihenfolge).
-5. Gate: `npm run check` grün. **Nicht committen.**
+1. **Tighten goto phase 1:** `MAX_PARALLEL` 4→6, `GOTO_PHASE1_CAP_MS`
+   3_000→5_000 (remaining-deadline clamping still applies), phase 1 only
+   for the **first numResults** tokens (rest stays deferred —
+   so far all are resolved, even those beyond the delivery).
+2. **Status semantics:** pure „X Tokens deferred (laufen im
+   Hintergrund)" notes no longer make it `degraded`, they stay info
+   notes at `level: "ok"` — **only** when real partial failures are
+   present at the same time (canary drift, 0 results, parse errors)
+   → degraded. Refine `SearchStatus` docs; notes array stays.
+3. **Cache-hit honesty:** `loadCachedResponse` delivers snapshot state;
+   check the upgrade path for whether fresh upgrades change the status
+   (改掉) → agent assesses (keep it small: smooth the note in the
+   response mapping, no reloading in the hot path).
+4. **Tests:** status semantics (deferred-only → ok; drift + deferred →
+   degraded), phase-1 scope (top N only), MAX_PARALLEL behavior where
+   unit-testable (mapLimit order).
+5. Gate: `npm run check` green. **Do not commit.**
 
-## Schritt Q3 — Query-Filter (timeRange + Region)
+## Step Q3 — Query filters (timeRange + region)
 
-**Dateien:** `src/types.ts`, `src/navigate.ts`, `src/search.ts`, Extension
+**Files:** `src/types.ts`, `src/navigate.ts`, `src/search.ts`, extension
 
 1. **`SearchOptions.timeRange?: "day"|"week"|"month"|"year"`** →
-   Google-`tbs`-Parameter: `qdr:d|w|m|y` (Mapping in navigate.ts,
-   an Direkt-URL UND Home-Pfad-Weiterleitung). Extension-Parameter
-   `timeRange` (Enum) + `/gsearch`-Flag (`+day`/`+week`/`+month`/`+year`).
-2. **Region:** `gl`-Option (Default aus `hl`-Mapping: de→DE) als
-   URL-Parameter; KEIN Domain-Umbau auf google.de (Consent-/
-   Redirect-Risiko) — nur Parameter, dokumentierte Begründung.
-3. **Stealth-Check:** tbs/gl dürfen den Human-Pfad (Tippen) nicht
-   brechen — Fallback-Pfad verifiziert (Direkt-URL trägt Parameter,
-   Home-Pfad: Parameter nach Enter-Redirect prüfen/anhängen).
-4. **Tests:** URL-Bau-Tests (tbs/gl-Kombinationen, unbekanntes timeRange
-   → kein tbs), Extension-Parameter-Test wo im Extension-Check,
-   Live-Smoke per Skript („Bosch News" timeRange=day → frische URLs).
-5. Gate: `npm run check` + Extension-Check (`tsc -p tsconfig.extension.json`)
-   grün. **Nicht committen.**
+   Google `tbs` parameter: `qdr:d|w|m|y` (mapping in navigate.ts,
+   on the direct URL AND the home-path redirect). Extension parameter
+   `timeRange` (enum) + `/gsearch` flag (`+day`/`+week`/`+month`/`+year`).
+2. **Region:** `gl` option (default from `hl` mapping: de→DE) as
+   URL parameter; NO domain switch to google.de (consent/
+   redirect risk) — only a parameter, documented rationale.
+3. **Stealth check:** tbs/gl must not break the human path (typing) —
+   fallback path verified (direct URL carries the parameters,
+   home path: check/append parameters after the Enter redirect).
+4. **Tests:** URL-building tests (tbs/gl combinations, unknown timeRange
+   → no tbs), extension parameter test where in the extension check,
+   live smoke per script („Bosch News" timeRange=day → fresh URLs).
+5. Gate: `npm run check` + extension check (`tsc -p tsconfig.extension.json`)
+   green. **Do not commit.**
 
-## Abschluss-Test (kein Agent)
+## Final test (no agent)
 
 ```
 npm run check
-npm run test:ddg-parallel            # Titanic-Cast, beide Engines
-npx tsx tools/test-ddg-parallel.ts "Bosch News" --cache 0   # + Q3-Smoke
+npm run test:ddg-parallel            # Titanic cast, both engines
+npx tsx tools/test-ddg-parallel.ts "Bosch News" --cache 0   # + Q3 smoke
 ```
-Erwartung:
-- Titanic: Google **10+ Treffer** (vorher 6), URL-lose als
-  `resolvedVia:"title"` gelabelt statt verschollen, Status ok
-  (deferred-only = Info), numResults 20 durchreichbar
-- Bosch News mit `timeRange:"day"`: frische Meldungen (Datum der
-  Top-Treffer ≤ 1 Tag), keine Legacy-Artikel in den Top 5
+Expectation:
+- Titanic: Google **10+ results** (before 6), URL-less labeled as
+  `resolvedVia:"title"` instead of lost, status ok
+  (deferred-only = info), numResults 20 passable
+- Bosch News with `timeRange:"day"`: fresh reports (date of the
+  top results ≤ 1 day), no legacy articles in the top 5
 
 ---
 
-## Agent-Briefs
+## Agent briefs
 
-`tools/agent-prompts/Q1.md` … `Q3.md`, gestartet via
-`bash tools/run-agent.sh Q<n>` (Log: `test-artifacts/agent-Q<n>.out.log`).
-Agent editiert + prüft selbst (`npm run check`), committet nicht —
-Commit macht der Orchestrator.
+`tools/agent-prompts/Q1.md` … `Q3.md`, started via
+`bash tools/run-agent.sh Q<n>` (log: `test-artifacts/agent-Q<n>.out.log`).
+Agent edits + checks itself (`npm run check`), does not commit —
+the orchestrator commits.
