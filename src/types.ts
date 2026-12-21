@@ -546,4 +546,18 @@ export interface SearchOptions {
 	 * Seite-1-only). Vorschlag: pages: 2, wenn numResults > 10.
 	 */
 	pages?: number;
+	/**
+	 * Fallback-Auto-Switch (R8, plan-r6-r8.md Teil 1.3): fällt die
+	 * Referenz-Engine aus (google wirft — Captcha/Wall — oder liefert
+	 * ein degrade-Teilergebnis mit 0 Treffern/Selector-Drift), läuft
+	 * die Fallback-Kette (bing → duckduckgo) innerhalb des Rest-
+	 * Budgets; der erste Nachlauf mit ≥1 Treffer wird die neue
+	 * Referenz (Teilergebnis mit Status-Note
+	 * "fallback: <ref> → <new> (<Grund>)" statt Wurf). Engines im
+	 * Engine-Health-Cooldown werden übersprungen (.cache/engine-
+	 * health.json; src/health.ts). Default: true, wenn google
+	 * konfiguriert ist (fallback: false = bisheriger harter Wurf-
+	 * Pfad — für reine Vergleichsläufe/Tests).
+	 */
+	fallback?: boolean;
 }

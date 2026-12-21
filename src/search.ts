@@ -31,13 +31,18 @@ import {
 	parseEngines, orchestrateEngines,
 	type EngineRunOutcome, type EngineRunner,
 } from "./engines.js";
+import { createEngineHealthStore } from "./health.js";
+import {
+	buildProviders, planProviders, runProvider,
+	classifyFallback, runFallbackChain,
+} from "./provider.js";
 import {
 	classifyStatus as classifyStatusLevel,
 	buildRunNotes,
 } from "./status.js";
 import type { Page } from "playwright";
 import type {
-	EngineId, SearchOptions, SearchResponse, SearchResult, ParsedSerp,
+	EngineId, EngineSearchSection, SearchOptions, SearchResponse, SearchResult, ParsedSerp,
 } from "./types.js";
 
 /** Default-Gesamtbudget einer Einzel-Suche (L4, Hard Deadline). */
@@ -178,7 +183,89 @@ export async function googleSearch(
 			return outcome;
 		};
 	}
-	const { sections, reference } = await orchestrateEngines(enginesParsed.engines, runners);
+
+	// R8 (plan-r6-r8.md Teil 1): SearchProvider-Schicht über engines.ts —
+	// Gewichte, Engine-Health-Cooldowns (.cache/engine-health.json) und
+	// der Fallback-Auto-Switch. planProviders() skippt Provider im
+	// Cooldown VOR orchestrateEngines(); orchestrateEngines() bekommt
+	// weiterhin Runner — per runProvider() health-verpackt (der
+	// Fallback-Nachlauf nutzt denselben Wrapper, damit jede Fahrt
+	// identisch recordingt).
+	const health = createEngineHealthStore();
+	const providers = buildProviders(enginesParsed.engines, runners);
+	const plan = planProviders(enginesParsed.engines, providers, health);
+	const orchestrateRunners: Partial<Record<EngineId, EngineRunner>> = {};
+	for (const id of plan.active) {
+		const provider = plan.providers[id];
+		if (provider !== undefined) {
+			orchestrateRunners[id] = () => runProvider(provider, health);
+		}
+	}
+
+	let sections: Partial<Record<EngineId, EngineSearchSection>>;
+	let reference: EngineId;
+	/** Referenz-Wurf (google wall/captcha/0 Treffer) — Trigger-Input. */
+	let refError: Error | null = null;
+	try {
+		const orch = await orchestrateEngines(plan.active, orchestrateRunners);
+		sections = orch.sections;
+		reference = orch.reference;
+	} catch (err) {
+		// orchestrateEngines wirft NUR bei Referenz-Ausfall — R8a: nicht
+		// sofort weiterwerfen, sondern den Fallback-Trigger klassifizieren
+		// (fallback: false ⇒ harter Wurf-Pfad wie bisher).
+		refError = err instanceof Error ? err : new Error(String(err));
+		sections = {};
+		reference = plan.reference;
+	}
+
+	// R8a: Fallback-Auto-Switch (plan-r6-r8.md Teil 1.3): Trigger →
+	// FALLBACK_ORDER (bing → duckduckgo) innerhalb des Rest-Budgets;
+	// promote-if-successful; erster Nachlauf mit ≥1 Treffer wird neue
+	// Referenz. Default: true, wenn google konfiguriert ist (fallback:
+	// false = bisheriger harter Wurf-Pfad für Vergleichsläufe).
+	const fallbackEnabled = options.fallback ?? enginesParsed.engines.includes("google");
+	let fallbackNotes: string[] = [];
+	const trigger = classifyFallback(
+		refError !== null
+			? { err: refError }
+			: (() => {
+				const section = sections[reference];
+				return section === undefined ? {} : { section };
+			})(),
+	);
+	if (trigger.trigger && fallbackEnabled) {
+		const chain = await runFallbackChain({
+			engines: plan.active,
+			sections,
+			reference,
+			reason: trigger.reason,
+			providers,
+			health,
+			remainingMs: () => run.deadline.remainingMs(),
+		});
+		if (chain.accepted) {
+			sections = chain.sections;
+			reference = chain.reference;
+			fallbackNotes = chain.notes;
+		} else if (refError !== null) {
+			// Alle Fallbacks ausgefallen → bisheriges Wurf-Verhalten.
+			throw refError;
+		}
+	}
+
+	// Cooldown-Skip-Notes + Fallback-Note an der Referenz-Sektion
+	// (Reihenfolge = Laufreihenfolge: Cooldown-Skips liefen vor dem
+	// Orchestrieren, der Fallback danach). Level neu klassifizieren
+	// (classifyStatus: echte Teilausfall-Notes → degraded).
+	const refSection = sections[reference];
+	if (refSection !== undefined) {
+		const skipNotes = plan.skipped.map((s) => s.note);
+		if (skipNotes.length > 0 || fallbackNotes.length > 0) {
+			refSection.status.notes.push(...skipNotes, ...fallbackNotes);
+			refSection.status.level = classifyStatusLevel(refSection.status.notes);
+		}
+	}
 
 	// engines-Option-Fallback-Note (D2): nur als Teilausfall-Note sichtbar,
 	// wenn google die Referenz füllt (bei ddg-only greift der Filter
@@ -198,16 +285,16 @@ export async function googleSearch(
 	// results/aiSummary/status; Google füllt top-level (aiSummary da),
 	// ddg-only → DDG füllt top-level (aiSummary null). Quelle bleibt
 	// "google" (Tool-Identität, nicht Engine-Identität).
-	// (reference wirft nie: ein Referenz-Ausfall wurde in
-	// orchestrateEngines bereits weitergereicht → Sektion steht.)
-	const refSection = sections[reference]!;
+	// (reference wirft nie: ein Referenz-Ausfall wurde oben entweder
+	// durch den Fallback promoted oder per throw refError weiter-
+	// gegeben → Sektion steht.)
 	const response: SearchResponse = {
 		query: run.query,
-		results: refSection.results,
-		aiSummary: reference === "google" ? (refSection.aiSummary ?? null) : null,
+		results: refSection?.results ?? [],
+		aiSummary: reference === "google" ? (refSection?.aiSummary ?? null) : null,
 		searchedAt: new Date().toISOString(),
 		source: "google",
-		status: refSection.status,
+		status: refSection?.status ?? { level: "degraded", notes: [] },
 		engines: sections,
 	};
 

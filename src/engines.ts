@@ -134,6 +134,30 @@ function toError(reason: unknown): Error {
 export { classifyStatus, GOTO_DEFERRED_NOTE_RE };
 
 /**
+ * EngineRunOutcome → EngineSearchSection (fulfilled-Zweig der
+ * Orchestrierung). Seit R8 eigene Funktion, damit der Fallback-Flow
+ * (provider.ts runFallbackChain) Sektionen aus Nachlauf-Outcomes
+ * BAUUNGLEICH zu orchestrateEngines() aufbaut:
+ *  - aiSummary-Feld nur spiegeln, wenn der Runner es gesetzt hat
+ *    (Google: string | null; DDG/Bing: weggelassen),
+ *  - Status-Level via classifyStatus(notes) (Q2: deferred-only bleibt "ok").
+ */
+export function sectionFromOutcome(o: EngineRunOutcome): EngineSearchSection {
+	return {
+		results: o.results,
+		// aiSummary-Feld nur spiegeln, wenn der Runner es gesetzt hat
+		// (Google: string | null; DDG/Bing: weggelassen).
+		...(o.aiSummary !== undefined ? { aiSummary: o.aiSummary } : {}),
+		status: {
+			level: classifyStatus(o.notes),
+			notes: [...o.notes],
+		},
+		phaseTimings: o.phaseTimings,
+		wallTimeMs: o.wallTimeMs,
+	};
+}
+
+/**
  * Engine-Läufe parallel fahren und mergen: Promise.allSettled über alle
  * konfigurierten Runner, dann Sektions-Aufbau + Referenz-Zuordnung +
  * Degrade-Notes (Regeln im Modul-Kopf). Die Referenz leitet
@@ -163,19 +187,7 @@ export async function orchestrateEngines(
 		const outcome = settled[i];
 		if (outcome === undefined) continue; // Should not happen (längen-gleich)
 		if (outcome.status === "fulfilled") {
-			const o = outcome.value;
-			sections[id] = {
-				results: o.results,
-				// aiSummary-Feld nur spiegeln, wenn der Runner es gesetzt hat
-				// (Google: string | null; DDG/Bing: weggelassen).
-				...(o.aiSummary !== undefined ? { aiSummary: o.aiSummary } : {}),
-				status: {
-					level: classifyStatus(o.notes),
-					notes: [...o.notes],
-				},
-				phaseTimings: o.phaseTimings,
-				wallTimeMs: o.wallTimeMs,
-			};
+			sections[id] = sectionFromOutcome(outcome.value);
 		} else {
 			failures.set(id, outcome.reason);
 		}
