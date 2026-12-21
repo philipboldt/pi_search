@@ -8,7 +8,7 @@
 import { chromium } from "playwright";
 import * as fs from "node:fs/promises";
 import { existsSync } from "node:fs";
-import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { latestSnapshotHtml } from "../src/persist.js";
 import { extractSerpFromDom } from "../src/parser.js";
 
@@ -17,7 +17,8 @@ let snapshot = await latestSnapshotHtml(query);
 if (!snapshot) {
 	// Fresh checkout (CI): no .cache snapshots — fall back to the
 	// committed live-SERP fixture so the offline lane stays runnable.
-	const fixture = path.join(__dirname, "fixtures", "google-live-serp.html");
+	// ESM-safe (no __dirname under top-level await in ESM).
+	const fixture = fileURLToPath(new URL("fixtures/google-live-serp.html", import.meta.url));
 	if (existsSync(fixture)) snapshot = fixture;
 }
 if (!snapshot) {
