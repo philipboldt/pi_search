@@ -8,7 +8,8 @@ import { extractSerpFromDom } from "./parser.js";
 import { throttleSearch } from "./rateLimit.js";
 import { GoogleSearchError } from "./errors.js";
 import {
-	saveSnapshot, loadCachedResponse, cacheHitResponse, DEFAULT_CACHE_TTL_MS,
+	saveSnapshot, loadCachedResponse, cacheHitResponse, cacheFingerprint,
+	DEFAULT_CACHE_TTL_MS, type CacheParams,
 } from "./persist.js";
 import { recordSearch } from "./stats.js";
 import { startDeferredResolution } from "./deferred.js";
@@ -85,6 +86,8 @@ interface SearchRun {
 	tracker: PhaseTracker;
 	/** Search start time (wall-time basis, L1). */
 	startedAt: number;
+	/** Param fingerprint for the snapshot stamp suffix (s4, persist.ts). */
+	cacheKey: string;
 }
 
 /**
@@ -140,6 +143,21 @@ export async function googleSearch(
 	// effective engines list on ALL paths — cache hit included.
 	const enginesParsed = parseEngines(options.engines);
 
+	// Param-aware cache key (s4): the RESULT-RELEVANT params fingerprint
+	// into the snapshot stamp suffix (persist.ts cacheFingerprint) — a
+	// cache hit must match the REQUESTED params, otherwise a google-only
+	// week entry got served for an all-engines consensus run of the same
+	// query. Engines: effective (parsed) list, order-irrelevant (sorted
+	// in the fingerprint); numResults normalized; timeRange/ranking as
+	// requested (unset → canonical defaults).
+	const cacheParams: CacheParams = {
+		engines: enginesParsed.engines,
+		numResults,
+		timeRange: options.timeRange,
+		ranking: options.ranking,
+	};
+	const cacheKey = cacheFingerprint(cacheParams);
+
 	// Stats (src/stats.ts): constant entry context for all three call
 	// sites (cache hit / success / error) — raw query, effective options,
 	// normalized numResults, origin ("tool" default; "command" from
@@ -158,7 +176,9 @@ export async function googleSearch(
 	// "cache" phase): persist.cacheHitResponse() (S2/V2). Stats
 	// (cache-hit path): minimal entry — cacheHit: true, no perEngine
 	// detail (the hotpath stays cheap).
-	const cached = await loadCachedResponse(trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
+	const cached = await loadCachedResponse(
+		trimmed, options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS, cacheParams,
+	);
 	if (cached) {
 		step("Aus dem Cache…");
 		const response = cacheHitResponse(cached, numResults, Date.now() - startedAt, tracker);
@@ -171,6 +191,7 @@ export async function googleSearch(
 		deadline: createDeadline(options.deadlineMs ?? DEFAULT_DEADLINE_MS),
 		tracker,
 		startedAt,
+		cacheKey,
 	};
 
 	// Engine-phase state for the ERROR path (stats): runEnginePhases()
@@ -425,7 +446,7 @@ async function runEnginePhases(
 		slotHtml("duckduckgo") ??
 		slotHtml("bing") ??
 		"";
-	const saved = await saveSnapshot(run.query, snapshotHtml, response);
+	const saved = await saveSnapshot(run.query, snapshotHtml, response, run.cacheKey);
 	run.tracker.end("snapshot");
 
 	const googleRun = googleSlot.current;

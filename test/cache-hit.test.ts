@@ -8,10 +8,18 @@
  * additionally the DIRECT unit test of the extracted function (attack
  * surface created by the extraction: pure function, no browser/IO).
  * Pattern like test/status.test.ts (tsx --test, no browser).
+ * Additionally (s4): the param-aware cache key (CacheParams/fingerprint
+ * stamp suffix, loadCachedResponse hit honesty, legacy behaviour) —
+ * filesystem tests like test/engines.test.ts (echter CACHE_DIR).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cacheHitResponse } from "../src/persist.js";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import {
+	cacheHitResponse, saveSnapshot, loadCachedResponse, latestResponseJson,
+	cacheFingerprint, DEFAULT_CACHE_FINGERPRINT, type CacheParams,
+} from "../src/persist.js";
 import { PhaseTracker } from "../src/phases.js";
 import type { EngineSearchSection, SearchResponse, SearchResult } from "../src/types.js";
 
@@ -100,4 +108,119 @@ test("cacheHitResponse: Wall-Time + Einzel-Phase \"cache\" im Tracker", () => {
 	assert.equal(tracker.timings.length, 1, "genau eine Phase");
 	assert.equal(tracker.timings[0]!.name, "cache");
 	assert.equal(tracker.timings[0]!.capped, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// Param-aware cache key (s4): engines/timeRange/ranking/numResults fingerprint
+// into the snapshot stamp suffix — a hit must match the REQUESTED params.
+// Filesystem tests like test/engines.test.ts (echter CACHE_DIR, eindeutiger
+// Query-Slug + t.after-Cleanup; tsx --test, kein Browser).
+// ---------------------------------------------------------------------------
+
+/** Slug-Directory des Query-Slugs wieder löschen (Test-Cleanup). */
+async function removeSlugDir(query: string): Promise<void> {
+	const jsonPath = await latestResponseJson(query);
+	if (jsonPath) await fs.rm(path.dirname(jsonPath), { recursive: true, force: true });
+}
+
+/** Markierte Response (Marker = Ergebnis-URL → Zuordnung Eintrag↔Params). */
+function markedResponse(query: string, marker: string): SearchResponse {
+	return cachedResponse({
+		query,
+		results: [{ position: 1, title: marker, url: `https://${marker}.example/1`, snippet: "…" }],
+	});
+}
+
+test("cacheFingerprint: Engines reihenfolge-irrelevant; Params unterscheiden sich", () => {
+	const base: CacheParams = { engines: ["google", "bing"], numResults: 10 };
+	assert.equal(
+		cacheFingerprint(base),
+		cacheFingerprint({ engines: ["bing", "google"], numResults: 10 }),
+		"Engines-Sortierung normalisiert die Reihenfolge",
+	);
+	assert.notEqual(
+		cacheFingerprint(base),
+		cacheFingerprint({ engines: base.engines, numResults: 20 }),
+		"numResults unterscheidet",
+	);
+	assert.notEqual(
+		cacheFingerprint(base),
+		cacheFingerprint({ ...base, timeRange: "week" }),
+		"timeRange unterscheidet",
+	);
+	assert.notEqual(
+		cacheFingerprint(base),
+		cacheFingerprint({ ...base, ranking: "consensus" }),
+		"ranking unterscheidet",
+	);
+	assert.equal(
+		DEFAULT_CACHE_FINGERPRINT,
+		cacheFingerprint({ engines: ["google", "duckduckgo", "bing"], numResults: 10 }),
+		"Default-Fingerprint = DEFAULT_ENGINES + numResults 10 + reference/none",
+	);
+});
+
+test("Cache-Key: gleiche Query, unterschiedliche Params → zwei Einträge, Hit nur passend", async (t) => {
+	const query = `__test cache key params ${Date.now()}`;
+	t.after(async () => { await removeSlugDir(query); });
+
+	const paramsA: CacheParams = { engines: ["google"], numResults: 10 };
+	const paramsB: CacheParams = {
+		engines: ["google", "duckduckgo", "bing"], numResults: 10,
+		ranking: "consensus", timeRange: "week",
+	};
+	const fpA = cacheFingerprint(paramsA);
+	const fpB = cacheFingerprint(paramsB);
+
+	const savedA = await saveSnapshot(query, "<html>a</html>", markedResponse(query, "eintrag-a"), fpA);
+	assert.ok(savedA, "Snapshot A muss speichern");
+	assert.ok(savedA.jsonPath.endsWith(`__${fpA}.json`), "Stamp-Suffix trägt Fingerprint A");
+
+	// Fremder (neuer) Eintrag B daneben — gleicher Slug, eigener Suffix.
+	const savedB = await saveSnapshot(query, "<html>b</html>", markedResponse(query, "eintrag-b"), fpB);
+	assert.ok(savedB, "Snapshot B muss speichern");
+	assert.ok(savedB.jsonPath.endsWith(`__${fpB}.json`), "Stamp-Suffix trägt Fingerprint B");
+	assert.notEqual(savedA.jsonPath, savedB.jsonPath, "zwei Einträge, kein Überschreiben");
+
+	// Hit nur mit passenden Params — B ist neuer, darf A trotzdem nicht verdecken.
+	const hitB = await loadCachedResponse(query, 60_000, paramsB);
+	assert.ok(hitB, "Params B muss den B-Eintrag treffen");
+	assert.equal(hitB.results[0]!.title, "eintrag-b");
+	const hitA = await loadCachedResponse(query, 60_000, paramsA);
+	assert.ok(hitA, "Params A muss den (älteren) A-Eintrag treffen");
+	assert.equal(hitA.results[0]!.title, "eintrag-a");
+
+	// Mismatch → Miss: dritter Params-Satz ohne eigenen Eintrag.
+	const paramsC: CacheParams = { ...paramsA, numResults: 5 };
+	const missC = await loadCachedResponse(query, 60_000, paramsC);
+	assert.equal(missC, null, "Params ohne passenden Eintrag → Miss (frischer Lauf)");
+});
+
+test("Cache-Key: Legacy-Eintrag (ohne Suffix) = Default-Params-Fingerprint", async (t) => {
+	const query = `__test cache key legacy ${Date.now()}`;
+	t.after(async () => { await removeSlugDir(query); });
+
+	// saveSnapshot ohne cacheKey → Stamp ohne `__`-Suffix (Wie vor s4).
+	const saved = await saveSnapshot(query, "<html>legacy</html>", markedResponse(query, "legacy-eintrag"));
+	assert.ok(saved, "Legacy-Snapshot muss speichern");
+	assert.ok(!saved.jsonPath.includes("__"), "Stamp ohne Fingerprint-Suffix");
+
+	// Default-Params (alle drei Engines, n10, reference, kein timeRange) → Hit.
+	const defaultParams: CacheParams = {
+		engines: ["google", "duckduckgo", "bing"], numResults: 10,
+	};
+	const hitDefault = await loadCachedResponse(query, 60_000, defaultParams);
+	assert.ok(hitDefault, "Legacy-Eintrag trifft bei Default-Params");
+	assert.equal(hitDefault.results[0]!.title, "legacy-eintrag");
+
+	// Nicht-Default (google-only, timeRange week) → Miss.
+	const missNarrow = await loadCachedResponse(query, 60_000, {
+		engines: ["google"], numResults: 10, timeRange: "week",
+	});
+	assert.equal(missNarrow, null, "Legacy-Eintrag verweigert nicht-Default-Params");
+
+	// Ohne params (fingerprint-blind, wie vor s4) → Hit auf neuester Stamp.
+	const blind = await loadCachedResponse(query, 60_000);
+	assert.ok(blind, "params weglassen → Treffer wie bisher");
+	assert.equal(blind.results[0]!.title, "legacy-eintrag");
 });

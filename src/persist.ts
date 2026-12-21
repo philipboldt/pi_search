@@ -1,8 +1,9 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import { classifyStatus, smoothStatus, smoothEngines, unresolvedGotoNote } from "./status.js";
+import { DEFAULT_ENGINES } from "./engines.js";
 import type { PhaseTracker } from "./phases.js";
-import type { SearchResponse } from "./types.js";
+import type { EngineId, RankingMode, SearchResponse, TimeRange } from "./types.js";
 import { CACHE_DIR } from "./paths.js";
 
 /**
@@ -24,19 +25,87 @@ import { CACHE_DIR } from "./paths.js";
   *    Google visit needed)
   *  - cache: identical queries within the TTL run without Google
  *
+  * Param-aware cache key (s4): the cache key used to be the query slug
+  * alone — a google-only response for "X" (timeRange=week) got served
+  * for a subsequent all-three-engines + ranking=consensus request of
+  * the same query. The RESULT-RELEVANT params (engines, numResults,
+  * timeRange, ranking) now fingerprint into the snapshot STAMP SUFFIX
+  * (`<iso-stamp>__<fingerprint>`); the slug stays the directory, so
+  * the per-slug LRU (touchDir/mtime, MAX_CACHED_QUERIES) is unchanged
+  * and same-slug param sets live side by side (MAX_SNAPSHOTS_PER_QUERY
+  * still trims the oldest). A cache hit must match the REQUESTED params
+  * (mismatch → miss → fresh run); loadCachedResponse() scans the stamps
+  * newest-first and serves the newest entry with a matching
+  * fingerprint. LEGACY entries (stamps without `__` suffix, saved
+  * before s4) carry the fingerprint of the DEFAULT params
+  * (DEFAULT_CACHE_FINGERPRINT) — they stay valid for default requests
+  * and miss everything else (no migration needed).
+ *
   * Layout:
   *  .cache/google/
   *    playwright-browser-automation/
   *      2026-12-13T06-08-45.html
   *      2026-12-13T06-08-45.json
+  *      2026-12-14T09-11-12__n10-ebing,google-rconsensus-tnone.html
+  *      2026-12-14T09-11-12__n10-ebing,google-rconsensus-tnone.json
  */
 
 /** Per query slug only the last N snapshots are kept. */
 const MAX_SNAPSHOTS_PER_QUERY = 5;
+/** Stamp suffix separator between ISO timestamp and param fingerprint. */
+const FINGERPRINT_SEP = "__";
 /** Maximum number of cached queries (LRU): oldest slugs are dropped. */
 const MAX_CACHED_QUERIES = 100;
 /** Default cache age: 24 hours. */
 export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+  * Result-relevant search params behind the cache key (s4): the same
+  * query with a different set runs to a different result shape — the
+  * fingerprint must cover everything that changes the response.
+  * Engines are order-irrelevant (sorted internally: ["bing","google"]
+  * and ["google","bing"] are the same run); the remaining params keep
+  * their canonical defaults when unset (ranking "reference", timeRange
+  * none).
+ */
+export interface CacheParams {
+	/** Effective engines list (parseEngines() output). */
+	engines: EngineId[];
+	/** Normalized numResults (clamped 1..NUM_RESULTS_MAX in googleSearch). */
+	numResults: number;
+	timeRange?: TimeRange | undefined;
+	ranking?: RankingMode | undefined;
+}
+
+/**
+  * Param fingerprint for the snapshot stamp suffix (s4). Canonical,
+  * filesystem-safe (no separators beyond `-`/`,`) and readable:
+  * `n<results>-e<engines sorted>-r<ranking>-t<timeRange>`.
+ */
+export function cacheFingerprint(params: CacheParams): string {
+	const engines = [...params.engines].sort().join(",");
+	const ranking = params.ranking ?? "reference";
+	const timeRange = params.timeRange ?? "none";
+	return `n${params.numResults}-e${engines}-r${ranking}-t${timeRange}`;
+}
+
+/**
+  * Fingerprint of the DEFAULT params (all three engines in option
+  * order, numResults 10, ranking reference, no timeRange). LEGACY
+  * snapshots without a stamp suffix carry this fingerprint on read
+  * (documented choice: old entries stay valid for default requests
+  * instead of being migrated/invaluated wholesale).
+ */
+export const DEFAULT_CACHE_FINGERPRINT: string = cacheFingerprint({
+	engines: DEFAULT_ENGINES,
+	numResults: 10,
+});
+
+/** Fingerprint out of a stamp (`<iso>__<fp>`); null when absent (legacy). */
+function fpFromStamp(stamp: string): string | null {
+	const i = stamp.indexOf(FINGERPRINT_SEP);
+	return i === -1 ? null : stamp.slice(i + FINGERPRINT_SEP.length);
+}
 
 /** Query → filesystem slug. */
 function slugify(query: string): string {
@@ -115,16 +184,23 @@ async function trimCacheToLimit(): Promise<void> {
   * A write error must never flip the search — we swallow it.
   * The JSON is the SearchResponse 1:1 (incl. optional `engines` section,
   * D2 — old schema without engines stays readable).
+  *
+  * @param cacheKey param fingerprint (s4, cacheFingerprint()) — rides
+  *                 into the stamp suffix `<iso>__<fp>`; omitted → plain
+  *                 stamp (legacy-style entry, read as DEFAULT fingerprint).
  */
 export async function saveSnapshot(
 	query: string,
 	html: string,
 	response?: SearchResponse,
+	cacheKey?: string,
 ): Promise<{ htmlPath: string; jsonPath: string } | null> {
 	try {
 		const dir = dirFor(query);
 		await fs.mkdir(dir, { recursive: true });
-		const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+		const stamp =
+			new Date().toISOString().replace(/[:.]/g, "-") +
+			(cacheKey !== undefined ? FINGERPRINT_SEP + cacheKey : "");
 		const htmlPath = path.join(dir, `${stamp}.html`);
 		const jsonPath = path.join(dir, `${stamp}.json`);
 		await fs.writeFile(htmlPath, html, "utf8");
@@ -174,23 +250,40 @@ export async function latestSnapshotHtml(query?: string): Promise<string | null>
   * Load a cached SearchResponse for a query if not older than maxAgeMs.
   * maxAgeMs = 0 or missing → no cache read (only save).
   * On a hit the slug is pushed to the front via touchDirLRU.
+  *
+  * Param-aware hit (s4): `params` given → the hit must carry the SAME
+  * fingerprint (stamps scanned newest-first; legacy stamps without
+  * suffix count as DEFAULT_CACHE_FINGERPRINT; a non-matching stamp is
+  * skipped, an older matching one still hits). Stamps are
+  * chronological, so the first fingerprint match that is too old
+  * ends the scan (nothing older is fresher). `params` omitted →
+  * fingerprint-blind hit on the newest entry (internal callers/tests,
+  * previous behaviour).
  */
 export async function loadCachedResponse(
 	query: string,
 	maxAgeMs: number,
+	params?: CacheParams,
 ): Promise<SearchResponse | null> {
 	if (maxAgeMs <= 0) return null;
 	try {
-			// Newest stamp first; if it is too old, nothing older is fresher.
-		const jsonPath = await latestResponseJson(query);
-		if (!jsonPath) return null;
-		const dir = path.dirname(jsonPath);
-		const raw = await fs.readFile(jsonPath, "utf8");
-		const response = JSON.parse(raw) as SearchResponse;
-		const age = Date.now() - Date.parse(response.searchedAt);
-		if (Number.isFinite(age) && age >= 0 && age <= maxAgeMs) {
-			void touchDir(dir); // LRU touch on cache hit
-			return response;
+		const dir = dirFor(query);
+		const stamps = await listStamps(dir);
+		const requested = params !== undefined ? cacheFingerprint(params) : null;
+		// Newest stamp first; if it is too old, nothing older is fresher.
+		for (let i = stamps.length - 1; i >= 0; i--) {
+			const stamp = stamps[i]!;
+			const fp = fpFromStamp(stamp) ?? DEFAULT_CACHE_FINGERPRINT;
+			if (requested !== null && fp !== requested) continue; // param mismatch → skip
+			const jsonPath = path.join(dir, `${stamp}.json`);
+			const raw = await fs.readFile(jsonPath, "utf8");
+			const response = JSON.parse(raw) as SearchResponse;
+			const age = Date.now() - Date.parse(response.searchedAt);
+			if (Number.isFinite(age) && age >= 0 && age <= maxAgeMs) {
+				void touchDir(dir); // LRU touch on cache hit
+				return response;
+			}
+			return null; // Matching stamp too old → nothing older is fresher.
 		}
 		return null;
 	} catch {
