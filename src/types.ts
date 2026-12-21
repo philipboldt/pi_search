@@ -608,8 +608,7 @@ export interface SearchOptions {
 // ---------------------------------------------------------------------------
 // Search statistics (per-search stats, JSONL): one SearchStatsEntry per
 // search run — written by the tool/command path (src/stats.ts, appended to
-// the stats JSONL under the cache dir), read back by the reader tool. The
-// `id` links the entry to the cache/snapshot directory of the same search.
+// the stats JSONL under the cache dir), read back by the reader tool.
 // ---------------------------------------------------------------------------
 
 /**
@@ -621,7 +620,7 @@ export interface SearchOptions {
 export interface SearchStatsEntry {
 	/** ISO-8601 timestamp of the search START (before the cache check). */
 	ts: string;
-	/** Short random id (8 hex chars) — links the entry to the cache/snapshot dir of the same search. */
+	/** Short random id (8 hex chars) — per-entry identifier for the stats log (the cache dir is keyed by query slug, not by this id). */
 	id: string;
 	/** Origin of the search: "tool" = pi_search tool call, "command" = /psearch. */
 	source: "tool" | "command";

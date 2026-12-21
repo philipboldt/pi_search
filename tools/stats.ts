@@ -211,7 +211,7 @@ export function aggregate(entries: SearchStatsEntry[], malformed: number, files:
 /** Map → [key, count][] sorted by count desc, key asc as tie-break. */
 export function topN(m: Map<string, number>, n: number): [string, number][] {
 	return [...m.entries()]
-		.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+		.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
 		.slice(0, n);
 }
 
