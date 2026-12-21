@@ -209,10 +209,13 @@ function domainOf(url: string): string {
 	}
 }
 
-/** Final results → topResults (capped at MAX_TOP_RESULTS). */
+/** Final results → topResults (URL-less rescues filtered out, capped at MAX_TOP_RESULTS). */
 function topResultsOf(response: SearchResponse | undefined): SearchStatsEntry["topResults"] {
 	if (response === undefined) return [];
-	return response.results.slice(0, MAX_TOP_RESULTS).map((r) => ({
+	return response.results
+		.filter((r) => r.url !== "") // title-only rescues (resolvedVia "title") carry no domain
+		.slice(0, MAX_TOP_RESULTS)
+		.map((r) => ({
 		position: r.position,
 		url: r.url,
 		domain: domainOf(r.url),

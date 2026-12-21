@@ -210,7 +210,7 @@ test("Erfolg: phaseMs = Top-5 nach Dauer", async () => {
 	assert.equal(Object.hasOwn(phaseMs, "warmup"), false, "Rang 7 fällt raus");
 });
 
-test("topResults: Cap 10, Domain-Ableitung, foundIn nur wenn vorhanden", async () => {
+test("topResults: Cap 10, URL-lose Filter, Domain-Ableitung, foundIn nur wenn vorhanden", async () => {
 	await resetFile();
 	const urls = [
 		"https://www.example.com/1", "https://en.wikipedia.org/wiki/2", "https://www.example.com/3",
@@ -219,15 +219,20 @@ test("topResults: Cap 10, Domain-Ableitung, foundIn nur wenn vorhanden", async (
 		"https://elefteen.de/11", "https://zwölf.de/12",
 	];
 	const results = urls.map((u, i) => res(i + 1, u, i < 3 ? (["google", "bing"] as EngineId[]) : undefined));
-	results[2] = { ...results[2]!, url: "" }; // URL-lose Rettung → Domain ""
+	results[2] = { ...results[2]!, url: "" }; // URL-lose Rettung → wird gefiltert
+	results[3] = { ...results[3]!, url: "not-a-url" }; // unparsebar → Domain ""
 	const resp = response({ results, ranking: "consensus" });
 	await recordSearch(input({ response: resp }));
 	const [entry] = await readEntries();
 	assert.ok(entry);
-	assert.equal(entry.topResults.length, 10, "Cap: 12 → 10");
-	assert.deepEqual(entry.topResults.map((r) => r.position), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+	assert.equal(entry.topResults.length, 10, "Cap: 12 − 1 gefiltert = 11 → 10");
+	assert.deepEqual(
+		entry.topResults.map((r) => r.position),
+		[1, 2, 4, 5, 6, 7, 8, 9, 10, 11],
+		'Position 3 (url: "") fällt raus',
+	);
 	assert.equal(entry.topResults[0]?.domain, "www.example.com");
-	assert.equal(entry.topResults[2]?.domain, "", "unparsebare URL → leere Domain");
+	assert.equal(entry.topResults[2]?.domain, "", "unparsebare URL → leere Domain (nicht gefiltert)");
 	assert.deepEqual(entry.topResults[0]?.foundIn, ["google", "bing"]);
 	assert.equal(entry.topResults[3]?.foundIn, undefined, "ohne foundIn wird's nicht geschrieben");
 });
