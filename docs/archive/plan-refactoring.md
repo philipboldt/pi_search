@@ -1,157 +1,157 @@
-> **Status: erledigt, archiviert (Schritt V7, 2026-12).** R1–R7 (tsconfig-Modernisierung, config.ts, search.ts-Split, parserDom.js→.ts, type-aware ESLint, state.ts)
+> **Status: done, archived (step V7, 2026-12).** R1–R7 (tsconfig modernization, config.ts, search.ts split, parserDom.js→.ts, type-aware ESLint, state.ts)
 >
-# Plan: Refactoring nach modernen TypeScript-Regeln (2025/2026)
+# Plan: Refactoring to modern TypeScript rules (2025/2026)
 
-**Branch:** `refactor/ts-modernization` (ab `main` = `feat/headless-option` Stand 62e83ef)
-**Methodik:** ein Agent pro Schritt (`bash tools/run-agent.sh R<n>`), danach
-`npm run check` (lint + typecheck + test + test:offline), dann Commit.
-**Abschluss:** Live-Test mit echter Websuche („Volleyball", `npm run test:live Volleyball`).
+**Branch:** `refactor/ts-modernization` (off `main` = `feat/headless-option` at 62e83ef)
+**Methodology:** one agent per step (`bash tools/run-agent.sh R<n>`), then
+`npm run check` (lint + typecheck + test + test:offline), then commit.
+**Final test:** live test with real web search ("Volleyball", `npm run test:live Volleyball`).
 
-## Ausgangslage (Ist-Analyse)
+## Starting point (current-state analysis)
 
-- TS 5.9, `target ES2022`, `strict`, `nodenext`, `allowJs` (wegen `src/parserDom.js`),
-  kein `verbatimModuleSyntax`/`erasableSyntaxOnly`/`noUncheckedIndexedAccess`.
-- `src/search.ts` = 727 Zeilen (Orchestrator mit Deadline-Logik, Deferred-Registry,
-  Shutdown-Hooks, Profiling, Cache, Extraktion in EINER Funktion gemischt).
-- `src/parserDom.js` = 369 Zeilen Plain-JS (page.evaluate-Serialisierung), typisiert
-  über Boundary-Casts (`as unknown as`) in `src/parser.ts`.
-- Env-Zugriffe verstreut: `process.env` direkt in `paths.ts`, `broker.ts`, `stealth.ts`.
-- ESLint = `typescript-eslint/recommended` (syntaktisch, **nicht** type-aware).
-- Modul-State verstreut: `brokerWasCold()`, Deferred-Job-Registry, Shutdown-Hooks
-  in `search.ts` (modulglobale `Set`/Flags, kein Reset für Tests).
-- Tests: 25 grün (`node:test` via tsx), Lint & Typecheck clean.
-- Node v26, tsx läuft → **Type-Stripping** verfügbar (Erasable-Syntax-Only machbar).
+- TS 5.9, `target ES2022`, `strict`, `nodenext`, `allowJs` (because of `src/parserDom.js`),
+  no `verbatimModuleSyntax`/`erasableSyntaxOnly`/`noUncheckedIndexedAccess`.
+- `src/search.ts` = 727 lines (orchestrator with deadline logic, deferred registry,
+  shutdown hooks, profiling, cache, extraction mixed in ONE function).
+- `src/parserDom.js` = 369 lines of plain JS (page.evaluate serialization), typed
+  via boundary casts (`as unknown as`) in `src/parser.ts`.
+- Env accesses scattered: `process.env` directly in `paths.ts`, `broker.ts`, `stealth.ts`.
+- ESLint = `typescript-eslint/recommended` (syntactic, **not** type-aware).
+- Module state scattered: `brokerWasCold()`, deferred-job registry, shutdown hooks
+  in `search.ts` (module-global `Set`s/flags, no reset for tests).
+- Tests: 25 green (`node:test` via tsx), lint & typecheck clean.
+- Node v26, tsx running → **type stripping** available (erasable-syntax-only feasible).
 
-## Ziel-Architektur (Soll)
+## Target architecture (desired state)
 
 ```
 tsconfig:  target/lib ES2024, verbatimModuleSyntax, erasableSyntaxOnly,
            noUncheckedIndexedAccess, exactOptionalPropertyTypes, allowJs OFF
 src/
-  config.ts        NEU: typisierte, validierte Env-Konfiguration (GOOGLESEARCH_*)
-  paths.ts         nur noch Pfad-Ableitungen aus config
-  deadline.ts      NEU: DeadlineController (Rest-Budget, Phase-Caps, Status-Note)
-  deferred.ts      NEU: Deferred-Job-Registry + Stats (aus search.ts)
-  search.ts        Orchestrator < 300 Zeilen, öffentliche API unverändert
-  parserDom.ts     JS →erasable TS (nur Typannotationen, keine Enums/Namespaces)
-  parser.ts        direkte Typisierung, Boundary-Casts entfallen
-  state.ts         NEU: Modul-State (brokerWasCold, Shutdown-Hooks) mit Test-Reset
+  config.ts        NEW: typed, validated env configuration (GOOGLESEARCH_*)
+  paths.ts         only path derivations from config
+  deadline.ts      NEW: DeadlineController (remaining budget, phase caps, status note)
+  deferred.ts      NEW: deferred-job registry + stats (from search.ts)
+  search.ts        orchestrator < 300 lines, public API unchanged
+  parserDom.ts     JS →erasable TS (type annotations only, no enums/namespaces)
+  parser.ts        direct typing, boundary casts eliminated
+  state.ts         NEW: module state (brokerWasCold, shutdown hooks) with test reset
 eslint.config.js   type-aware (recommendedTypeChecked via projectService)
 ```
 
-**Invarianten (jeder Schritt hält sie):**
-- Öffentliche API `googleSearch()`, `SearchResponse`, Tool-Verhalten unverändert
-  (außer R6: Additive Exports, kein Breaking Change für Tests/Tools).
-- `npm run check` grün NACH jedem Schritt → Commit.
-- parserDom bleibt page.evaluate-serialisierbar (nur erasable Syntax!).
+**Invariants (every step preserves them):**
+- Public API `googleSearch()`, `SearchResponse`, tool behavior unchanged
+  (except R6: additive exports, no breaking change for tests/tools).
+- `npm run check` green AFTER every step → commit.
+- parserDom stays page.evaluate-serializable (erasable syntax only!).
 
 ---
 
-## Schritt R1 — tsconfig modernisieren
+## Step R1 — modernize tsconfig
 
 **Agent:** `tools/agent-prompts/R1.md`
 - `target`/`lib` → `ES2024`.
-- Hinzufügen: `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true`,
+- Add: `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true`,
   `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`,
-  `allowJs: false`, `checkJs: false` entfällt (allowJs aus).
-- `parserDom.js` bleibt JS (Umbau ist R4) → für `tsc --noEmit` nötig, dass
-  `parser.ts` es ohne allowJs aufrufen kann: `// @ts-expect-error`-Kommentar
-  bzw. `resolveJsonModule`-Alternative; Agent wählt Minimal-Lösung
-  (Deklaration im Import-Kommentar oder `.d.ts`-Nebendatei, die R4 ablöst).
-- Alle Fallout-Fixes (Index-Access-Guards, `import type`, exakte Optionals
-  wie `...(capped ? { capped: true } : {})`-Spreads prüfen).
-- Gate: `npm run check` grün.
+  `allowJs: false`, `checkJs: false` no longer needed (allowJs off).
+- `parserDom.js` stays JS (conversion is R4) → for `tsc --noEmit` it must be
+  possible for `parser.ts` to call it without allowJs: a `// @ts-expect-error`
+  comment or the `resolveJsonModule` alternative; the agent picks the minimal
+  solution (declaration in the import comment or a sidecar `.d.ts` file that R4 replaces).
+- All fallout fixes (index-access guards, `import type`, exact optionals
+  like `...(capped ? { capped: true } : {})`-spreads to be checked).
+- Gate: `npm run check` green.
 
-## Schritt R2 — typisierte Konfiguration (`src/config.ts`)
+## Step R2 — typed configuration (`src/config.ts`)
 
 **Agent:** `tools/agent-prompts/R2.md`
-- NEU `src/config.ts`: `GOOGLESEARCH_HOME`, `GOOGLESEARCH_PROFILE`,
-  `GOOGLESEARCH_CDP_PORT`, `GOOGLESEARCH_HEADLESS` (+ weitere Vorkommen)
-  zentral parsen: Trim, Fallbacks, Bereichs-Validierung (Port 1–65535),
-  export als gefrorenes `config`-Objekt.
-- `paths.ts`, `broker.ts`, `stealth.ts` refaktoriert auf `config.*`.
-- Unit-Tests für config (Env-Override, Defaults, Port-Grenzen, Headless=0-Opt-out).
-- Gate: `npm run check` grün.
+- NEW `src/config.ts`: `GOOGLESEARCH_HOME`, `GOOGLESEARCH_PROFILE`,
+  `GOOGLESEARCH_CDP_PORT`, `GOOGLESEARCH_HEADLESS` (+ further occurrences)
+  parsed centrally: trim, fallbacks, range validation (port 1–65535),
+  export as a frozen `config` object.
+- `paths.ts`, `broker.ts`, `stealth.ts` refactored onto `config.*`.
+- Unit tests for config (env override, defaults, port boundaries, headless=0 opt-out).
+- Gate: `npm run check` green.
 
-## Schritt R3 — search.ts aufteilen
+## Step R3 — split search.ts
 
 **Agent:** `tools/agent-prompts/R3.md`
-- NEU `src/deadline.ts`: `createDeadline(deadlineMs)` → `remainingMs()`,
-  `phaseCap(ms)`, `notePhase(name)`, `wasCut` — Deadline-/Budget-Logik
-  heraus aus `googleSearch()`.
-- NEU `src/deferred.ts`: Deferred-Job-Registry (`deferredJobs`,
+- NEW `src/deadline.ts`: `createDeadline(deadlineMs)` → `remainingMs()`,
+  `phaseCap(ms)`, `notePhase(name)`, `wasCut` — deadline/budget logic
+  out of `googleSearch()`.
+- NEW `src/deferred.ts`: deferred-job registry (`deferredJobs`,
   `trackDeferred`, `waitForDeferredResolutions`, `getDeferredStats`).
-- `search.ts` = reiner Orchestrierungs-Flow mit benannten Schritten
+- `search.ts` = pure orchestration flow with named steps
   (cache → connect → navigate → wait → extract → resolve → snapshot);
-  Zielgröße < 300 Zeilen, `googleSearch()`-Signatur & Verhalten identisch.
-- Tests für deadline.ts (Budget-Überschreitung, Cap-Logik).
-- Gate: `npm run check` grün.
+  target size < 300 lines, `googleSearch()` signature & behavior identical.
+- Tests for deadline.ts (budget overrun, cap logic).
+- Gate: `npm run check` green.
 
-## Schritt R4 — parserDom.js → parserDom.ts (erasable TS)
+## Step R4 — parserDom.js → parserDom.ts (erasable TS)
 
 **Agent:** `tools/agent-prompts/R4.md`
-- `src/parserDom.js` → `src/parserDom.ts`: JSDoc → TSDoc, Param-/Rückgabe-
-  Typen als Annotationen, **ausschließlich erasable Syntax** (keine Enums,
-  Namespaces, Parameter-Properties — `erasableSyntaxOnly` erzwingt das).
-- `parser.ts`: direkte Importe, die drei `as unknown as`-Boundary-Casts
-  entfallen; Interne Typen (`RawResult`, `ParseStats`, `ParsedSerp`) nach
-  `types.ts` ziehen oder dort importieren (Agent entscheidet, kein Zyklus).
-- `allowJs` ist seit R1 schon aus; R4-Stub-Deklaration aufräumen.
-- DOM-Typen via `lib.dom` nur im parserDom-Scope (Agent prüft Konflikt mit
-  Node-Typs — ggf. `@types/node`-Domian-Guard oder gezielte DOM-Typ-Aliase).
-- `eslint.config.js`: JS-Block (`src/parserDom.js`) → TS-Block,
-  Browser-Globals bleiben.
-- Gate: `npm run check` grün (parser.test.ts deckt die Extraktion ab).
+- `src/parserDom.js` → `src/parserDom.ts`: JSDoc → TSDoc, param/return
+  types as annotations, **exclusively erasable syntax** (no enums,
+  namespaces, parameter properties — `erasableSyntaxOnly` enforces that).
+- `parser.ts`: direct imports, the three `as unknown as` boundary casts
+  go away; internal types (`RawResult`, `ParseStats`, `ParsedSerp`) moved to
+  `types.ts` or imported from there (agent decides, no cycle).
+- `allowJs` is already off since R1; clean up the R4 stub declaration.
+- DOM types via `lib.dom` only in the parserDom scope (agent checks for
+  conflicts with node types — if needed an `@types/node` domain guard or targeted DOM type aliases).
+- `eslint.config.js`: JS block (`src/parserDom.js`) → TS block,
+  browser globals stay.
+- Gate: `npm run check` green (parser.test.ts covers the extraction).
 
-## Schritt R5 — type-aware ESLint
+## Step R5 — type-aware ESLint
 
 **Agent:** `tools/agent-prompts/R5.md`
 - `eslint.config.js`: `projectService: true` (typescript-eslint v8),
-  `recommendedTypeChecked` + `stylisticTypeChecked`(optional) für `src/`,
-  Test/Tools-Override auf `recommended`.
-- Fixes: `no-unnecessary-condition`, `no-floating-promises` (Broker-Spawn,
-  Deferred-Jobs!), `strict-boolean-expressions` (nur falls überschaubar),
-  `no-misused-promises` (Shutdown-Hooks, setTimeout).
-- `no-explicit-any` in src wieder auf `error` (Warn stufte auf).
-- Gate: `npm run check` grün.
+  `recommendedTypeChecked` + `stylisticTypeChecked` (optional) for `src/`,
+  test/tools override on `recommended`.
+- Fixes: `no-unnecessary-condition`, `no-floating-promises` (broker spawn,
+  deferred jobs!), `strict-boolean-expressions` (only if manageable),
+  `no-misused-promises` (shutdown hooks, setTimeout).
+- `no-explicit-any` back to `error` in src (warn had downgraded it).
+- Gate: `npm run check` green.
 
-## Schritt R6 — Modul-State konsolidieren (`src/state.ts`)
+## Step R6 — consolidate module state (`src/state.ts`)
 
 **Agent:** `tools/agent-prompts/R6.md`
-- NEU `src/state.ts`: `brokerWasCold`-Flag, Shutdown-Hook-Registration
-  (Idempotenz-Flag), Deferred-Registry-Anbindung — mit `__resetState()`
-  für Tests.
-- `browser.ts`/`search.ts`/`broker.ts` darauf umgestellt; `deferred.ts`
-  (R3) bleibt Registry-Inhaber, state.ts nur Lifecycle/Flags.
-- Tests für Reset-Semantik.
-- Gate: `npm run check` grün.
+- NEW `src/state.ts`: `brokerWasCold` flag, shutdown-hook registration
+  (idempotency flag), deferred-registry wiring — with `__resetState()`
+  for tests.
+- `browser.ts`/`search.ts`/`broker.ts` switched over to it; `deferred.ts`
+  (R3) stays the registry owner, state.ts only lifecycle/flags.
+- Tests for reset semantics.
+- Gate: `npm run check` green.
 
-## Schritt R7 — Polish & Dokumentation
+## Step R7 — polish & documentation
 
 **Agent:** `tools/agent-prompts/R7.md`
-- Review-Pass: toteExports/Bordelinien (was exportiert wird, aber nur intern
-  gebraucht → nicht exportieren), `satisfies` für Konfig-/Launch-Objekte,
-  Exhaustiveness-Checks (`never`-Default) in Switches/Unionen.
-- TSDoc-Abgleich mit dem finalen Stand (plan-*.md-Referenzen, veraltete
-  Querverweise), README-Abschnitt „Projektstruktur" aktualisieren.
-- `npm run check` + `npm run bench:latency`-Smoke (optional).
-- Gate: `npm run check` grün.
+- Review pass: dead exports/borderlines (what gets exported but is only used
+  internally → don't export), `satisfies` for config/launch objects,
+  exhaustiveness checks (`never` default) in switches/unions.
+- TSDoc reconciliation with the final state (plan-*.md references, stale
+  cross-references), update the README "Project structure" section.
+- `npm run check` + `npm run bench:latency` smoke (optional).
+- Gate: `npm run check` green.
 
-## Abschluss-Test (kein Agent-Schritt)
+## Final test (no agent step)
 
 ```
-bash tools/run-agent.sh …   # fertig
-npm run check               # finales Gate
-npm run test:live Volleyball   # ECHTE Websuche: Top-Treffer + AI-Summary
+bash tools/run-agent.sh …   # done
+npm run check               # final gate
+npm run test:live Volleyball   # REAL web search: top results + AI summary
 ```
-Erwartung: `status.level: "ok"`, Treffer mit `resolvedVia`, KI-Zusammenfassung
-zu Volleyball vorhanden, Wall-Time plausibel, Deferred-Report druckt.
+Expectation: `status.level: "ok"`, results with `resolvedVia`, AI summary
+about Volleyball present, plausible wall time, deferred report printed.
 
 ---
 
-## Agent-Briefs
+## Agent briefs
 
-`tools/agent-prompts/R1.md` … `R7.md`, gestartet via `bash tools/run-agent.sh R<n>`
-(Log: `test-artifacts/agent-R<n>.out.log`). Der Agent **editiert + prüft
-selbst** (`npm run check`), committet aber nicht — Commit macht der
-Orchestrator nach OWN-Check mit step-spezifischer Message.
+`tools/agent-prompts/R1.md` … `R7.md`, started via `bash tools/run-agent.sh R<n>`
+(log: `test-artifacts/agent-R<n>.out.log`). The agent **edits + checks
+itself** (`npm run check`) but does not commit — the orchestrator commits
+after the OWN check with a step-specific message.

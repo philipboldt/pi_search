@@ -1,16 +1,16 @@
 
 # Report
 
-## Was ich gemacht habe
-Projekt-Recherche gelesen (README.md, project.md §7.4/§11, next.md, src/search.ts, engines.ts, duckduckgo.ts, bing.ts, types.ts, status.ts, deadline.ts, persist.ts, navigate.ts, dedupe.ts, goto.ts, paths.ts, errors.ts, .pi/extensions/pi-search.ts + lib/schemas.ts, test/engines.test.ts, test/offline.ts, package.json) und den pi-webaio-Clone (`test-artifacts/pi-webaio`) ausgewertet: Engine-Health-Cooldowns (`src/search.ts` Z. 25–156: 2 Failures → 10 min; Google threshold 6 / 1 min), Pagination (`bin/google-cdp-broker.mjs` Z. 399–408, 1655+: `?start=` stride 10, `GOOGLE_PAGE_BUDGET_FLOOR_MS = 2000`, `GOOGLE_PAGE_EXTRACT_BUDGET_MS = 3500`, Page-2+-Failure → degrade statt discard), Consensus-Score (`scoreAndRankResults`: engine-weight-Summe + `(nEngines−1)×2` Consensus-Bonus, Domain-Cap 2).
+## What I did
+Read the project research (README.md, project.md §7.4/§11, next.md, src/search.ts, engines.ts, duckduckgo.ts, bing.ts, types.ts, status.ts, deadline.ts, persist.ts, navigate.ts, dedupe.ts, goto.ts, paths.ts, errors.ts, .pi/extensions/pi-search.ts + lib/schemas.ts, test/engines.test.ts, test/offline.ts, package.json) and evaluated the pi-webaio clone (`test-artifacts/pi-webaio`): engine-health cooldowns (`src/search.ts` lines 25–156: 2 failures → 10 min; Google threshold 6 / 1 min), pagination (`bin/google-cdp-broker.mjs` lines 399–408, 1655+: `?start=` stride 10, `GOOGLE_PAGE_BUDGET_FLOOR_MS = 2000`, `GOOGLE_PAGE_EXTRACT_BUDGET_MS = 3500`, page-2+-failure → degrade instead of discard), consensus score (`scoreAndRankResults`: engine-weight sum + `(nEngines−1)×2` consensus bonus, domain cap 2).
 
-## Ergebnis: Design-Dokument `docs/plan-r6-r8.md` (Text)
+## Result: design document `docs/plan-r6-r8.md` (text)
 
-### Teil 1 — R8: SearchProvider + Fallback + Cooldowns + Consensus
+### Part 1 — R8: SearchProvider + fallback + cooldowns + consensus
 
-**Dateien (neu):** `src/provider.ts` (Interface + Fallback-Plan, browserfrei), `src/health.ts` (Health-Store + Persistenz), `src/consensus.ts` (Ranking), `src/urls.ts` (URL-Normalisierung, geteilt mit R6).
+**Files (new):** `src/provider.ts` (interface + fallback plan, browser-free), `src/health.ts` (health store + persistence), `src/consensus.ts` (ranking), `src/urls.ts` (URL normalization, shared with R6).
 
-**1.1 SearchProvider-Interface** (in `src/provider.ts`; Begründung neues Modul statt engines.ts: engines.ts bleibt Merge-Regeln der parallelen Sektionen, provider.ts wird die Schicht darüber — Provider-Auswahl/Health/Fallback; beide browser-/playwright-frei, stub-testbar):
+**1.1 SearchProvider interface** (in `src/provider.ts`; rationale for a new module instead of engines.ts: engines.ts stays the merge rules of the parallel sections, provider.ts becomes the layer above it — provider selection/health/fallback; both browser-/playwright-free, stub-testable):
 
 ```ts
 // src/provider.ts
@@ -18,17 +18,17 @@ import type { EngineRunner, EngineRunOutcome } from "./engines.js";
 
 export interface SearchProvider {
   readonly id: EngineId;          // google | duckduckgo | bing
-  readonly weight: number;        // Ranking-Gewicht (google 10, bing 3, ddg 2)
-  readonly run: EngineRunner;     // bestehender Runner-Contract (search.ts registriert)
+  readonly weight: number;        // ranking weight (google 10, bing 3, ddg 2)
+  readonly run: EngineRunner;     // existing runner contract (registered in search.ts)
 }
 
-/** Resultat der Provider-Planung (vor den Läufen). */
+/** Result of the provider planning (before the runs). */
 export interface ProviderPlan {
-  /** Aktive Provider (nicht im Cooldown). */
+  /** Active providers (not in cooldown). */
   providers: Partial<Record<EngineId, SearchProvider>>;
-  /** engines, die im Cooldown übersprungen wurden (+ Note-Text je Engine). */
+  /** engines that were skipped due to cooldown (+ note text per engine). */
   skipped: { id: EngineId; note: string }[];
-  /** Referenz-Engine (referenceEngine()-Regel, engines.ts). */
+  /** Reference engine (referenceEngine() rule, engines.ts). */
   reference: EngineId;
 }
 
@@ -36,13 +36,13 @@ export function planProviders(
   engines: EngineId[],
   runners: Partial<Record<EngineId, EngineRunner>>,
   health: EngineHealthStore,   // src/health.ts
-  now?: () => number,          // injizierbar für Tests (Fake-Clock)
+  now?: () => number,          // injectable for tests (fake clock)
 ): ProviderPlan;
 ```
 
-**Runner-Verpackung:** Die bestehenden Runner (`googleEngineRun`/`ddgEngineRun`/`bingEngineRun` in search.ts) bleiben unverändert; search.ts baut daraus `SearchProvider[]` (Gewichte-Konstante `PROVIDER_WEIGHTS: Record<EngineId, number> = { google: 10, bing: 3, duckduckgo: 2 }` — webaio-Muster) und reicht sie an `planProviders()`; `orchestrateEngines()` bekommt weiterhin `runners` (aus den Providern abgeleitet). Keine Signature-Änderung an duckduckgo.ts/bing.ts.
+**Runner wrapping:** The existing runners (`googleEngineRun`/`ddgEngineRun`/`bingEngineRun` in search.ts) stay unchanged; search.ts builds `SearchProvider[]` from them (weight constant `PROVIDER_WEIGHTS: Record<EngineId, number> = { google: 10, bing: 3, duckduckgo: 2 }` — webaio pattern) and passes them to `planProviders()`; `orchestrateEngines()` keeps receiving `runners` (derived from the providers). No signature change to duckduckgo.ts/bing.ts.
 
-**1.2 Engine-Health-Cooldowns** (`src/health.ts`, webaio-Muster `src/search.ts` Z. 25–156):
+**1.2 Engine-health cooldowns** (`src/health.ts`, webaio pattern `src/search.ts` lines 25–156):
 
 ```ts
 export interface EngineHealthRecord {
@@ -55,11 +55,11 @@ export interface EngineHealthRecord {
 
 export interface EngineHealthStore {
   get(id: EngineId): EngineHealthRecord | undefined;
-  /** true = laufen lassen (Cooldown abgelaufen → Reset). */
+  /** true = run it (cooldown expired → reset). */
   isAvailable(id: EngineId, now?: number): boolean;
   recordSuccess(id: EngineId, latencyMs: number): void;
   recordFailure(id: EngineId, reason: string): void;
-  /** Nur Tests: In-Memory-Store leeren + Persistenz-Datei löschen. */
+  /** Tests only: empty the in-memory store + delete the persistence file. */
   reset(): void;
 }
 
@@ -68,45 +68,45 @@ export function createEngineHealthStore(
 ): EngineHealthStore;
 ```
 
-- **Thresholds:** generisch `FAILURE_THRESHOLD = 2` → `COOLDOWN_MS = 10 min`; Google eigene laxere Threshold `GOOGLE_FAILURE_THRESHOLD = 6` („life-depends leniency"), gleicher 10-min-Cooldown (webaio fährt dort 1 min — unser Google-Lauf ist teuer; Tuning-Konstanten, im Plan dokumentiert).
-- **Was zählt als Failure:** Runner wirft (CaptchaError/GoogleSearchError) ODER Teilergebnis mit 0 Treffern / canary-drift. Reine Deferred-Notes zählen NICHT (Q2-Semantik). Success (≥1 Treffer, kein Wurf) setzt `consecutiveFailures = 0` + `coolDownUntil = undefined`.
-- **Persistenz:** `.cache/engine-health.json` (`Record<EngineId, EngineHealthRecord>`, via `CACHE_DIR` aus paths.ts). Lazy-Load beim ersten `get()`, Schreib-through bei Mutation (fire-and-forget, Fehler geschluckt — wie saveSnapshot). Begründung: Pi-Sessions starten/enden häufig; ein In-Memory-only-Store würde Cooldowns bei jedem Neustart verlieren. Reset-Semantik wie `state.ts` (Test-Reset löscht File + Map).
+- **Thresholds:** generic `FAILURE_THRESHOLD = 2` → `COOLDOWN_MS = 10 min`; Google own laxer threshold `GOOGLE_FAILURE_THRESHOLD = 6` ("life-depends leniency"), same 10-min cooldown (webaio uses 1 min there — our Google run is expensive; tuning constants, documented in the plan).
+- **What counts as a failure:** runner throws (CaptchaError/GoogleSearchError) OR partial result with 0 results / canary drift. Pure deferred notes do NOT count (Q2 semantics). Success (≥1 result, no run) sets `consecutiveFailures = 0` + `coolDownUntil = undefined`.
+- **Persistence:** `.cache/engine-health.json` (`Record<EngineId, EngineHealthRecord>`, via `CACHE_DIR` from paths.ts). Lazy-load on the first `get()`, write-through on mutation (fire-and-forget, errors swallowed — like saveSnapshot). Rationale: Pi sessions start/end frequently; an in-memory-only store would lose the cooldowns on every restart. Reset semantics like `state.ts` (test reset deletes file + map).
 
-**1.3 Auto-Switch-Trigger + Fallback-Kette** (in `src/provider.ts`, verdrahtet in search.ts nach `orchestrateEngines()`):
+**1.3 Auto-switch trigger + fallback chain** (in `src/provider.ts`, wired into search.ts after `orchestrateEngines()`):
 
 ```ts
-/** Fallback-Trigger-Klassifikation (status.ts oder provider.ts). */
+/** Fallback trigger classification (status.ts or provider.ts). */
 export type FallbackTrigger =
   | { trigger: false }
-  | { trigger: true; reason: string };  // z. B. "captcha", "0 Treffer (degraded)", "error: <msg>"
+  | { trigger: true; reason: string };  // e.g. "captcha", "0 Treffer (degraded)", "error: <msg>"
 
 export function classifyFallback(
   outcome: { err?: unknown; section?: EngineSearchSection },
 ): FallbackTrigger;
 ```
 
-Regeln:
-1. **Referenz wirft** (`CaptchaError` → reason `"captcha"`; sonst `"error: <msg>"`) → Trigger.
-2. **Referenz degraded** mit Zero-Hit-/Canary-Note (`/0 Treffer|Selector-Drift/` gegen section.status.notes) → Trigger.
-3. **Nur Deadline-Cut-Note** → kein Trigger (keine Zeit für Fallback ohnehin).
-4. **Budget-Gate:** `deadline.remainingMs() > 0` sonst kein Fallback.
+Rules:
+1. **Reference throws** (`CaptchaError` → reason `"captcha"`; else `"error: <msg>"`) → trigger.
+2. **Reference degraded** with a zero-hit/canary note (`/0 Treffer|Selector-Drift/` against section.status.notes) → trigger.
+3. **Deadline-cut note only** → no trigger (no time for a fallback anyway).
+4. **Budget gate:** `deadline.remainingMs() > 0`, otherwise no fallback.
 
-Fallback-Flow in `googleSearch()` (search.ts): nach `orchestrateEngines()` bei Trigger → `fallbackOrder` = konfigurierte Nicht-Referenz-Engines (Reihenfolge: bing, duckduckgo — Bing vor DDG, da stabilere Wall-Story), die (a) nicht schon erfolgreich gelaufen sind (Sektion mit Treffern vorhanden → direkt promote, kein zweiter Lauf) und (b) `isAvailable()` sind → sequenziell `provider.run()` innerhalb des Rest-Budgets; erster Lauf mit ≥1 Treffer wird Referenz (top-level results/aiSummary/status), die übrigen Sektionen bleiben erhalten; Status-Notes: `"fallback: <ref> → <new> (<Grund>)"` + Health-Records für alle Beteiligten. Beide fallen aus → bisheriges Wurf-Verhalten (+ Cooldown-Note). Cooldown-Skips vor dem Lauf: Note `"engine-health: <id> im Cooldown übersprungen"` an der Referenz-Sektion (degraded).
+Fallback flow in `googleSearch()` (search.ts): after `orchestrateEngines()`, on trigger → `fallbackOrder` = the configured non-reference engines (order: bing, duckduckgo — Bing before DDG, since it has the more stable wall story), which (a) haven't already run successfully (a section with results present → promote directly, no second run) and (b) are `isAvailable()` → sequential `provider.run()` within the remaining budget; the first run with ≥1 result becomes the reference (top-level results/aiSummary/status), the remaining sections are preserved; status notes: `"fallback: <ref> → <new> (<Grund>)"` + health records for everyone involved. Both fail → the previous run behavior (+ cooldown note). Cooldown skips before the run: note `"engine-health: <id> im Cooldown übersprungen"` on the reference section (degraded).
 
-`SearchOptions.fallback?: boolean` (Default **true**, wenn google konfiguriert ist — Rückwärtskompat: bisheriges Verhalten ist „google wirft = Wurf"; der Fallback macht daraus ein Teilergebnis; Opt-out für reine Vergleichsläufe) — Tool-Parameter `fallback` (bool) in schemas.ts/pi-search.ts.
+`SearchOptions.fallback?: boolean` (default **true** when google is configured — backwards compat: the previous behavior is "google throws = run"; the fallback turns that into a partial result; opt-out for pure comparison runs) — tool parameter `fallback` (bool) in schemas.ts/pi-search.ts.
 
-**1.4 Consensus-Ranking** (`src/consensus.ts`):
+**1.4 Consensus ranking** (`src/consensus.ts`):
 
 ```ts
-/** URL-Normalisierung für Dedupe (geteilt mit R6-Pagination). */
+/** URL normalization for dedupe (shared with R6 pagination). */
 export function canonicalUrl(url: string): string | null;
-// lower-case Host, "www." weg, Trailing-Slash weg, Pfad+Query bleiben; ""/unparsebar → null
+// lower-case host, "www." off, trailing slash off, path+query stay; ""/unparseable → null
 
 export interface ConsensusResult {
   url: string;
   title: string;
   snippet: string;
-  foundIn: EngineId[];          // Engines, die diese URL gebracht haben
+  foundIn: EngineId[];          // engines that returned this URL
   score: number;                // weightSum + (foundIn.length - 1) * 2
 }
 
@@ -116,68 +116,68 @@ export function rankConsensus(
 ): ConsensusResult[];
 ```
 
-- Buckets per `canonicalUrl` (URL-lose Treffer `url: ""` bleiben einzeln stehen, wie in dedupe.ts), Score = Gewichtssumme + Consensus-Bonus `(n−1)×2` (webaio-Formel), stabiler Tiebreak (erstes Vorkommen in Engine-Reihenfolge google > bing > ddg). Domain-Dedupe (max. 2/Domain) läuft NACH dem Scoring als Reorder-Pass (`applyDomainDedupe` aus dedupe.ts wiederverwenden).
-- **Anwendung:** `SearchOptions.ranking?: "reference" | "consensus"` (Default `"reference"` — Rückwärtskompatibilität; `"consensus"` top-level = gemergte Liste, per-Engine-Sektionen bleiben). `SearchResult` bekommt optionales `foundIn?: EngineId[]`; `SearchResponse.ranking?: "reference" | "consensus"`. Tool-Parameter `ranking` (s4) + `RESULT_ITEM_SCHEMA.foundIn` (schemas.ts).
+- Buckets per `canonicalUrl` (URL-less results `url: ""` stay separate, as in dedupe.ts), score = weight sum + consensus bonus `(n−1)×2` (webaio formula), stable tiebreak (first occurrence in engine order google > bing > ddg). Domain dedupe (max. 2/domain) runs AFTER the scoring as a reorder pass (`applyDomainDedupe` reused from dedupe.ts).
+- **Application:** `SearchOptions.ranking?: "reference" | "consensus"` (default `"reference"` — backwards compatibility; `"consensus"` top-level = merged list, per-engine sections remain). `SearchResult` gets an optional `foundIn?: EngineId[]`; `SearchResponse.ranking?: "reference" | "consensus"`. Tool parameter `ranking` (s4) + `RESULT_ITEM_SCHEMA.foundIn` (schemas.ts).
 
-### Teil 2 — R6: Pagination
+### Part 2 — R6: pagination
 
-**2.1 Tool-/Options-Parameter:** `SearchOptions.pages?: number` (1–3, Default **1** = Opt-in; Tool-Parameter `pages` mit Beschreibung „?start=10-Pagination für >10 Treffer"). Bewusst kein Auto-Upgrade bei numResults>10 (Deadline-Risiko), stattdessen promptGuideline: „pages: 2 wenn numResults > 10".
+**2.1 Tool/options parameter:** `SearchOptions.pages?: number` (1–3, default **1** = opt-in; tool parameter `pages` with description "?start=10 pagination for >10 results"). Deliberately no auto-upgrade at numResults>10 (deadline risk), instead a promptGuideline: "pages: 2 when numResults > 10".
 
-**2.2 URL-Aufbau** (`src/navigate.ts`): `buildSearchUrl(query, hl, filters, start?: number)` — `start > 0` → `params.set("start", String(start))` (Stride 10: start ∈ {10, 20}; webaio `GOOGLE_PAGE_STRIDE = 10`). Reine Funktion → unit-testbar. `SearchFilters` bleibt unverändert.
+**2.2 URL building** (`src/navigate.ts`): `buildSearchUrl(query, hl, filters, start?: number)` — `start > 0` → `params.set("start", String(start))` (stride 10: start ∈ {10, 20}; webaio `GOOGLE_PAGE_STRIDE = 10`). Pure function → unit-testable. `SearchFilters` stays unchanged.
 
-**2.3 Merge + Dedupe (browserfreier Kern):**
+**2.3 Merge + dedupe (browser-free core):**
 
 ```ts
-// src/search.ts oder kleiner Helfer in consensus.ts (canonicalUrl reuse)
+// src/search.ts or a small helper in consensus.ts (canonicalUrl reuse)
 export interface PageMergeResult {
-  results: SearchResult[];        // merged, deduped, repositioniert
+  results: SearchResult[];        // merged, deduped, repositioned
   pages: { start: number; added: number; error?: string }[];
 }
 export function mergeSerpPages(
-  page1: RawResult[], extraPages: RawResult[][], // pro Seite rohe Parser-Ergebnisse
+  page1: RawResult[], extraPages: RawResult[][], // raw parser results per page
   numResults: number,
 ): PageMergeResult;
 ```
 
-URL-Dedupe über Seiten via `canonicalUrl` (Set), Positionen neu ab 1, dann `mapParsedResults`-Pfad (Domain-Dedupe → Slice) unverändert.
+URL dedupe across pages via `canonicalUrl` (Set), positions renumbered from 1, then the `mapParsedResults` path (domain dedupe → slice) unchanged.
 
-**2.4 Flow in `googleEngineRun()`** (nach `extractPhase`, vor `gotoPhase`):
-- Loop `start ∈ {10, 20, …}` solange `pages > 1` und `results.length < numResults`:
-  - **Budget-Regel (webaio):** `deadline.remainingMs() >= PAGE_BUDGET_FLOOR_MS (2_000)` sonst break (2. Seite nur attempted, wenn Restbudget reicht).
-  - `page.goto(buildSearchUrl(…, start))` auf **derselben Page** (kein zweiter Page nötig — SERP identischer Query), Extract-Cap `min(remainingMs, PAGE_EXTRACT_BUDGET_MS = 3_500)` (Sparse-Seite kann die Suche nicht verbrennen).
-  - Phase-Timings `paginate-2`/`paginate-3` + `deadline.notePhase()`; `step("Seite 2 laden…")`.
-- **Failure-Semantik (webaio):** Page-1-Fehler propagiert wie bisher; Page-2+-Fehler (Nav-Fehler, Wall, leere Seite) → **degrade**: gemergte Seite-1-Ergebnisse bleiben, Status-Note `"pagination: Seite <n> fehlgeschlagen (<Grund>)"`, Level via `classifyStatus`.
-- **Parser-Dedupe:** URL-Dedupe gegen Seiten-1-Set (2.3); Sitelinks/Wiederholer innerhalb einer Seite filtriert `mapParsedResults` schon.
-- Cache/Snapshot: keine Schema-Änderung (merged `results`); `phaseTimings` trägt die paginate-Phasen. DDG/Bing bleiben Seite-1-only (DDG-`s=`/Bing-`first=`-Parameter = explizit out of scope).
+**2.4 Flow in `googleEngineRun()`** (after `extractPhase`, before `gotoPhase`):
+- Loop `start ∈ {10, 20, …}` while `pages > 1` and `results.length < numResults`:
+  - **Budget rule (webaio):** `deadline.remainingMs() >= PAGE_BUDGET_FLOOR_MS (2_000)` otherwise break (page 2 only attempted when the remaining budget suffices).
+  - `page.goto(buildSearchUrl(…, start))` on **the same page** (no second page needed — SERP of an identical query), extract cap `min(remainingMs, PAGE_EXTRACT_BUDGET_MS = 3_500)` (a sparse page can't burn the search).
+  - Phase timings `paginate-2`/`paginate-3` + `deadline.notePhase()`; `step("Seite 2 laden…")`.
+- **Failure semantics (webaio):** a page-1 error propagates as before; page-2+ errors (nav error, wall, empty page) → **degrade**: the merged page-1 results stay, status note `"pagination: Seite <n> fehlgeschlagen (<Grund>)"`, level via `classifyStatus`.
+- **Parser dedupe:** URL dedupe against the page-1 set (2.3); sitelinks/duplicates within a page are already filtered by `mapParsedResults`.
+- Cache/snapshot: no schema change (merged `results`); `phaseTimings` carries the paginate phases. DDG/Bing stay page-1-only (DDG `s=`/Bing `first=` parameters = explicitly out of scope).
 
-### Teil 3 — Test-Plan
+### Part 3 — test plan
 
-| Test-Datei | Deckung |
+| Test file | Coverage |
 |---|---|
-| `test/pagination.test.ts` (neu, headless-unit) | `buildSearchUrl(…, 10/20)`; `mergeSerpPages`: Dedupe über Seiten, Reposition, Page-2-Fehler → degrade; Budget-Regel (Fake-Clock: remaining < 2000 → kein Versuch) |
-| `test/provider.test.ts` (neu) | `planProviders`: Cooldown-Skip + Note; `classifyFallback`: CaptchaError/degraded-0-Treffer/deadline-only/ok; Fallback-Kette mit Stub-Runnern (google wirft → bing promote; beide werfen → Wurf; bing-Sektion schon vorhanden → promote ohne zweiten Lauf) |
-| `test/health.test.ts` (neu) | Threshold 2 vs. Google 6, Cooldown-Reset nach Ablauf (injizierter `now`), Persistenz-Roundtrip `.cache/engine-health.json` (echte Ablage wie engines.test.ts Cache-Roundtrip, Slug danach weg), `reset()` |
-| `test/consensus.test.ts` (neu) | `canonicalUrl` (www/trailing-slash/query/leer), Score = weightSum + (n−1)×2, foundIn-Aggregation, Domain-Cap-Reorder, Tiebreak-Stabilität, Single-Engine-Passthrough |
-| `test/fixtures/serp-page2.html` (neu) | Offline-Fixture: `test/offline.ts`-Pfad (headless `setContent`) parst eine echte Seite-2-Serp gegen `?start=10`-Snapshot (Snapshot aus `.cache/google/` nach erstem Live-Pagination-Lauf ziehen; Notfalls `test-artifacts/`) |
-| Bestehend | `test/engines.test.ts`/`status.test.ts`/`query-filters.test.ts`/`psearch-args.test.ts` müssen unverändert grün bleiben (additiv); `npm run check` (lint + 2× typecheck + test + test:offline) grün am Ende jedes Steps s2–s4 |
+| `test/pagination.test.ts` (new, headless unit) | `buildSearchUrl(…, 10/20)`; `mergeSerpPages`: dedupe across pages, reposition, page-2 error → degrade; budget rule (fake clock: remaining < 2000 → no attempt) |
+| `test/provider.test.ts` (new) | `planProviders`: cooldown skip + note; `classifyFallback`: captchaError/degraded-zero-results/deadline-only/ok; fallback chain with stub runners (google throws → bing promote; both throw → run; bing section already present → promote without a second run) |
+| `test/health.test.ts` (new) | threshold 2 vs. Google 6, cooldown reset after expiry (injected `now`), persistence roundtrip `.cache/engine-health.json` (real storage like the engines.test.ts cache roundtrip, slug deleted afterwards), `reset()` |
+| `test/consensus.test.ts` (new) | `canonicalUrl` (www/trailing slash/query/empty), score = weightSum + (n−1)×2, foundIn aggregation, domain-cap reorder, tiebreak stability, single-engine passthrough |
+| `test/fixtures/serp-page2.html` (new) | offline fixture: the `test/offline.ts` path (headless `setContent`) parses a real page-2 SERP against a `?start=10` snapshot (take the snapshot from `.cache/google/` after the first live pagination run; `test-artifacts/` if needed) |
+| Existing | `test/engines.test.ts`/`status.test.ts`/`query-filters.test.ts`/`psearch-args.test.ts` must stay green unchanged (additive); `npm run check` (lint + 2× typecheck + test + test:offline) green at the end of every step s2–s4 |
 
-**Reihenfolge:** s2 = R6 (`urls.ts`/`canonicalUrl` → navigate.ts → search.ts-Loop → types/schemas/extension → Tests) → s3 = R8a (`health.ts` → `provider.ts` → search.ts-Verdrahtung → Tests) → s4 = R8b (`consensus.ts` → ranking-Option + Extension-Parameter `pages`/`ranking`/`fallback` + renderCall-Badges → Tests).
+**Order:** s2 = R6 (`urls.ts`/`canonicalUrl` → navigate.ts → search.ts loop → types/schemas/extension → tests) → s3 = R8a (`health.ts` → `provider.ts` → search.ts wiring → tests) → s4 = R8b (`consensus.ts` → ranking option + extension parameters `pages`/`ranking`/`fallback` + renderCall badges → tests).
 
-### Offene Fragen / Hinweise für den Orchestrator
-1. **Datei schreiben:** Role war read-only — `docs/plan-r6-r8.md` muss aus diesem Report erzeugt werden (s2-Schritt oder Orchestrator).
-2. **`pages`-Default:** Opt-in (1) gewählt statt Auto bei numResults>10 (Deadline-Risiko); Alternative: Auto-2 bei numResults>10 mit Budget-Gate.
-3. **Health-Persistenz:** `.cache/engine-health.json` über Prozess-Neustarts hinweg (Vorschlag); In-Memory-only wäre billiger, verliert aber Cooldowns bei jedem Pi-Neustart.
-4. **Google-Cooldown-Dauer:** webaio nutzt 1 min bei Threshold 6; Vorschlag hier 10 min bei Threshold 6 (unser Google-Lauf ist teuer) — Tuning-Konstante.
-5. **DDG/Bing-Pagination** bewusst out of scope (nur Google `?start=`).
-6. **Fallback-Default:** `fallback: true` wenn google konfiguriert — kippt den bisher harten Wurf-Pfad in ein Teilergebnis; wer den harten Wurf will, setzt `fallback: false` (Vergleichsläufe/Tests).
+### Open questions / notes for the orchestrator
+1. **Write the file:** the role was read-only — `docs/plan-r6-r8.md` must be generated from this report (s2 step or orchestrator).
+2. **`pages` default:** opt-in (1) chosen instead of auto at numResults>10 (deadline risk); alternative: auto-2 at numResults>10 with a budget gate.
+3. **Health persistence:** `.cache/engine-health.json` across process restarts (proposal); in-memory-only would be cheaper but loses the cooldowns on every Pi restart.
+4. **Google cooldown duration:** webaio uses 1 min at threshold 6; proposal here is 10 min at threshold 6 (our Google run is expensive) — tuning constant.
+5. **DDG/Bing pagination** deliberately out of scope (only Google `?start=`).
+6. **Fallback default:** `fallback: true` when google is configured — flips the previous hard run path into a partial result; whoever wants the hard run sets `fallback: false` (comparison runs/tests).
 
-## Orchestrator-Entscheidungen (2026-12-21)
+## Orchestrator decisions (2026-12-21)
 
-1. **Plan-Datei:** erledigt (diese Datei).
-2. **`pages`-Default:** 1 (opt-in) — wie geplant; promptGuideline „pages: 2 wenn numResults > 10".
-3. **Health-Persistenz:** ja, `.cache/engine-health.json` (Schreib-through, Lazy-Load).
-4. **Google-Cooldown:** 10 min @ Threshold 6 (Tuning-Konstanten in `health.ts`).
-5. **DDG/Bing-Pagination:** out of scope (nur Google `?start=`).
-6. **`fallback`-Default:** `true`, wenn google konfiguriert; `fallback: false` = bisheriger harter Wurf-Pfad.
+1. **Plan file:** done (this file).
+2. **`pages` default:** 1 (opt-in) — as planned; promptGuideline "pages: 2 when numResults > 10".
+3. **Health persistence:** yes, `.cache/engine-health.json` (write-through, lazy-load).
+4. **Google cooldown:** 10 min @ threshold 6 (tuning constants in `health.ts`).
+5. **DDG/Bing pagination:** out of scope (only Google `?start=`).
+6. **`fallback` default:** `true` when google is configured; `fallback: false` = the previous hard run path.
 
-Reihenfolge: s2 = R6 → s3 = R8a (health + provider + Fallback) → s4 = R8b (consensus + Extension-Parameter `pages`/`ranking`/`fallback`).
+Order: s2 = R6 → s3 = R8a (health + provider + fallback) → s4 = R8b (consensus + extension parameters `pages`/`ranking`/`fallback`).
