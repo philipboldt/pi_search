@@ -1,275 +1,278 @@
-# Plan: Refactoring v2 (Struktur nach R1–R7 / D1–D3 / Q1–Q3)
+# Plan: Refactoring v2 (Structure per R1–R7 / D1–D3 / Q1–Q3)
 
-> **Status (Abschluss, 2026-12-18): V1–V8 erledigt, gemergt nach `master`.**
-> Branch `refactor/v2-status` per Fast-Forward gemergt (`53ab688`),
-> Abschluss-Smoke grün (Vollgate 130/130, Extension-Boot ohne Fehler,
-> Live-Google „Volleyball“ ok, DDG-Parität ok, Cache-Readback ok — Belege:
+> **Status (completion, 2026-12-18): V1–V8 done, merged into `master`.**
+> Branch `refactor/v2-status` merged via fast-forward (`53ab688`),
+> closing smoke green (full gate 130/130, extension boot without errors,
+> live Google „Volleyball" ok, DDG parity ok, cache readback ok — evidence:
 > `test-artifacts/v8-smoke/`).
 
-**Stand:** 2026-12-18 (V8). Alle Gates grün: lint ✅, typecheck ✅ (beide
-Projects), 130/130 Tests ✅, `test:offline` ✅, Live-Smoke ✅.
-Vorheriger Plan: `docs/archive/plan-refactoring.md` (R1–R7, erledigt). Dieser Plan ist die
-Folge-Arbeit: die D-Q-Features haben wieder Struktur-Schulden hinterlassen.
+**Status:** 2026-12-18 (V8). All gates green: lint ✅, typecheck ✅ (both
+projects), 130/130 tests ✅, `test:offline` ✅, live smoke ✅.
+Previous plan: `docs/archive/plan-refactoring.md` (R1–R7, done). This plan is the
+follow-up work: the D-Q features left structural debt behind again.
 
-**Methodik wie gehabt:** ein Agent pro Schritt (`tools/agent-prompts/S<n>.md`
-via `tools/run-agent.sh`), Gate `npm run check` nach jedem Schritt, Commit vom
-Orchestrator. Öffentliche API (`googleSearch()`, `SearchResponse`, Tool-
-Verhalten) bleibt durchgehend unverändert — bis S4 bewusst (da: Re-Exports).
+**Methodology as before:** one agent per step (`tools/agent-prompts/S<n>.md`
+via `tools/run-agent.sh`), gate `npm run check` after each step, commit from
+the orchestrator. Public API (`googleSearch()`, `SearchResponse`, tool
+behavior) stays unchanged throughout — except deliberately at S4 (there:
+re-exports).
 
 ---
 
-## Ist-Analyse (Belege)
+## Current-state analysis (evidence)
 
-1. **Q2-Status-Semantik ist dreifach kodiert:**
+1. **Q2 status semantics are coded three times:**
    `GOTO_DEFERRED_NOTE_RE`/`classifyStatus()` in `src/engines.ts:116-122`,
    `DEFERRED_INFO_NOTE_RE`/`statusLevelFromNotes()` in `src/persist.ts:240-249`
-   (Kommentar: „Spiegelt classifyStatus()") und `smoothCacheHitStatus/
-   smoothCacheHitEngines` + `classifyStatus`-Wrapper in `src/search.ts:53-110`.
-   Drei Kopien derselben Regel + derselben Regex.
-2. **search.ts ist wieder angewachsen (701 Zeilen)** — nach R3-Ziel <300.
-   Enthält heute zusätzlich: Cache-Hit-Glättung (3 Funktionen), Q2-Phase-1-
-   Scope-Logik, `mapParsedResults`, `assembleResults`-Note-Rechnung, 4
-   Kompatibilitäts-Re-Exports (`registerShutdownHooks`,
+   (comment: „Spiegelt classifyStatus()") and `smoothCacheHitStatus/
+   smoothCacheHitEngines` + `classifyStatus` wrapper in `src/search.ts:53-110`.
+   Three copies of the same rule + the same regex.
+2. **search.ts has grown again (701 lines)** — against the R3 target <300.
+   It also contains today: cache-hit smoothing (3 functions), Q2 phase-1
+   scope logic, `mapParsedResults`, `assembleResults` note computation, 4
+   compatibility re-exports (`registerShutdownHooks`,
    `waitForDeferredResolutions`, `getDeferredStats`, `GOTO_DEFERRED_NOTE_RE`)
-   plus `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` für Konstanten-Tests.
-3. **`.pi/extensions/pi-search.ts` (475 Zeilen) ist totalsemblich:**
-   liegt außerhalb des tsconfig-Programms (eslint: nur syntaktisches
-   `recommended`; `tsconfig.extension.json` existiert, wird aber von KEINEM
-   Script/Config referenziert). `typebox`/`type` ist nicht mal in
-   package.json — nur via Pi's node_modulesauflösung. Schema, `/psearch`-
-   Flagparser und Render-Logik sind dorthandgeschrieben; `structuredContent`
-   geht durch 2× `as unknown as JsonValue`.
-4. **Duplikate im Browser-Rand:** `src/broker.ts` hat eigenes `sleep()`
-   (216), `src/duckduckgo.ts` hat eigenes `raceAbort()` + step/aborted-
-   Muster (118-233), `src/resolveGoto.ts` hat eigenes `sleep()` (371) +
-   `mapLimit()` (350). `src/browser.ts:15` re-exportiert `brokerWasCold`
-   aus `state.ts` (Indirektionsschicht).
-5. **Zwei DOM-Evaluate-Kernel-Pfade** mit unterschiedlichen Konventionen:
-   `parser.ts` scrubbt tsx-`__name`-Helper (Regex am String), `parserDom.ts`
-   scrubbt zusätzlich selbst (`stripTranspilerNameHelpers`), `ddgDom.ts`
-   verlässt sich auf saubere Serialisierung. `evaluateDom.d.ts` ist eine
-   manuelle Ambient-Brücke, weil `lib` nur ES2024 ist.
-6. **Doku-Drift:** Root hat `README.md` (22 KB) + `project.md` (43 KB) +
-   `next.md` + 6 `plan-*.md`; `next.md` referenziert `parserDom.js` (seit R4
-   `.ts`), `plan.md` (existiert nicht mehr) und veraltete Branch-Stände.
-   `tools/agent-prompts/` hat 36Briefs erledigter Pläne (S/D/L/H/Q/R).
-7. **Kleinigkeiten:** `browser.ts` exports `withBrowserLock` nur noch für
-   `aiSearch.ts` (Rest ist Page-pro-Suche); `GOTO_NOTE_RE` (persist) und
+   plus `NUM_RESULTS_MAX`/`GOTO_PHASE1_CAP_MS` for constant tests.
+3. **`.pi/extensions/pi-search.ts` (475 lines) is a total black box:**
+   sits outside the tsconfig program (eslint: only syntactic
+   `recommended`; `tsconfig.extension.json` exists but is referenced by NO
+   script/config). `typebox`/`type` isn't even in package.json — only via
+   Pi's node_modules resolution. Schema, `/psearch` flag parser, and render
+   logic are hand-written; `structuredContent` goes through 2×
+   `as unknown as JsonValue`.
+4. **Duplicates at the browser boundary:** `src/broker.ts` has its own
+   `sleep()` (216), `src/duckduckgo.ts` has its own `raceAbort()` + step/
+   aborted pattern (118-233), `src/resolveGoto.ts` has its own `sleep()`
+   (371) + `mapLimit()` (350). `src/browser.ts:15` re-exports
+   `brokerWasCold` from `state.ts` (indirection layer).
+5. **Two DOM-evaluate kernel paths** with different conventions:
+   `parser.ts` scrubs the tsx `__name` helper (regex on the string),
+   `parserDom.ts` additionally scrubs it itself (`stripTranspilerNameHelpers`),
+   `ddgDom.ts` relies on clean serialization. `evaluateDom.d.ts` is a
+   manual ambient bridge because `lib` is only ES2024.
+6. **Doc drift:** the root has `README.md` (22 KB) + `project.md` (43 KB) +
+   `next.md` + 6 `plan-*.md`; `next.md` references `parserDom.js` (`.ts`
+   since R4), `plan.md` (no longer exists) and stale branch states.
+   `tools/agent-prompts/` holds 36 briefs of completed plans (S/D/L/H/Q/R).
+7. **Small stuff:** `browser.ts` exports `withBrowserLock` only for
+   `aiSearch.ts` (the rest is page-per-search); `GOTO_NOTE_RE` (persist) and
    `DEFERRED_INFO_NOTE_RE` (persist) + `GOTO_DEFERRED_NOTE_RE` (engines)
-   sind sich überlappende Regex-Familien; `tools/validate-bundesliga.ts`
-   (347 Zeilen) und `tools/bench-latency.ts` (238) importieren beide
-   Kompatibilitäts-Re-Exports aus search.ts.
+   are overlapping regex families; `tools/validate-bundesliga.ts`
+   (347 lines) and `tools/bench-latency.ts` (238) both import the
+   compatibility re-exports from search.ts.
 
 ---
 
-## Ziel-Architektur (Soll)
+## Target architecture (should)
 
 ```
 src/
-  status.ts      NEU (S1): SSOT der Status-Semantik —
+  status.ts      NEW (S1): SSOT of the status semantics —
                  GOTO_DEFERRED_NOTE_RE, classifyStatus(),
-                 smoothStatus()/smoothEngines(), Note-Builder
+                 smoothStatus()/smoothEngines(), note builders
                  (deferredNote(n), unresolvedGotoNote(n), droppedNote(n),
                  canaryDriftNote(engine), deadlineCutNote(phase))
-  engines.ts     classifyStatus + Regex → status.ts (Re-Export oder Move)
-  persist.ts     statusLevelFromNotes + eigene Regex → status.ts
-  search.ts      < 450 Zeilen: Orchestrator + Engine-Runner; Kompat-
-                 Re-Exports wandern zu src/lifecycle.ts (S4)
-  lifecycle.ts   NEU (S4): registerShutdownHooks/
-                 waitForDeferredResolutions/getDeferredStats — Import-
-                 quelle für tools/* + test/*; search.ts verweist dorthin
-  browser.ts     brokerWasCold-Re-Export raus (Direktimport aus state.ts)
-  runtime.ts     NEU (S5): sleep(), raceAbort(), abortedError(), step()-
-                 Factory (onProgress+signal) — browser-/playwright-frei
-  domKernel.ts   NEU (S6): __name-Scrub einmal dort (parser.ts +
-                 parserDom.ts-convention), evaluateDom.d.ts-Brücke
-                 dokumentiert oder durch lib.dom-Aliasse im Kernel-Scope
-                 ersetzt (Agent wählt, kein lib-Split)
+  engines.ts     classifyStatus + regex → status.ts (re-export or move)
+  persist.ts     statusLevelFromNotes + own regex → status.ts
+  search.ts      < 450 lines: orchestrator + engine runner; compat-
+                 re-exports move to src/lifecycle.ts (S4)
+  lifecycle.ts   NEW (S4): registerShutdownHooks/
+                 waitForDeferredResolutions/getDeferredStats — import
+                 source for tools/* + test/*; search.ts points there
+  browser.ts     brokerWasCold re-export out (direct import from state.ts)
+  runtime.ts     NEW (S5): sleep(), raceAbort(), abortedError(), step()
+                 factory (onProgress+signal) — browser/playwright-free
+  domKernel.ts   NEW (S6): __name scrub once there (parser.ts +
+                 parserDom.ts convention), evaluateDom.d.ts bridge
+                 documented or replaced by lib.dom aliases in the kernel
+                 scope (agent chooses, no lib split)
 .pi/extensions/
-  pi-search.ts   dünne Schicht: Pi-API-Verdrahtung + renderCall/
+  pi-search.ts   thin layer: Pi-API wiring + renderCall/
                      renderResult
-  schemas.ts         NEU (S4): TypeBox-Schemas + /psearch-Flagparser,
-                     aus types.ts abgeleitet (Dokumentation der Parität)
-tsconfig.extension.json   in `npm run typecheck` verdrahtet:
+  schemas.ts         NEW (S4): TypeBox schemas + /psearch flag parser,
+                     derived from types.ts (documentation of the parity)
+tsconfig.extension.json   wired into `npm run typecheck`:
                           tsc --noEmit -p tsconfig.json -p tsconfig.extension.json
-                         (bzw. tsc --build mit zwei Projekt-Referenzen)
-eslint               .pi/extensions: projectService-fähig machen, sobald
-                     im Extension-Programm (S4-Gate)
-Doku (S7)          next.md + 5 plan-*.md → docs/archive/, README/
-                   project.md-Querverweise korrigieren, agent-prompts/
-                   archivieren (tools/agent-prompts/archive/)
+                         (or tsc --build with two project references)
+eslint               .pi/extensions: make projectService-capable, once
+                     in the extension program (S4 gate)
+docs (S7)            next.md + 5 plan-*.md → docs/archive/, fix README/
+                     project.md cross-references, archive agent-prompts/
+                     (tools/agent-prompts/archive/)
 ```
 
-**Invarianten (jeder Schritt):**
-- Öffentliche API + `SearchResponse`-JSON-Form unverändert (Cache-Snapshots
-  bleiben lesbar — keine Feld-Änderung, nur Code-Umzug).
-- parserDom/ddgDom bleiben page.evaluate-serialisierbar (erasable Syntax).
-- `npm run check` (+ ab S4: Extension-Typecheck) grün NACH jedem Schritt.
-- Ein Live-Smoke (`npm run test:live "Volleyball"`) nur am Ende (S8) oder
-  nach S4/S6 — nicht pro Schritt (Google-Verbrauch).
+**Invariants (every step):**
+- Public API + `SearchResponse` JSON shape unchanged (cache snapshots stay
+  readable — no field change, only code moves).
+- parserDom/ddgDom stay page.evaluate-serializable (erasable syntax).
+- `npm run check` (+ from S4 on: extension typecheck) green AFTER each step.
+- One live smoke (`npm run test:live "Volleyball"`) only at the end (S8) or
+  after S4/S6 — not per step (Google consumption).
 
 ---
 
-## Schritt S1 — Status-Semantik zentral (`src/status.ts`)
+## Step S1 — Status semantics centralized (`src/status.ts`)
 
-**Aufwand: klein · Risiko: niedrig · Testbar: unit (browserfrei)**
+**Effort: small · Risk: low · Testable: unit (browser-free)**
 
-- NEU `src/status.ts`:
-  - `GOTO_DEFERRED_NOTE_RE` (eine Quelle; engines.ts re-exportiert oder
-    Import umstellen),
-  - `classifyStatus(notes)` (Logik wandert von engines.ts),
-  - `smoothStatus(status)` / `smoothEngines(engines)` (aus search.ts),
-  - Note-Builder-Funktionen für die in search.ts/duckduckgo.ts verstreuten
-    String-Templates (deferred/unresolved/dropped/canary-drift/deadline-cut)
-    — die Regex-Familie hat genau diese Erzeuger.
-- `engines.ts` importiert `classifyStatus` aus status.ts (Re-Export aus
-  engines.ts bleibt, solange Tests/importieren — oder Tests umstellen).
-- `persist.ts`: `statusLevelFromNotes` + `DEFERRED_INFO_NOTE_RE` +
-  `GOTO_NOTE_RE`-Verwendung auf status.ts umstellen.
+- NEW `src/status.ts`:
+  - `GOTO_DEFERRED_NOTE_RE` (single source; engines.ts re-exports or
+    switches its import),
+  - `classifyStatus(notes)` (logic moves from engines.ts),
+  - `smoothStatus(status)` / `smoothEngines(engines)` (from search.ts),
+  - note-builder functions for the string templates scattered across
+    search.ts/duckduckgo.ts (deferred/unresolved/dropped/canary-drift/
+    deadline-cut) — the regex family has exactly these producers.
+- `engines.ts` imports `classifyStatus` from status.ts (re-export from
+  engines.ts stays as long as tests/importers rely on it — or switch the
+  tests).
+- `persist.ts`: switch `statusLevelFromNotes` + `DEFERRED_INFO_NOTE_RE` +
+  `GOTO_NOTE_RE` usage to status.ts.
 - `search.ts`: `classifyStatus/smoothCacheHitStatus/smoothCacheHitEngines`
-  → status.ts (search.ts hält die Response-Form, aber nutzt die SSOT).
-- Tests: `test/status.test.ts` — Regex-Matching (Singular/Plural),
-  deferred-only → "ok", gemischte Notes → "degraded", Glättung von
-  top-level + Sektionen, unbekannte Notes durchgehen.
-- Gate: `npm run check` + Commit.
+  → status.ts (search.ts keeps the response shape but uses the SSOT).
+- Tests: `test/status.test.ts` — regex matching (singular/plural),
+  deferred-only → "ok", mixed notes → "degraded", smoothing of top-level +
+  sections, unknown notes pass through.
+- Gate: `npm run check` + commit.
 
-## Schritt S2 — search.ts: Note-Rechnung + Cache-Hit herausziehen
+## Step S2 — search.ts: extract note computation + cache hit
 
-**Aufwand: mittel · Risiko: niedrig**
+**Effort: medium · Risk: low**
 
-- `assembleResults()`-Note-Block (cutPhase/gotoFailed/deferred/dropped/
-  canary/0-Treffer) → `src/status.ts`-Nutzer bzw. eigene Funktion
-  `buildRunNotes(...)` in einem browserfreien Modul (Tests ohne Browser).
-- Cache-Hit-Pfad aus `googleSearch()` → eigene Funktion
-  `cacheHitResponse(cached, numResults, tracker)` (in search.ts oder
-  persist-seitig — Agent prüft Import-Richtung persist↔status).
-- Ziel: `googleSearch()` liest sich wie die Doku im Kopf (cache → connect →
-  warmup → orchestrate → snapshot), < 550 Zeilen gesamt.
-- Tests: buildRunNotes-Tabellenfall (jede Note einzeln + Kombis), Cache-
-  Hit-Slice/Glättung (bestehende q2-deferred-honesty-Tests laufen weiter).
-- Gate: `npm run check` + Commit.
+- `assembleResults()` note block (cutPhase/gotoFailed/deferred/dropped/
+  canary/0-results) → `src/status.ts` consumer or its own function
+  `buildRunNotes(...)` in a browser-free module (tests without browser).
+- Cache-hit path out of `googleSearch()` → own function
+  `cacheHitResponse(cached, numResults, tracker)` (in search.ts or on the
+  persist side — agent checks the import direction persist↔status).
+- Goal: `googleSearch()` reads like the documentation in your head
+  (cache → connect → warmup → orchestrate → snapshot), < 550 lines total.
+- Tests: buildRunNotes table cases (each note individually + combos),
+  cache-hit slice/smoothing (the existing q2-deferred-honesty tests keep
+  running).
+- Gate: `npm run check` + commit.
 
-## Schritt S3 — `mapParsedResults` + Goto-Phase-1 nach `goto.ts`
+## Step S3 — `mapParsedResults` + goto phase 1 into `goto.ts`
 
-**Aufwand: mittel · Risiko: niedrig**
+**Effort: medium · Risk: low**
 
-- NEU `src/goto.ts` (oder Umbenennung eines Unterbringungs-Kandidaten):
-  `mapParsedResults()` (Q1, aus search.ts), `phase1CandidateHrefs()` (Q2),
-  `GOTO_PHASE1_CAP_MS`, `NUM_RESULTS_MAX` und die gotoPhase-Orchestrierung
-  aus `search.ts` (Suche nach Phase-1-Scope + abortedGotoPending-
-  Zusammenführung ist eigenständiges Fachwissen, kein Orchestrierungs-Flow).
-- `search.ts` ruft `resolveGotoPhase(run, parsed)` auf.
+- NEW `src/goto.ts` (or renaming one of the accommodation candidates):
+  `mapParsedResults()` (Q1, from search.ts), `phase1CandidateHrefs()` (Q2),
+  `GOTO_PHASE1_CAP_MS`, `NUM_RESULTS_MAX` and the gotoPhase orchestration
+  from `search.ts` (searching for phase-1 scope + merging
+  abortedGotoPending is self-contained domain knowledge, not an
+  orchestration flow).
+- `search.ts` calls `resolveGotoPhase(run, parsed)`.
 - Tests: `test/search-quality.test.ts` + `q2-deferred-honesty.test.ts`
-  importieren von goto.ts (Re-Export aus search.ts optional ein Schritt
-  lang, dann raus).
-- Gate: `npm run check` + Commit.
+  import from goto.ts (re-export from search.ts optional for one step,
+  then out).
+- Gate: `npm run check` + commit.
 
-## Schritt S4 — Extension typisieren + Kompat-Re-Exports auflösen
+## Step S4 — Type the extension + resolve the compat re-exports
 
-**Aufwand: mittel-groß · Risiko: mittel (einziger Schritt mit Extension-
-LaufzeitBezug — Pi muss die Extension weiter laden; kein Copying, Pfad-
-Installation bleibt)**
+**Effort: medium-large · Risk: medium (the only step with extension
+runtime relevance — Pi must keep loading the extension; no copying, path
+installation stays)**
 
-- `tools/install-extension.ts` bleibt wie-is (Pfadeinstieg, kein Drift).
-- NEU `.pi/extensions/schemas.ts`: TypeBox-Schemas + `parseGsearchArgs()`
-  (Flagparser) aus pi-search.ts heraus; pi-search.ts wird
-  Verdrahtungs-Schicht (Tools/Commands/Renderer).
-- Typecheck-Lücke schließen: `tsconfig.extension.json` aktiv verdrahten —
-  `typecheck`-Script läuft beide Projekte
+- `tools/install-extension.ts` stays as-is (path-based install, no drift).
+- NEW `.pi/extensions/schemas.ts`: TypeBox schemas + `parseGsearchArgs()`
+  (flag parser) out of pi-search.ts; pi-search.ts becomes the wiring layer
+  (tools/commands/renderer).
+- Close the typecheck gap: wire `tsconfig.extension.json` in actively — the
+  `typecheck` script runs both projects
   (`tsc --noEmit && tsc --noEmit -p tsconfig.extension.json`).
-  `typebox` + Pi-Pakete als devDependencies in package.json (jetzt implizit
-  über Pi's node_modules — fragile Auflösung).
-- ESLint: `.pi/extensions`-Block auf projectService-Fähigkeit heben, sobald
-  das Programm steht (dann verschwindet der „file not found in project"-
-  Kompromiss aus dem Config-Kommentar).
-- Kompat-Re-Exports aus search.ts nach `src/lifecycle.ts`:
+  `typebox` + Pi packages as devDependencies in package.json (currently
+  implicit via Pi's node_modules — fragile resolution).
+- ESLint: raise the `.pi/extensions` block to projectService capability,
+  once the program exists (then the „file not found in project" compromise
+  disappears from the config comment).
+- Compat re-exports from search.ts into `src/lifecycle.ts`:
   `registerShutdownHooks`, `waitForDeferredResolutions`,
-  `getDeferredStats`; Importstellen in `tools/*` (bench-latency,
-  test-ddg-parallel, validate-bundesliga) und `test/live.ts`,
-  `test/state.test.ts` umstellen. Re-Export in search.ts kann in diesem
-  Schritt entfallen (Konsumanten sind alle im Repo).
-- `browser.ts`-Re-Export `brokerWasCold` (Zeile 15) raus → Direktimport
-  aus `state.ts` in search.ts/aiSearch.ts.
-- Smoke: Pi-Start mit installierter Extension + ein Tool-Call
-  (manuell oder `test:live`), damit die Extension-Pflicht-Ladephosen
-  abgedeckt sind.
-- Gate: `npm run check` (beide tsconfigs) + Commit.
+  `getDeferredStats`; switch the import sites in `tools/*` (bench-latency,
+  test-ddg-parallel, validate-bundesliga) and `test/live.ts`,
+  `test/state.test.ts`. The re-export in search.ts can go away in this
+  step (all consumers are in the repo).
+- `browser.ts` re-export `brokerWasCold` (line 15) out → direct import
+  from `state.ts` in search.ts/aiSearch.ts.
+- Smoke: Pi start with the installed extension + one tool call
+  (manually or `test:live`), so the extension must-load path is covered.
+- Gate: `npm run check` (both tsconfigs) + commit.
 
-## Schritt S5 — Browser-Rand-Duplikate (`src/runtime.ts`)
+## Step S5 — Browser-boundary duplicates (`src/runtime.ts`)
 
-**Aufwand: klein · Risiko: niedrig**
+**Effort: small · Risk: low**
 
-- NEU `src/runtime.ts`: `sleep(ms, signal?)`, `raceAbort(promise, signal?)`,
-  `abortedError()`/step-Factory (`makeStep(options)` → die in search.ts,
-  aiSearch.ts, duckduckgo.ts dreifach existierende
-  onProgress+signal-Prüfung).
-- `broker.ts`/`resolveGoto.ts`-`sleep()` und `duckduckgo.ts`-`raceAbort()`
-  darauf umgestellt; step-Closure in den drei Orchestrierungen vereinheitlicht.
-- Tests: sleep-Abort, raceAbort-Abbruch, step-Abbruch (unit, browserfrei).
-- Gate: `npm run check` + Commit.
+- NEW `src/runtime.ts`: `sleep(ms, signal?)`, `raceAbort(promise, signal?)`,
+  `abortedError()`/step factory (`makeStep(options)` → the onProgress+signal
+  check that exists three times in search.ts, aiSearch.ts, duckduckgo.ts).
+- Switch `broker.ts`/`resolveGoto.ts` `sleep()` and `duckduckgo.ts`
+  `raceAbort()` to it; unify the step closure across the three
+  orchestrations.
+- Tests: sleep abort, raceAbort abort, step abort (unit, browser-free).
+- Gate: `npm run check` + commit.
 
-## Schritt S6 — DOM-Evaluate-Kernel-Konventionen
+## Step S6 — DOM-evaluate kernel conventions
 
-**Aufwand: klein-mittel · Risiko: mittel (Serialisierung ist live-
-sensible — zuerst `npm run test:offline`)**
+**Effort: small-medium · Risk: medium (serialization is live-
+sensitive — run `npm run test:offline` first)**
 
-- Agent entscheidet zwischen zwei Optionen (keine lib-Splittei ohne Grund):
-  - **A (konservativ):** `__name`-Scrub einmal in `domKernel.ts`
-    (parser.ts + parserDom.ts rufen denselben Helper auf;
-    stripTranspilerNameHelpers-Dopplung weg), `evaluateDom.d.ts` bleibt,
-    Kopf-Kommentar dokumentiert die Brücken-Verantwortung.
-  - **B (schöner):** Kernel-Scope bekommt eigene schmale DOM-Typen wie
-    parserDom.ts (elementLike/TextLike) — `evaluateDom.d.ts` fällt weg.
-- `parserDom.ts`/`ddgDom.ts`: gemeinsame Konvention im Kopf-Kommentar
-  (erasable-only, keine Module-Scope-Konstanten, ein Kernel-Export pro
-  Engine), kein Refactor der Selektor-Logik (die ist Fachwissen).
-- Gate: `npm run check` + `npm run test:offline` + Commit.
+- Agent decides between two options (no lib split without reason):
+  - **A (conservative):** `__name` scrub once in `domKernel.ts`
+    (parser.ts + parserDom.ts call the same helper; drop the
+    stripTranspilerNameHelpers duplication), `evaluateDom.d.ts` stays,
+    header comment documents the bridge responsibility.
+  - **B (prettier):** kernel scope gets its own narrow DOM types like
+    parserDom.ts (elementLike/TextLike) — `evaluateDom.d.ts` goes away.
+- `parserDom.ts`/`ddgDom.ts`: shared convention in the header comment
+  (erasable-only, no module-scope constants, one kernel export per
+  engine), no refactor of the selector logic (that is domain knowledge).
+- Gate: `npm run check` + `npm run test:offline` + commit.
 
-## Schritt S7 — Doku-Triage
+## Step S7 — Doc triage
 
-**Aufwand: klein · Risiko: none**
+**Effort: small · Risk: none**
 
-- `next.md` + `plan.md`-Referenzen + `plan-refactoring.md`,
+- `next.md` + `plan.md` references + `plan-refactoring.md`,
   `plan-latency.md`, `plan-headless.md`, `plan-ddg-parallel.md`,
-  `plan-search-quality.md` → `docs/archive/` (Historie, Header-Vermerk
-  „erledigt, archiviert"). `next.md` bleibt als lebende Datei (nur die
-  offenen Punkte: R6-Pagination, R8-Fallback-Provider, CI-Kette,
-  KI-Summary-Flakiness, A1-Cold-Start).
-- Drift-Fixes: `parserDom.js` → `.ts`-Erwähnungen, `plan.md`-Tote
-  Referenzen, README-Architekturbaum gegen den Ist-Stand prüfen
-  (search.ts-Zeilenangabe, lifecycle.ts, status.ts).
-- `tools/agent-prompts/` (36 Briefe) → `tools/agent-prompts/archive/`.
-- Gate: `npm run check` + Commit.
+  `plan-search-quality.md` → `docs/archive/` (history, header note
+  „done, archived"). `next.md` stays as the living document (only the open
+  items: R6 pagination, R8 fallback provider, CI chain, AI-summary
+  flakiness, A1 cold start).
+- Drift fixes: `parserDom.js` → `.ts` mentions, dead `plan.md` references,
+  check the README architecture tree against the actual state
+  (search.ts line count, lifecycle.ts, status.ts).
+- `tools/agent-prompts/` (36 briefs) → `tools/agent-prompts/archive/`.
+- Gate: `npm run check` + commit.
 
-## Abschluss (S8)
+## Closing (S8)
 
 ```
-npm run check                    # finales Gate (inkl. Extension-Typecheck)
-npm run test:offline             # Parser gegen Snapshots
-npm run test:live Volleyball     # ECHTE Websuche: Treffer + AI-Summary
-npm run test:live "Bosch News" engines+ddg   # Engine-Parität (manuell)
+npm run check                    # final gate (incl. extension typecheck)
+npm run test:offline             # parser against snapshots
+npm run test:live Volleyball     # REAL web search: results + AI summary
+npm run test:live "Bosch News" engines+ddg   # engine parity (manual)
 ```
-Erwartung: `status.level: "ok"`, deferred-Notes korrekt klassifiziert,
-Cache-Hit glättet, Extension lädt in Pi, kein Re-Export mehr aus search.ts.
+Expectation: `status.level: "ok"`, deferred notes classified correctly,
+cache hit smooths, extension loads in Pi, no more re-export from search.ts.
 
 ---
 
-## Reihenfolge-Begründung
+## Ordering rationale
 
-- **S1 zuerst:** dreifache Regex/Klassifizierung ist der akute Drift-
-  Kandidat (Q2-Notes-Text wurde schon einmal in drei Dateien geschrieben).
-- **S2–S3 vor S4:** Re-Export-Auflösung ist am saubersten, wenn search.ts
-  vorher schon entschlackt ist.
-- **S4 ist der größte** (einziger mit Extension-Runtime) — deshalb nach
-  den reinen src-Schritten, isoliert rollbackbar.
-- **S5–S7** sind beliebig verschiebbar/parallelisierbar.
+- **S1 first:** the triple regex/classification is the acute drift candidate
+  (the Q2 note text was already written once in three files).
+- **S2–S3 before S4:** resolving the re-exports is cleanest when search.ts
+  has already been decluttered.
+- **S4 is the largest** (the only one with extension runtime) — therefore
+  after the pure src steps, isolated and rollbackable.
+- **S5–S7** are arbitrarily shiftable/parallelizable.
 
-## Nicht-Ziele (bewusst draußen)
+## Non-goals (deliberately out)
 
-- Selektor-/Parser-Logik-Refactor (Fachwissen, offline gedeckt) — nur S6.
-- `search.ts`-Split in „Pipeline-Klassen" — die Phasen-Funktionen sind
-  bereits benannt und klein; OO-Umbau wäre Kosmetik.
-- Neue Features (R6-Pagination, R8-Provider-Interface) — das ist
-  Funktions-Arbeit, siehe `next.md`-Backlog; S4 (schemas.ts) bereitet sie
-  teilweise vor.
-- CI-Kette bleibt offen (eigener Punkt in next.md).
+- Selector/parser logic refactor (domain knowledge, covered offline) —
+  only S6.
+- `search.ts` split into „pipeline classes" — the phase functions are
+  already named and small; an OO rebuild would be cosmetic.
+- New features (R6 pagination, R8 provider interface) — that is feature
+  work, see the `next.md` backlog; S4 (schemas.ts) partly prepares it.
+- CI chain stays open (its own item in next.md).

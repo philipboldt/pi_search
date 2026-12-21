@@ -1,40 +1,40 @@
-# NEXT — Offene Punkte
+# NEXT — Open Items
 
-**Stand:** 2026-12-21, `master` (R6 Pagination, R8 SearchProvider/Fallback/
-Consensus/Engine-Health-Cooldowns, CI-Kette und **Bing-Filler-Reparatur**
-erledigt — `npm run check` grün, 230/230 Tests;
-Pläne: `docs/archive/plan-r6-r8.md` + `docs/archive/plan-bing-repair.md`).
+**Status:** 2026-12-21, `master` (R6 Pagination, R8 SearchProvider/Fallback/
+Consensus/Engine-Health-Cooldowns, CI chain and **Bing filler repair**
+done — `npm run check` green, 230/230 tests;
+plans: `docs/archive/plan-r6-r8.md` + `docs/archive/plan-bing-repair.md`).
 
-Lebende Datei — nur **offene** Punkte. Erledigte Pläne, Agent-Briefe und die
-früheren Status-Updates der lebenden Datei:
+Living document — only **open** items. Completed plans, agent briefs, and the
+earlier status updates of the living document:
 
-- **Historie der Pläne:** [`docs/archive/`](docs/archive/) — `plan-refactoring.md`
+- **History of the plans:** [`docs/archive/`](docs/archive/) — `plan-refactoring.md`
   (R1–R7), `plan-latency.md` (L1–L8), `plan-headless.md` (H1–H4),
   `plan-ddg-parallel.md` (D1–D3), `plan-search-quality.md` (Q1–Q3),
-  `plan-bing-ddg-ai.md` (A0–B2: Bing als dritte Engine + DDG-AI-Suche),
+  `plan-bing-ddg-ai.md` (A0–B2: Bing as third engine + DDG AI search),
   `plan-r6-r8.md` (R6 Pagination + R8 Provider/Fallback/Consensus/Cooldowns),
-  `plan-bing-repair.md` (Bing-Filler-SERPs: Diagnose → Quality-Guard →
-  qs=ns-Retry),
-  `next-2026-12.md` (vollständiger Vorgänger-Stand dieser Datei mit allen
-  Status-Updates S/L/H)
-- **Ergebnis-Doku:** [`project.md`](project.md) (Architektur, Problemchronik,
-  Backlog-Tabelle R1–R8 in §11) + [`README.md`](README.md) (Betrieb)
-- **Letzter Plan:** [`plan-bing-repair.md`](docs/archive/plan-bing-repair.md)
-  (Bing-Filler erledigt: Guard `src/serp-quality.ts` + qs=ns-Retry in
-  `src/bing.ts`), Agent-Briefe in `tools/agent-prompts/archive/`
+  `plan-bing-repair.md` (Bing filler SERPs: diagnosis → quality guard →
+  qs=ns retry),
+  `next-2026-12.md` (complete predecessor state of this file with all
+  status updates S/L/H)
+- **Results documentation:** [`project.md`](project.md) (architecture, issue
+  chronology, backlog table R1–R8 in §11) + [`README.md`](README.md) (operations)
+- **Last plan:** [`plan-bing-repair.md`](docs/archive/plan-bing-repair.md)
+  (Bing filler done: guard `src/serp-quality.ts` + qs=ns retry in
+  `src/bing.ts`), agent briefs in `tools/agent-prompts/archive/`
 
 ---
 
-## Offene Punkte
+## Open Items
 
-| # | Punkt | Aufwand | Kontext |
+| # | Item | Effort | Context |
 |---|---|---|---|
-| AI-Flaky | **KI-Summary-Panel-Detektion flaky** (Beobachtung S9: 1/3 — Panel-Vorhandensein schwankt); Kandidat für R5/Canary-Schärfung | klein | Historie `docs/archive/next-2026-12.md` §7 |
-| A1 | **Cold-Start-Lock-Contention** (L7-Einzelfund: Cold-Samples 2/3 warteten 11–13,6 s auf `connect`, weil Deferred-Hintergrundjobs aus Sample 1 den Browser zu halten schienen) — Backlog-Kandidat, keine Zielwert-Verletzung | klein | Historie `docs/archive/next-2026-12.md` §7 |
-| B1-UA | **Broker-Default-UA ist headless** (`HeadlessChrome/…`): s1-Diagnose zeigte, dass Bing-`ERR_CONNECTION_CLOSED`-Drops unter headed-Betrieb messbar seltener waren. UA-Herkunft des Brokers prüfen (headed-Flag durchreichen oder UA-Cover im Broker-Start) | klein | `docs/archive/plan-bing-repair.md` §1 |
-| B2-Phases | **Doppelte `bing-*`-Phasennamen bei qs=ns-Retry**: `loadBingSerpAttempt()` meldet `bing-navigate/bing-wait/bing-extract` pro Wurf → Konsumenten (bench-latency, Reports) summieren je Phase 2×. Namenserweiterung (`-retry`) oder Konsumer-Seite dokumentieren | klein | s4-Review-Issue 5 |
-| B3-Note | **Retry-Note bei deadline-abgeschnittenem Zweitwurf** sagt „Retry gefahren", obwohl die Ratio aus dem Erstwurf stammt — Wortlaut differenzieren ("(Zweitwurf deadline-abgeschnitten)") | winzig | s4-Review-Issue 6 |
+| AI-Flaky | **AI-Summary panel detection flaky** (observation S9: 1/3 — panel presence fluctuates); candidate for R5/canary sharpening | small | History `docs/archive/next-2026-12.md` §7 |
+| A1 | **Cold-start lock contention** (L7 one-off finding: cold samples 2/3 waited 11–13.6 s on `connect`, because deferred background jobs from sample 1 seemed to be holding the browser) — backlog candidate, no target-value violation | small | History `docs/archive/next-2026-12.md` §7 |
+| B1-UA | **Broker default UA is headless** (`HeadlessChrome/…`): the s1 diagnosis showed that Bing `ERR_CONNECTION_CLOSED` drops were measurably rarer under headed operation. Check the broker's UA origin (pass the headed flag through or cover the UA in the broker start) | small | `docs/archive/plan-bing-repair.md` §1 |
+| B2-Phases | **Duplicate `bing-*` phase names on qs=ns retry**: `loadBingSerpAttempt()` reports `bing-navigate/bing-wait/bing-extract` per run → consumers (bench-latency, reports) sum each phase 2×. Name extension (`-retry`) or document on the consumer side | small | s4-Review-Issue 5 |
+| B3-Note | **Retry note on a deadline-cut second attempt** says „Retry gefahren", although the ratio comes from the first attempt — differentiate the wording ("(Zweitwurf deadline-abgeschnitten)") | tiny | s4-Review-Issue 6 |
 
-Weitere Backlog-Kandidaten (R4 Host-Fingerprint, R5 AI-Overview-`sources[]`,
-P1 Interstitial-Wall-Typ + Wall-Metriken): Backlog-Tabelle in
-[`project.md`](project.md) §11.
+Further backlog candidates (R4 host fingerprint, R5 AI-Overview `sources[]`,
+P1 interstitial wall type + wall metrics): backlog table in
+[`project.md`](project.md) §11.
