@@ -1,147 +1,148 @@
-# Headless-Analyse — pi-webaio vs. pi_search (Schritt H1)
+# Headless analysis — pi-webaio vs. pi_search (step H1)
 
-Stand: 2026-12-13, Branch `feat/headless-option` (Base `f8c7b84`, L9-Stand).
-Frage: **„Können wir headless fahren?"** — pi-webaio-Referenz (Clone in
-`test-artifacts/pi-webaio`), eigene Codebasis, **live gemessene** Headless-
-Fingerabdrücke auf diesem Host und Web-Recherche zu Detection-Vektoren 2025/26.
-Ergebnis: Ist-Baseline + H2-Arbeitsliste + Betriebs-Empfehlung. Umsetzung ist H2.
+Status: 2026-12-13, branch `feat/headless-option` (base `f8c7b84`, L9 state).
+Question: **„Can we run headless?"** — pi-webaio reference (clone in
+`test-artifacts/pi-webaio`), our own codebase, **live-measured** headless
+fingerprints on this host, and web research on detection vectors 2025/26.
+Result: current baseline + H2 work list + operations recommendation. Implementation is H2.
 
-**Messumgebung:** Windows, echtes Chrome `159.0.8154.58` (Application-Ordner
+**Measurement environment:** Windows, real Chrome `159.0.8154.58` (Application folder
 `C:/Program Files/Google/Chrome/Application/159.0.8154.58/`), Playwright
 **1.66.0** (`channel: "chrome"`), Node v26.13.1.
 
 ---
 
-## 1. pi-webaio: die Headless-Strategie im Detail
+## 1. pi-webaio: the headless strategy in detail
 
-### 1.1 Modus-Auflösung (`src/google-ai.ts` ab Z. 2247, „Headless resolution")
+### 1.1 Mode resolution (`src/google-ai.ts` from line 2247, „Headless resolution")
 
-`shouldUseHeadless(explicit?)`: **Default IMMER headless**. Visible nur per
-explizitem Opt-in — `headless: false`-Argument oder `GREEDY_SEARCH_VISIBLE=1`.
-Kein `$DISPLAY`-Auto-Detect mehr (der poppte auf Linux-Desktops bei jedem
-`aio-websearch` ein Fenster und stahl Focus; [CHANGELOG-Eintrag][weaio-changelog],
-Entry „Always-headless Chrome"). `ensureChrome()` setzt pro Spawn
-`GREEDY_SEARCH_HEADLESS`/`GREEDY_SEARCH_VISIBLE` und ruft `bin/launch.mjs`.
+`shouldUseHeadless(explicit?)`: **default ALWAYS headless**. Visible only via
+explicit opt-in — the `headless: false` argument or `GREEDY_SEARCH_VISIBLE=1`.
+No more `$DISPLAY` auto-detect (it popped up a window on Linux desktops for every
+`aio-websearch` run and stole focus; [CHANGELOG entry][weaio-changelog],
+entry „Always-headless Chrome"). `ensureChrome()` sets
+`GREEDY_SEARCH_HEADLESS`/`GREEDY_SEARCH_VISIBLE` per spawn
+and calls `bin/launch.mjs`.
 
-**Mode-Marker-Datei + Relaunch-Logik:** `launch.mjs` schreibt
-`greedysearch-chrome-mode` (`headless`|`visible`) neben PID-/Lock-File in
-`GREEDYSEARCH_STATE_DIR` (Default `tmpdir()`). Beim nächsten Launch: läuft ein
-Headless-Chrome, aber Visible angefragt → **Kill + Fresh-Launch** (umgekehrte
-Richtung: Headless angefragt bei laufendem Visible-Chrome → bleibt stehen,
-„already running"). Dazu: Single-flight-Launch-Lock (`O_EXCL`),
-Ghost-Chrome-Cleanup per Port-PID-Check und Profil-Validierung der PID-Datei
-(zwei Luna-5.6-Review-Findings, 2026-11-14). Visible-Modus wird zusätzlich per
-CDP `Browser.setWindowBounds` **minimiert** statt geschlossen.
+**Mode-marker file + relaunch logic:** `launch.mjs` writes
+`greedysearch-chrome-mode` (`headless`|`visible`) next to the PID/lock file in
+`GREEDYSEARCH_STATE_DIR` (default `tmpdir()`). On the next launch: if a
+headless Chrome is running but visible was requested → **kill + fresh launch**
+(reverse direction: headless requested while a visible Chrome is running → it
+stays running, „already running"). Plus: single-flight launch lock (`O_EXCL`),
+ghost-Chrome cleanup via port-PID check, and validation of the PID file's
+profile (two Luna-5.6 review findings, 2026-11-14). Visible mode is additionally
+**minimized** via CDP `Browser.setWindowBounds` instead of closed.
 
-### 1.2 Launch-Args (`bin/launch.mjs`) — Warum jedes Flag
+### 1.2 Launch args (`bin/launch.mjs`) — why every flag
 
-Roh-Spawn von `chrome.exe` (kein Playwright), eigener Port **9222**, eigenes
-Profil-Dir, `--profile-directory=Default`:
+Raw spawn of `chrome.exe` (no Playwright), own port **9222**, own profile dir,
+`--profile-directory=Default`:
 
-| Flag | Modus | Warum |
+| Flag | Mode | Why |
 |---|---|---|
-| `--remote-debugging-port=9222` | both | CDP-Anbindung des Brokers (`google-cdp-broker.mjs`) |
-| `--disable-features=DevToolsPrivacyUI` | both | Unterdrückt Googles „Remote debugging erlauben?"-Dialog/Infobar ab Chrome ~138 — ohne ihn steht der Dialog vor dem Port. (Playwright-Umfahrung: Playwright selbst fährt `--remote-debugging-pipe`, der Dialog hängt nur am **TCP-Port**.) |
-| `--no-first-run`, `--no-default-browser-check`, `--disable-default-apps` | both | Kein First-Run/Default-Browser-Check/App-Spam |
-| `--disable-blink-features=AutomationControlled` | both | **Cloudflare/DataDome prüfen das explizit** (Kommentar im Code); setzt `navigator.webdriver` und triggert Automation-UI |
-| `--user-data-dir` + `--profile-directory=Default` | both | Eigenes Profil (Cookies/Consent), ohne das user's Haupt-Chrome |
-| `--window-size=1920,1080` | both | Setzt Viewport UND (bei headless=new) die Fenster-Geometrie; ihr Stealth-Script spiegelt `screen`/`outerWidth/Height` darauf |
-| `--lang=en-US` | both | Locale-Konsistenz zum UA/`Accept-Language` (webaio ist en-US, wir de-DE) |
-| `--force-color-profile=srgb` | both | Deterministische Farbwerte (Canvas-Fingerprint-Konsistenz) |
-| `--no-sandbox` | nur root/Container | `process.getuid()===0` oder `PI_WEBAIO_NO_SANDBOX=1`; sonst „unsupported flag"-Infobar |
-| `about:blank` | both | Start-URL statt chrome://newtab |
-| **`--headless=new`** | **headless** | New Headless (selbst explizit — ab M132 ist auch nacktes `--headless` dasselbe) |
-| **`--user-agent=…Chrome/<major>.0.0.0…`** | **headless-only** | Sieht 1.3 |
+| `--remote-debugging-port=9222` | both | Broker's CDP connection (`google-cdp-broker.mjs`) |
+| `--disable-features=DevToolsPrivacyUI` | both | Suppresses Google's „Remote debugging erlauben?" dialog/infobar from Chrome ~138 — without it the dialog appears before the port. (Playwright workaround: Playwright itself uses `--remote-debugging-pipe`, the dialog only hangs off the **TCP port**.) |
+| `--no-first-run`, `--no-default-browser-check`, `--disable-default-apps` | both | No first-run/default-browser-check/app spam |
+| `--disable-blink-features=AutomationControlled` | both | **Cloudflare/DataDome check this explicitly** (code comment); sets `navigator.webdriver` and triggers automation UI |
+| `--user-data-dir` + `--profile-directory=Default` | both | Own profile (cookies/consent), not the user's main Chrome |
+| `--window-size=1920,1080` | both | Sets viewport AND (with headless=new) the window geometry; their stealth script mirrors `screen`/`outerWidth/Height` onto it |
+| `--lang=en-US` | both | Locale consistency with UA/`Accept-Language` (webaio is en-US, we are de-DE) |
+| `--force-color-profile=srgb` | both | Deterministic color values (canvas fingerprint consistency) |
+| `--no-sandbox` | root/container only | `process.getuid()===0` or `PI_WEBAIO_NO_SANDBOX=1`; otherwise the „unsupported flag" infobar |
+| `about:blank` | both | Start URL instead of chrome://newtab |
+| **`--headless=new`** | **headless** | New Headless (explicit on purpose — since M132 bare `--headless` is the same) |
+| **`--user-agent=…Chrome/<major>.0.0.0…`** | **headless-only** | See 1.3 |
 
-### 1.3 Warum `--user-agent` NUR im Headless-Modus?
+### 1.3 Why `--user-agent` ONLY in headless mode?
 
-`getChromeVersion()` liest die Major aus dem **versionierten Unterordner** des
-Chrome-Installationsverzeichnisses (bei uns: `159.0.8154.58` → `159`; Fallback
-`chrome --version`, dann Hardcode `136`). Der UA-String ist
+`getChromeVersion()` reads the major from the **versioned subfolder** of the
+Chrome installation directory (ours: `159.0.8154.58` → `159`; fallback
+`chrome --version`, then hardcoded `136`). The UA string is
 `Mozilla/5.0 (Windows NT 10.0; Win64; x64) … Chrome/<major>.0.0.0 Safari/537.36`
-— **ohne „HeadlessChrome"-Token**. Grund: Headless-Chrome schreibt den Token
-in `navigator.userAgent` UND ins HTTP-`User-Agent`-Header; das ist der
-billigste Detection-Check überhaupt ([Intoli][intoli], [Arcjet 2026][arcjet]).
-Im **headed**-Modus stimmt der Default-UA ohnehin → kein Override nötig. Der
-Stealth-Script leitet daraus `navigator.userAgentData` ab (Brand-Versionen aus
-demselben UA-String), damit UA, Client Hints und JS-API nie widersprechen.
+— **without the „HeadlessChrome" token**. Reason: headless Chrome writes the token
+into `navigator.userAgent` AND into the HTTP `User-Agent` header; that is the
+cheapest detection check there is ([Intoli][intoli], [Arcjet 2026][arcjet]).
+In **headed** mode the default UA is correct anyway → no override needed. The
+stealth script derives `navigator.userAgentData` from it (brand versions from
+the same UA string), so UA, client hints and the JS API never contradict.
 
-### 1.4 Ihr Stealth-Script (`extractors/stealth-script.mjs`)
+### 1.4 Their stealth script (`extractors/stealth-script.mjs`)
 
-Aus `greedysearch-pi` portiert, dort validiert: *„Sannysoft 20/20 clean,
+Ported from `greedysearch-pi`, validated there: *„Sannysoft 20/20 clean,
 identical CreepJS fingerprints headless vs visible"* ([CHANGELOG][weaio-changelog],
-Issue #62). Inventar, das **bei uns fehlt** (fett = headless-kritisch):
+Issue #62). Inventory of what **we lack** (bold = headless-critical):
 
-- **`navigator.webdriver` per `delete`** (Instanz UND `Navigator.prototype`)
-  statt Getter-Override — ein own-property-Getter, der `undefined` liefert, ist
-  selbst ein Tell; mit `--disable-blink-features` ist das Property deletebar.
-- Prototype-korrekte **Plugin-/MimeType-Array**s (`setPrototypeOf` auf
-  `Plugin.prototype`, `enabledPlugin`-Backreferences, `item`/`namedItem`).
-- **`userAgentData`-Ableitung aus dem `--user-agent`-Flag** (Brands +
-  fullVersionList konsistent zur UA-Major; „HeadlessChrome"-Brand raus).
-- **`window.outerWidth/Height`-Spiegel** auf `innerWidth/Height` (0 in rohem
-  Headless = Bot-Signal) + **`screen` hart auf 1920×1080** (headless meldet oft
-  800×600 bei 1920×1080-Viewport).
-- **WebGL-Vendor-Spoof**: `UNMASKED_VENDOR/RENDERER` → „Intel Inc." /
-  „Intel Iris OpenGL Engine" (fängt SwiftShader-Server ab).
-- Canvas-/AudioContext-/WebGL-`readPixels`-**Rauschen** (bricht Hash-
-  Fingerprinting), `Function.prototype.toString`-**Maskierung** der gepatchten
-  Funktionen („[native code]"), **CDP-Runtime-Serialization-Guard**
-  (console-Patching gegen `Runtime.enable`-Leak-Detektion).
-- Kleinkram: `platform`→Win32, `maxTouchPoints`→0, `pdfViewerEnabled`→true,
+- **`navigator.webdriver` deleted via `delete`** (instance AND `Navigator.prototype`)
+  instead of a getter override — an own-property getter returning `undefined` is
+  itself a tell; with `--disable-blink-features` the property is deletable.
+- Prototype-correct **plugin/MimeType arrays** (`setPrototypeOf` on
+  `Plugin.prototype`, `enabledPlugin` backreferences, `item`/`namedItem`).
+- **`userAgentData` derivation from the `--user-agent` flag** (brands +
+  fullVersionList consistent with the UA major; „HeadlessChrome" brand out).
+- **`window.outerWidth/Height` mirror** on `innerWidth/Height` (0 in raw
+  headless = bot signal) + **`screen` hard-set to 1920×1080** (headless often
+  reports 800×600 with a 1920×1080 viewport).
+- **WebGL vendor spoof**: `UNMASKED_VENDOR/RENDERER` → „Intel Inc." /
+  „Intel Iris OpenGL Engine" (catches the SwiftShader server).
+- Canvas-/AudioContext-/WebGL-`readPixels` **noise** (breaks hash
+  fingerprinting), `Function.prototype.toString` **masking** of the patched
+  functions („[native code]"), **CDP runtime serialization guard**
+  (console patching against `Runtime.enable` leak detection).
+- Odds and ends: `platform`→Win32, `maxTouchPoints`→0, `pdfViewerEnabled`→true,
   `productSub/product`, `languages`→en-US, `connection`, `mediaDevices`,
   `hardwareConcurrency`→8, `deviceMemory`→8, `chrome.app/runtime/loadTimes/csi`.
 
-### 1.5 Headless-Erfahrungen: Issue #111 und der `/sorry/`-Pfad
+### 1.5 Headless experiences: Issue #111 and the `/sorry/` path
 
-Unter **anhaltender Parallel-Last** (18 parallele Suchen) soft-blockt Google den
-Client: Redirect der Tab-Auf `/sorry/` (CAPTCHA). Der Broker pollte die Seite
-blind bis zum 5-s-Lane-Cap → Symptom `deadline_expired`. Fix: `/sorry/`-Erkennung
-in Navigation/Location-Check + Extraction-Readiness-Probe, **fail-fast** mit
-dediziertem `captcha_blocked`-Code; Page-1 wirft, Page-2+ degradiert; kein
-Legacy-Fallback (der würde deterministisch in denselben IP-Level-Block laufen).
-**Lehre für uns:** webaio fährt headless im Dauerbetrieb und ihr dokumentierter
-Block-Mechanismus ist **Last/Rate-Limiting, nicht der Headless-Fingerprint
-selbst** — der CAPTCHA-Zähler pro Modus ist genau die H3-Frage („Ist der
-headless-Broker captcha-anfälliger?").
+Under **sustained parallel load** (18 parallel searches) Google soft-blocks the
+client: the tab redirects to `/sorry/` (CAPTCHA). The broker polled the page
+blindly until the 5-s lane cap → symptom `deadline_expired`. Fix: `/sorry/`
+detection in the navigation/location check + extraction readiness probe,
+**fail-fast** with a dedicated `captcha_blocked` code; page 1 throws, page 2+
+degrades; no legacy fallback (that would deterministically run into the same
+IP-level block).
+**Lesson for us:** webaio runs headless in continuous operation and its
+documented block mechanism is **load/rate limiting, not the headless
+fingerprint itself** — the CAPTCHA counter per mode is exactly the H3 question
+(„Is the headless broker more captcha-prone?").
 
 ---
+## 2. Our current state — live-measured fingerprints
 
-## 2. Unser Ist-Zustand — live gemessene Fingerabdrücke
+**Method:** `test-artifacts/headless-probe.ts` (throwaway, gitignored):
+`launchPersistentContext` with **exactly** our `sharedLaunchOptions()` +
+`stealthInitScript`, fresh temp profile, `channel: "chrome"`, `headless: true/false`
+respectively; measured via `page.evaluate` (JS vectors), request-header listener
+(HTTP vectors) and PowerShell CIM (real process args).
+Raw data: `test-artifacts/probe-headless.json` / `probe-headed.json`.
 
-**Methode:** `test-artifacts/headless-probe.ts` (wegwerfbar, gitignored):
-`launchPersistentContext` mit **exakt** unseren `sharedLaunchOptions()` +
-`stealthInitScript`, frisches Temp-Profil, `channel: "chrome"`, jeweils
-`headless: true/false`; gemessen per `page.evaluate` (JS-Vektoren),
-Request-Header-Listener (HTTP-Vektoren) und PowerShell-CIM (echte Prozess-Args).
-Rohdaten: `test-artifacts/probe-headless.json` / `probe-headed.json`.
+### 2.1 Measurement table: vector | headed | headless today (ours) | webaio
 
-### 2.1 Mess-Tabelle: Vektor | headed | headless heute (uns) | webaio
-
-| Vektor | headed (Chrome 159) | **headless heute (Playwright 1.66)** | webaio (headless) |
+| Vector | headed (Chrome 159) | **headless today (Playwright 1.66)** | webaio (headless) |
 |---|---|---|---|
 | `navigator.userAgent` (JS) | `Chrome/159.0.0.0` | **`HeadlessChrome/159.0.0.0`** ⚠️ | `Chrome/<major>.0.0.0` (`--user-agent`) |
-| HTTP-`User-Agent`-Header | `Chrome/159.0.0.0` | **`HeadlessChrome/159.0.0.0`** ⚠️ | `Chrome/<major>` |
-| `sec-ch-ua` (HTTP) | `"Google Chrome";v="159"…` | `"Google Chrome";v="159"…` — **Brand sagt Chrome, UA-String sagt HeadlessChrome → server-seitiger Widerspruch** ⚠️ | Chrome-Brands, aus UA abgeleitet |
-| `navigator.userAgentData` (JS) | `undefined` | `undefined` | Objekt, aus UA abgeleitet |
-| `navigator.webdriver` | `undefined` (Init-Script) | `undefined` (Init-Script; Playwright fährt das Flag selbst mit) | `delete` + Flag |
-| `navigator.plugins.length` | 5 (Init-Script) | 5 (Init-Script) | 3, prototype-korrekt |
-| `languages` / `vendor` / `platform` | de-DE… / Google Inc. / Win32 | identisch | en-US / Google Inc. / Win32 |
-| WebGL-Renderer | `ANGLE (AMD, AMD Radeon RX 7800 XT … D3D11)` | **identisch — echtes GPU-Rendering, KEIN SwiftShader-String** | Intel-Iris-Spoof (Server-Fallback) |
-| `outerWidth` vs `innerWidth` | 1316 / 1300 (Δ16, Fensterränder) | **1439 / 1439 (Δ0)** | 1920/1920 (Spiegel auf inner) |
-| `outerHeight − innerHeight` | 134 (Titelleiste) | 90 (Playwright-Device-Metrics) | 0 (gespiegelt) |
-| `screen.width/height` | = Viewport (Playwright-Override) | = Viewport | hart 1920×1080 |
-| `window.chrome` | Objekt | Objekt | Objekt (vollständiger) |
-| Permissions notifications | denied | denied | denied (patched konsistent) |
-| Launch-Flag headless | — | **`--headless`** (nackt; = new headless, ab M132) | `--headless=new` |
-| `--window-size` | — | **fehlt** (Viewport via CDP-Emulation) | `1920,1080` |
-| `--force-color-profile=srgb` | ✓ (Playwright-Default!) | **✓ (Playwright-Default!)** | ✓ (explizit) |
-| DevToolsPrivacyUI | — | **fehlt** (Port-Flag kommt von uns; Playwright selbst fährt Pipe) | ✓ |
-| Pointer-Settings | — | `--blink-settings=primaryHoverType=2,primaryPointerType=4` (Playwright-Default, touch-fremd) | nicht gesetzt (Maus-Default) |
-| SwiftShader | — | `--enable-unsafe-swiftshader` im Kommando (Fallback-Pfad; GPU gewinnt) | n/a |
-| `--no-sandbox` | ✓ (Playwright-Default) | ✓ (Playwright-Default) | nur bei root |
+| HTTP `User-Agent` header | `Chrome/159.0.0.0` | **`HeadlessChrome/159.0.0.0`** ⚠️ | `Chrome/<major>` |
+| `sec-ch-ua` (HTTP) | `"Google Chrome";v="159"…` | `"Google Chrome";v="159"…` — **brand says Chrome, UA string says HeadlessChrome → server-side contradiction** ⚠️ | Chrome brands, derived from UA |
+| `navigator.userAgentData` (JS) | `undefined` | `undefined` | object, derived from UA |
+| `navigator.webdriver` | `undefined` (init script) | `undefined` (init script; Playwright passes the flag itself) | `delete` + flag |
+| `navigator.plugins.length` | 5 (init script) | 5 (init script) | 3, prototype-correct |
+| `languages` / `vendor` / `platform` | de-DE… / Google Inc. / Win32 | identical | en-US / Google Inc. / Win32 |
+| WebGL renderer | `ANGLE (AMD, AMD Radeon RX 7800 XT … D3D11)` | **identical — real GPU rendering, NO SwiftShader string** | Intel-Iris spoof (server fallback) |
+| `outerWidth` vs `innerWidth` | 1316 / 1300 (Δ16, window borders) | **1439 / 1439 (Δ0)** | 1920/1920 (mirrored on inner) |
+| `outerHeight − innerHeight` | 134 (title bar) | 90 (Playwright device metrics) | 0 (mirrored) |
+| `screen.width/height` | = viewport (Playwright override) | = viewport | hard 1920×1080 |
+| `window.chrome` | object | object | object (more complete) |
+| Permissions notifications | denied | denied | denied (patched consistently) |
+| Launch flag headless | — | **`--headless`** (bare; = new headless, since M132) | `--headless=new` |
+| `--window-size` | — | **missing** (viewport via CDP emulation) | `1920,1080` |
+| `--force-color-profile=srgb` | ✓ (Playwright default!) | **✓ (Playwright default!)** | ✓ (explicit) |
+| DevToolsPrivacyUI | — | **missing** (port flag comes from us; Playwright itself uses pipe) | ✓ |
+| Pointer settings | — | `--blink-settings=primaryHoverType=2,primaryPointerType=4` (Playwright default, touch-foreign) | not set (mouse default) |
+| SwiftShader | — | `--enable-unsafe-swiftshader` in the command (fallback path; GPU wins) | n/a |
+| `--no-sandbox` | ✓ (Playwright default) | ✓ (Playwright default) | root only |
 
-### 2.2 Die echten Playwright-Launch-Args (headless, gemessen)
+### 2.2 The real Playwright launch args (headless, measured)
 
 ```
 chrome.exe --disable-field-trial-config --disable-background-networking …
@@ -152,151 +153,148 @@ chrome.exe --disable-field-trial-config --disable-background-networking …
   --disable-sync --do-not-de-elevate
   --headless --hide-scrollbars --mute-audio
   --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4
-  --no-sandbox --disable-blink-features=AutomationControlled   ← unseres
-  --no-first-run --no-default-browser-check --lang=de-DE        ← unsere
+  --no-sandbox --disable-blink-features=AutomationControlled   ← ours
+  --no-first-run --no-default-browser-check --lang=de-DE        ← ours
   --user-data-dir=<…> --remote-debugging-pipe about:blank
 ```
 
-**Befunde in Kurzform:**
+**Findings in brief:**
 
-1. **`HeadlessChrome` im UA ist real** — in JS **und** HTTP-Header, bei
-   `channel: "chrome"` ohne jeden Override. Das ist unser detectionsrelevantes
-   Delta Nr. 1 (Headless vs. Headed).
-2. **`sec-ch-ua` meldet trotzdem `"Google Chrome"`** (Chrome 159 schreibt den
-   HeadlessChrome-Brand nicht mehr in die Client-Hints — anders als [Arcjet][arcjet]
-   für ältere Builds/`chrome-headless-shell` beschreibt). Damit entsteht ein
-   **Konsistenz-Widerspruch auf Header-Ebene**: UA-Token „HeadlessChrome" vs.
-   Client-Hint-Brand „Google Chrome" — ohne ein einziges JS-Zeile auswertbar.
-3. **`srgb` war schon erledigt** — Playwright 1.66 fährt
-   `--force-color-profile=srgb` selbst mit. Gleiches gilt für
-   `--disable-blink-features=AutomationControlled` (wir setzen es doppelt).
-4. **WebGL ist hardware-echt** — sogar headless rendert der AMD RX 7800 XT via
-   D3D11; `--enable-unsafe-swiftshader` ist nur Fallback. **Kein**
-   SwiftShader-Spoofing nötig (auf diesem Host).
-5. **Fenster-Geometrie ist plausibel** — Playwright-Device-Metrics liefern
-   `outerWidth==innerWidth` und Δ90 Höhe; rohes Headless hätte 0/800×600.
-6. **`navigator.userAgentData` ist in Chrome 159 in BEIDEN Modi `undefined`**
-   (JS-API offenbar entfernt; nur die HTTP-Client-Hints bleiben). Nicht
-   headless-spezifisch → kein H2-Problem, aber in H3 auf weiteren Hosts
-   gegenchecken.
-7. **Pointer-Settings**: Playwright deklariert `primaryPointerType=4`
-   (fein/touch-artig) + `availablePointerTypes=4` — bei echtem Windows-Desktop-
-   Chrome stehen typischerweise auch Maus-Pointer (1) zur Verfügung. Feiner
-   Konsistenz-Tell, den webaio (Roh-Spawn) nicht setzt.
+1. **`HeadlessChrome` in the UA is real** — in JS **and** HTTP header, with
+   `channel: "chrome"` and no override at all. That is our detection-relevant
+   delta No. 1 (headless vs. headed).
+2. **`sec-ch-ua` still reports `"Google Chrome"`** (Chrome 159 no longer writes the
+   HeadlessChrome brand into the client hints — unlike what [Arcjet][arcjet]
+   describes for older builds/`chrome-headless-shell`). That creates a
+   **consistency contradiction at the header level**: UA token „HeadlessChrome"
+   vs. client-hint brand „Google Chrome" — evaluable without a single JS line.
+3. **`srgb` was already handled** — Playwright 1.66 passes
+   `--force-color-profile=srgb` itself. Same for
+   `--disable-blink-features=AutomationControlled` (we set it twice).
+4. **WebGL is real hardware** — even headless, the AMD RX 7800 XT renders via
+   D3D11; `--enable-unsafe-swiftshader` is only a fallback. **No**
+   SwiftShader spoofing needed (on this host).
+5. **Window geometry is plausible** — Playwright device metrics deliver
+   `outerWidth==innerWidth` and Δ90 height; raw headless would give 0/800×600.
+6. **`navigator.userAgentData` is `undefined` in BOTH modes in Chrome 159**
+   (JS API apparently removed; only the HTTP client hints remain). Not
+   headless-specific → not an H2 problem, but cross-check on more hosts
+   in H3.
+7. **Pointer settings**: Playwright declares `primaryPointerType=4`
+   (fine/touch-like) + `availablePointerTypes=4` — on a real Windows desktop
+   Chrome, mouse pointers (1) are typically available too. A subtle
+   consistency tell that webaio (raw spawn) doesn't set.
 
 ---
+## 3. Detection-vector matrix 2025/26
 
-## 3. Detection-Vektoren-Matrix 2025/26
+Source landscape: [Arcjet „Detect headless browsers" (2026-12-07)][arcjet] (freshest
+systematic: „consistency over single tells"), [AlterLab Selenium bot detection
+(2026-02-19)][alterlab], [Antybrowser HeadlessChrome-UA analysis][anty],
+[Chrome blog „Removing --headless=old" (M132)][chrome-old], [Intoli (the classic)][intoli],
+[Scrapfly automation detector][scrapfly-detector], webaio CHANGELOG/stealth script.
 
-Quellenlage: [Arcjet „Detect headless browsers" (2026-12-07)][arcjet] (frischste
-Systematik: „Konsistenz statt Einzel-Tells"), [AlterLab Selenium-Bot-Detection
-(2026-02-19)][alterlab], [Antybrowser HeadlessChrome-UA-Analyse][anty],
-[Chrome-Blog „Removing --headless=old" (M132)][chrome-old], [Intoli (Klassiker)][intoli],
-[Scrapfly Automation-Detector][scrapfly-detector], webaio-CHANGELOG/-Stealth-Script.
+**History in one sentence:** old headless (≙ separate light binary) leaked
+~8 single-bit tells; since Chrome 112 headless = full browser binary, since
+**M132** `--headless` is New Headless by default (`--headless=old` only as a
+separate `chrome-headless-shell`); single-bit tells are patchable —
+**in 2026 consistency across all signals counts** (scoring system).
 
-**Historie in einem Satz:** Old Headless (≙ separates Light-Binary) leckte
-~8 Single-Bit-Tells; ab Chrome 112 ist Headless = voller Browser-Binary, ab
-**M132** ist `--headless` per Default New Headless (`--headless=old` nur noch
-als separates `chrome-headless-shell`); Single-Bit-Tells sind patchbar —
-**2026 zählt Konsistenz über alle Signale hinweg** (Scoring-System).
-
-| # | Vektor | Was heute geprüft wird | Uns (headless, gemessen) | Priorität |
+| # | Vector | What is checked today | Us (headless, measured) | Priority |
 |---|---|---|---|---|
-| 1 | **UA-Token „HeadlessChrome"** | `navigator.userAgent` + HTTP-Header, Ein-Zeilen-Regex | **LECKT** (JS + Header) | **P0** |
-| 2 | **UA ↔ Client-Hints-Konsistenz** | `sec-ch-ua`-Brand/-Version vs. UA; „HeadlessChrome"-Brand; Major-Abweichung ≥3 | sec-ch-ua sagt Chrome, UA sagt HeadlessChrome → Widerspruch | **P0** (mit #1 behoben) |
-| 3 | `navigator.webdriver` | Erst-Check vor Page-Load-Finish; `false`/own-Getter = Tell | `undefined` via Init-Script + Flag |✓ ok (webaio: `delete` ist sauberer) |
-| 4 | Plugins / MimeTypes | leere Array = Automation; Prototype-Korrektheit | 5 Einträge, aber Plain-Objekte (kein `setPrototypeOf`) | mittel (Google hat uns headed damit nie geflaggt) |
-| 5 | `window.chrome` / runtime | fehlt = automatisierter Kontext | vorhanden (Init-Script) | ✓ ok |
-| 6 | Permissions-API | inkonsistente notification-States | patched, `denied` konsistent | ✓ ok |
-| 7 | `outerWidth/Height` = 0 oder ≡ inner | Fensterrahmen-Delta | 1439/1439, ΔH 90 — plausibel | niedrig |
-| 8 | `screen` 800×600 bei großem Viewport | Inkonsistenz Viewport↔Screen | screen ≡ Viewport (Playwright-Override) | niedrig |
-| 9 | **WebGL/SwiftShader** | `UNMASKED_RENDERER` = „SwiftShader"/„Google Vulkan" | **echtes AMD/D3D11** auf diesem Host | niedrig hier; **Hoch auf GPU-losen Servern** (Betriebs-Notiz) |
-| 10 | Canvas-/Audio-/Font-Hashes | Rendering-Artefakte vs. behauptetes Gerät; Linux-Fonts | echte Hardware-Rendering-Pipeline = headed identisch | niedrig (Noise-Spoofing wäre eher Risiko als Nutzen) |
-| 11 | CDP-Leaks | `Runtime.enable`-Serialization, `cdc_`-Variablen (ChromeDriver), `__nightmare` etc. | `cdc_` = ChromeDriver-only (bei uns n/a); Playwright fährt Pipe, kein Port-Leak in Pages; webaio patcht console-Getter-Guard | niedrig |
-| 12 | HTTP-Header-Anomalien | Header-Reihenfolge, fehlende `sec-fetch-*`/`sec-ch-ua`, verbotene Header per JS | Echter Chrome schreibt alle Headers selbst; nur Accept-Language-Override (konsistent de-DE) | ✓ ok |
-| 13 | TLS-ClientHello (JA3/JA4) | Claimed-Browser vs. TLS-Stack | Echter Chrome → perfektes Chrome-TLS | ✓ ok (unsere Strong-Suite vs. curl_cffi-Bots) |
-| 14 | Behavior (Pointer-Bewegung, Tippen) | RoH-Klicks, Maus-Trajektorien vor Klick | `human.ts` (Approach/Jitter/Scroll) | ✓ ok |
-| 15 | IP-/Netzt-Reputation | Hosting-Range, Rate | Wohn-IP; Rate via Broker-Cooldown + Warmup | ✓ ok (unverändert in H2) |
-| 16 | Pointer-/Hover-Settings | `primaryPointerType`/`availablePointerTypes` in `--blink-settings` | Playwright: nur Pointer-Typ 4 (fein) | niedrig–mittel (webaio hat Maus-Default) |
+| 1 | **UA token „HeadlessChrome"** | `navigator.userAgent` + HTTP header, one-line regex | **LEAKS** (JS + header) | **P0** |
+| 2 | **UA ↔ client-hints consistency** | `sec-ch-ua` brand/version vs. UA; „HeadlessChrome" brand; major deviation ≥3 | sec-ch-ua says Chrome, UA says HeadlessChrome → contradiction | **P0** (fixed with #1) |
+| 3 | `navigator.webdriver` | first check before page-load finish; `false`/own getter = tell | `undefined` via init script + flag | ✓ ok (webaio: `delete` is cleaner) |
+| 4 | Plugins / MimeTypes | empty array = automation; prototype correctness | 5 entries, but plain objects (no `setPrototypeOf`) | medium (Google never flagged us headed with it) |
+| 5 | `window.chrome` / runtime | missing = automated context | present (init script) | ✓ ok |
+| 6 | Permissions API | inconsistent notification states | patched, `denied` consistent | ✓ ok |
+| 7 | `outerWidth/Height` = 0 or ≡ inner | window-frame delta | 1439/1439, ΔH 90 — plausible | low |
+| 8 | `screen` 800×600 with large viewport | viewport↔screen inconsistency | screen ≡ viewport (Playwright override) | low |
+| 9 | **WebGL/SwiftShader** | `UNMASKED_RENDERER` = „SwiftShader"/„Google Vulkan" | **real AMD/D3D11** on this host | low here; **high on GPU-less servers** (operations note) |
+| 10 | Canvas/audio/font hashes | rendering artifacts vs. claimed device; Linux fonts | real hardware rendering pipeline = identical to headed | low (noise spoofing would rather be risk than benefit) |
+| 11 | CDP leaks | `Runtime.enable` serialization, `cdc_` variables (ChromeDriver), `__nightmare` etc. | `cdc_` = ChromeDriver-only (n/a for us); Playwright uses pipe, no port leak in pages; webaio patches console-getter guard | low |
+| 12 | HTTP header anomalies | header order, missing `sec-fetch-*`/`sec-ch-ua`, forbidden headers via JS | real Chrome writes all headers itself; only Accept-Language override (consistent de-DE) | ✓ ok |
+| 13 | TLS clientHello (JA3/JA4) | claimed browser vs. TLS stack | real Chrome → perfect Chrome TLS | ✓ ok (our strong suite vs. curl_cffi bots) |
+| 14 | Behavior (pointer movement, typing) | RoH clicks, mouse trajectories before click | `human.ts` (approach/jitter/scroll) | ✓ ok |
+| 15 | IP/net reputation | hosting range, rate | residential IP; rate via broker cooldown + warmup | ✓ ok (unchanged in H2) |
+| 16 | Pointer/hover settings | `primaryPointerType`/`availablePointerTypes` in `--blink-settings` | Playwright: only pointer type 4 (fine) | low–medium (webaio has mouse default) |
 
-**Antwort auf die Plan-Frage „`--headless=new` vs. old headless":** irrelevant
-für die Wahl — ab M132 identisch ([Chrome-Blog][chrome-old]). webaio's
-`--headless=new` ist explizite Backward-Kompatibilität; Playwright's nacktes
-`--headless` fährt dasselbe. Der einzige Modus mit echtem Eigencharakter ist
-das separate `chrome-headless-shell`-Binary — **das darf bei uns nie in
-`channel`/`executablePath` landen** ([Antybrowser][anty]: „automation-only
+**Answer to the plan question „`--headless=new` vs. old headless":** irrelevant
+for the choice — identical since M132 ([Chrome blog][chrome-old]). webaio's
+`--headless=new` is explicit backward compatibility; Playwright's bare
+`--headless` runs the same thing. The only mode with a true character of its
+own is the separate `chrome-headless-shell` binary — **that must never land in
+our `channel`/`executablePath`** ([Antybrowser][anty]: „automation-only
 binary").
 
 ---
+## 4. H2 work list — decision list
 
-## 4. H2-Arbeitsliste — Entscheidungs-Liste
-
-| P | Härtung | Was konkret | Begründung | Risiko, wenn falsch/gelassen |
+| P | Hardening | What exactly | Rationale | Risk if wrong/left |
 |---|---|---|---|---|
-| **P0** | **UA-Override (Pflicht)** | Playwright-**Context-Option** `userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) … Chrome/<major>.0.0.0 Safari/537.36"` — NICHT das rohe `--user-agent`-Flag. Playwright leitet daraus `userAgentMetadata` ab (`calculateUserAgentMetadata` im coreBundle, verifiziert) → `sec-ch-ua` zieht automatisch nach. Major aus dem Chrome-Installationsordner (webaio-`getChromeVersion()`-Port) statt aus `browser.version()` (liefe auf demselben Wert raus, aber Ordner-Lesart ist launch-kostenlos und etabliert). | Behebt Vektor #1 UND #2 in einem Zug; webaio-bewährter Weg; Playwright-Option ist sauberer als webaio's Flag+JS-Spoof-Kombination. | **Falscher Major** (Chrome updated!): UA ↔ reale Binaries ↔ `--force-color-profile`… vor allem: Major weicht >2–3 von den Client-Hints/anderen Signalen ab → Konsistenz-Tell. **Nur UA-String ohne Metadata-Override** wäre schlimmer als kein Override (Arcjet: contradictions no real browser produces). Deshalb: Context-Option, nicht Flag. |
-| **P1** | **DevToolsPrivacyUI** | `--disable-features=DevToolsPrivacyUI` zu unseren Stealth-Args (unser Broker hängt `--remote-debugging-port` selbst dran; Playwright intern fährt Pipe). | Chrome-Privacy-UI (ab ~138) kann beim TCP-Debug-Port einen Dialog/Infobar bringen — webaio-Learned aus Raw-Spawn. | Niedrig: Flag fehlt → ggf. Dialog beim ersten Port-Bind (operativ, nicht detektionsrelevant). Flag vorhanden → bekannt harmlos. |
-| **P2** | **`--window-size`** | Optional: `--window-size=<viewport>` aus `pickHumanViewport()`. Playwright setzt Viewport+Geometrie bereits per CDP; Messung #7 zeigt plausibles Delta. | webaio braucht es wegen seiner screen/outer-Spoofs; wir nicht zwingend. | Hinzufügen: vernachlässigbar. Weglassen: kein gemessenes Problem → **erst in H3 nachmessen, dann entscheiden** (kein erfundenes Spoofing, analog zum WebGL-Prinzip im Plan). |
-| **P3** | **srgb** | **Nichts tun** — verifiziert: Playwright 1.66 fährt `--force-color-profile=srgb` bereits (Messung 2.2). | Bereits von Playwright mitgeliefert. | — (nur dokumentieren, damit H2's Checkliste nicht doppelt arbeitet) |
-| **P3** | **WebGL/SwiftShader** | **Nicht spoofen** auf diesem Host (echtes AMD-Rendering auch headless, Messung #9). **Betriebs-Regel:** nur wenn je GPU-loser Server/Container → `UNMASKED_RENDERER` = SwiftShader → dann webaio-artiger Vendor-Spoof ODER Xvfb/headed. | Plan: „H2 härtet NUR wenn H1 es prioritisiert." | Spoofen ohne Not: Intel-Iris-String + echtes AMD-Canvas-Rendering = **neuer** Konsistenz-Widerspruch (Arcjet-Prinzip). |
-| **P3** | **userAgentData** | Nichts tun: `undefined` in beiden Modi (Chrome-159-Besonderheit). In H3 gegenchecken, ob Playwright's `userAgentMetadata`-Override die JS-Seite je befüllt. | Kein headed/headless-Delta → kein Detektions-Hebel. | — |
-| **P4** | Stealth-Script-Upgrade (webaio-Stil) | Optional, vertagt: `webdriver` per `delete` statt Getter; prototype-korrekte Plugins; `Function.prototype.toString`-Maskierung; Canvas-/Audio-Noise. | Google hat uns headed mit dem leichteren Script nie geflaggt; webaio's Script ist gegen Sannysoft/CreepJS validiert, aber Noise-Spoofs bringen bei Google eher Konsistenzrisiko. | Noise, das echten Chrome-Kontext bricht (z. B. `productSub`-Spoof bei echtem Chrome) = Tell. **Nur einzeln mit Evidenz** (H3). |
-| — | **Konsistenz-Check Accept-Language** | Bei UA-Override prüfen: UA behauptet Windows/x64 (Plattform-kompatibel zu `navigator.platform: Win32` ✓); Header bleibt `de-DE,…` — DE-Nutzer an Windows-Chrome ist konsistent (q-Values-Chromium-Form ✓, Arcjet-Tabelle). | webaio-Härtungs-Argument: Cloudflare/DataDome prüfen UA↔Platform↔Accept-Language↔plugins zusammen. | Mismatch z. B. Linux-UA + Win32-Platform = Flag. |
+| **P0** | **UA override (mandatory)** | Playwright **context option** `userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) … Chrome/<major>.0.0.0 Safari/537.36"` — NOT the raw `--user-agent` flag. Playwright derives `userAgentMetadata` from it (`calculateUserAgentMetadata` in the coreBundle, verified) → `sec-ch-ua` follows automatically. Major from the Chrome installation folder (port of webaio's `getChromeVersion()`) instead of from `browser.version()` (would come out to the same value, but reading the folder is launch-free and established). | Fixes vectors #1 AND #2 in one go; webaio-proven path; the Playwright option is cleaner than webaio's flag+JS-spoof combination. | **Wrong major** (Chrome updates!): UA ↔ real binaries ↔ `--force-color-profile`… above all: major deviates >2–3 from the client hints/other signals → consistency tell. **UA string only without metadata override** would be worse than no override (Arcjet: contradictions no real browser produces). Hence: context option, not flag. |
+| **P1** | **DevToolsPrivacyUI** | `--disable-features=DevToolsPrivacyUI` added to our stealth args (our broker appends `--remote-debugging-port` itself; Playwright internally uses pipe). | Chrome privacy UI (since ~138) can bring a dialog/infobar with the TCP debug port — webaio-learned from raw spawn. | Low: flag missing → possibly dialog on the first port bind (operational, not detection-relevant). Flag present → known harmless. |
+| **P2** | **`--window-size`** | Optional: `--window-size=<viewport>` from `pickHumanViewport()`. Playwright already sets viewport+geometry via CDP; measurement #7 shows a plausible delta. | webaio needs it because of its screen/outer spoofs; we don't necessarily. | Adding: negligible. Omitting: no measured problem → **measure again in H3 first, then decide** (no invented spoofing, analogous to the WebGL principle in the plan). |
+| **P3** | **srgb** | **Do nothing** — verified: Playwright 1.66 already passes `--force-color-profile=srgb` (measurement 2.2). | Already supplied by Playwright. | — (only document it, so H2's checklist doesn't do the work twice) |
+| **P3** | **WebGL/SwiftShader** | **Don't spoof** on this host (real AMD rendering even headless, measurement #9). **Operations rule:** only if ever a GPU-less server/container → `UNMASKED_RENDERER` = SwiftShader → then webaio-style vendor spoof OR Xvfb/headed. | Plan: „H2 hardens ONLY if H1 prioritizes it." | Spoofing without need: Intel-Iris string + real AMD canvas rendering = **new** consistency contradiction (Arcjet principle). |
+| **P3** | **userAgentData** | Do nothing: `undefined` in both modes (Chrome-159 quirk). Cross-check in H3 whether Playwright's `userAgentMetadata` override ever populates the JS side. | No headed/headless delta → no detection lever. | — |
+| **P4** | Stealth script upgrade (webaio style) | Optional, deferred: `webdriver` via `delete` instead of getter; prototype-correct plugins; `Function.prototype.toString` masking; canvas/audio noise. | Google never flagged us headed with the lighter script; webaio's script is validated against Sannysoft/CreepJS, but noise spoofs bring rather consistency risk with Google. | Noise that breaks a real Chrome context (e.g. `productSub` spoof on real Chrome) = tell. **Only individually with evidence** (H3). |
+| — | **Accept-Language consistency check** | With the UA override check: UA claims Windows/x64 (platform-compatible with `navigator.platform: Win32` ✓); header stays `de-DE,…` — a DE user on Windows Chrome is consistent (q-Values Chromium form ✓, Arcjet table). | webaio hardening argument: Cloudflare/DataDome check UA↔platform↔Accept-Language↔plugins together. | Mismatch e.g. Linux UA + Win32 platform = flag. |
 
-**Nicht in H2, sondern H3 zu messen:** Captcha-/`/sorry/`-Rate headless vs.
-headed (Validator ×2, webaio-Issue-#111-Lernretry: Fail-fast statt Pollen —
-unser `captcha.ts`/`assertNoCaptchaUrl` deckt URL-Erkennung schon, webaio's
-`captcha_blocked`-Lane-Status ist die Referenz für den Block-Counter).
-
----
-
-## 5. Betriebs-Frage: Headless als Default oder Option?
-
-**Pro Headless-Default:**
-- Fenster nerven (die Original-Motivation); webaio fährt headless **beharrlich**
-  im Dauerbetrieb seit der CHANGELOG-Umstellung — der dokumentierte Block-Mechanismus
-  dort ist Rate-Limiting (#111), nicht der Fingerprint.
-- `--headless=new` ist **derselbe Binary, dieselbe Render-Pipeline** — unser
-  Stealth-Argument „echter Chrome" (project.md §1) überlebt den Moduswechsel
-  strikt genommen: Google sieht kein Fenster; Fenster war nie ein Google-Signal
-  (alle 16 Vektoren der Matrix sind JS/HTTP-/Verhaltens-Signale, kein
-  Fenster-Signal).
-- Weniger Desktop-Kollaterals (Focus-Steal, wie webaio es auf Linux hardten musste).
-
-**Pro Headed-Default (Stand heute):**
-- Unser Ist-Zustand headless leckt **zwei P0-Vektoren** (UA-Token + Header-
-  Widerspruch) — ungehärtet ist headless **schlechter als headed**.
-- Captcha-Rate headless ist **unbewiesen** (genau die H3-Frage).
-- Der sichtbare Chrome ist Teil unseres Identitäts-Story („warm, echt,
-  gebrauchtes Profil") — aber der Nutzer sieht ihn nie; nur wir.
-
-**Empfehlung:**
-1. **H2 härtet** (P0: UA-Override via Playwright-Context-Option; P1:
-   DevToolsPrivacyUI; P2/P3: nach Messung).
-2. **`GOOGLESEARCH_HEADLESS` bleibt der Schalter in BEIDE Richtungen** —
-   Headless-Default erst schalten, wenn H3 es beweist: Validator ×2 headless
-   vs. headed (Baselines p50 4,2 s / 32,2 s), sorry/captcha-Zähler = 0-Delta,
-   Fingerprint-Smoke (UA/Client-Hints/Geometrie konsistent).
-3. **Danach: Headless default**, `GOOGLESEARCH_HEADLESS` mit invertierter
-   Semantik (`GOOGLESEARCH_HEADLESS=0` = headed) als **Notausgang** —
-   webaio-Semantik (Default headless, Opt-in visible via
-   `GREEDY_SEARCH_VISIBLE=1`) ist bewährt, und der Notausgang muss ein
-   Single-Env-Wechsel sein.
-4. **Betriebs-Notiz für Server-Edition:** GPU-loser Host ⇒ SwiftShader-Renderer
-   ⇒ dort greift die WebGL-Spoof-Regel aus §4 (oder headed/Xvfb).
+**To measure in H3, not H2:** captcha/`/sorry/` rate headless vs.
+headed (validator ×2, webaio issue-#111 learn-retry: fail-fast instead of
+polling — our `captcha.ts`/`assertNoCaptchaUrl` already covers URL detection,
+webaio's `captcha_blocked` lane status is the reference for the block counter).
 
 ---
 
-## 6. Quellen
+## 5. Operations question: headless as default or option?
 
-- [Arcjet — How to detect headless Chrome, Puppeteer and stealth browsers (2026-12-07)](https://arcjet.com/learn/detect-headless-browsers) — Konsistenz-Systematik, Client-Hints-Widerspruchstabellen, Stealth-Generationen.
-- [AlterLab — Selenium Bot Detection: Why You Get Flagged (2026-02-19)](https://alterlab.io/blog/selenium-bot-detection-and-how-to-fix-it) — Vektor-für-Vektor-Guide, Headless-vs-Headed-Matrix.
-- [Antybrowser — HeadlessChrome User-Agent Detection](https://antybrowser.com/headless-browser-detection-test/headless-user-agent) — M132-Historie, `chrome-headless-shell`, UA↔Client-Hints-Kohärenz.
+**Pro headless default:**
+- Windows are annoying (the original motivation); webaio runs headless
+  **stubbornly** in continuous operation since the CHANGELOG switch — the
+  documented block mechanism there is rate limiting (#111), not the fingerprint.
+- `--headless=new` is **the same binary, the same render pipeline** — our
+  stealth argument „real Chrome" (project.md §1) survives the mode switch
+  strictly speaking: Google sees no window; the window was never a Google signal
+  (all 16 vectors of the matrix are JS/HTTP/behavior signals, no window signal).
+- Fewer desktop collateral effects (focus steal, which webaio had to harden
+  against on Linux).
+
+**Pro headed default (as of today):**
+- Our current headless state leaks **two P0 vectors** (UA token + header
+  contradiction) — unhardened, headless is **worse than headed**.
+- Captcha rate headless is **unproven** (exactly the H3 question).
+- The visible Chrome is part of our identity story („warm, real,
+  used profile") — but the user never sees it; only we do.
+
+**Recommendation:**
+1. **H2 hardens** (P0: UA override via Playwright context option; P1:
+   DevToolsPrivacyUI; P2/P3: after measurement).
+2. **`GOOGLESEARCH_HEADLESS` stays the switch in BOTH directions** —
+   flip the headless default only once H3 proves it: validator ×2 headless
+   vs. headed (baselines p50 4.2 s / 32.2 s), sorry/captcha counter = 0 delta,
+   fingerprint smoke (UA/client hints/geometry consistent).
+3. **Then: headless default**, `GOOGLESEARCH_HEADLESS` with inverted
+   semantics (`GOOGLESEARCH_HEADLESS=0` = headed) as **emergency exit** —
+   webaio semantics (default headless, opt-in visible via
+   `GREEDY_SEARCH_VISIBLE=1`) is proven, and the emergency exit must be a
+   single env change.
+4. **Operations note for server edition:** GPU-less host ⇒ SwiftShader renderer
+   ⇒ the WebGL spoof rule from §4 applies there (or headed/Xvfb).
+
+---
+## 6. Sources
+
+- [Arcjet — How to detect headless Chrome, Puppeteer and stealth browsers (2026-12-07)](https://arcjet.com/learn/detect-headless-browsers) — consistency systematics, client-hints contradiction tables, stealth generations.
+- [AlterLab — Selenium Bot Detection: Why You Get Flagged (2026-02-19)](https://alterlab.io/blog/selenium-bot-detection-and-how-to-fix-it) — vector-by-vector guide, headless-vs-headed matrix.
+- [Antybrowser — HeadlessChrome User-Agent Detection](https://antybrowser.com/headless-browser-detection-test/headless-user-agent) — M132 history, `chrome-headless-shell`, UA↔client-hints coherence.
 - [Chrome for Developers — Removing --headless=old from Chrome (2024-10-23)](https://developer.chrome.com/blog/removing-headless-old-from-chrome) — M132: `--headless` ≙ New Headless.
-- [Intoli — It is not possible to detect and block Chrome headless](https://intoli.com/blog/not-possible-to-block-chrome-headless/) — UA-Token-Klassiker.
+- [Intoli — It is not possible to detect and block Chrome headless](https://intoli.com/blog/not-possible-to-block-chrome-headless/) — the UA-token classic.
 - [Scrapfly — Automation Detection Tool](https://scrapfly.io/web-scraping-tools/automation-detector).
-- [pi-webaio-Clone][weaio]: `bin/launch.mjs` (Flags, `getChromeVersion`, Mode-File, Relaunch), `src/google-ai.ts` Z. 2247 ff. (`shouldUseHeadless`, `ensureChrome`), `extractors/stealth-script.mjs` (Stealth-Inventar), `bin/google-cdp-broker.mjs` Z. 544 ff. + CHANGELOG Issue #111 (`/sorry/`-Failfast), `CHANGELOG.md` (Always-headless-Default, Stealth-Port aus #62), `docs/architecture.md`/`docs/usage.md` (Headless-Verhalten).
-- Eigene Messungen 2026-12-13: `test-artifacts/headless-probe.ts` → `probe-headless.json`/`probe-headed.json` (§2).
-- Playwright 1.66.0 `coreBundle.js`: `userAgentMetadata: calculateUserAgentMetadata(options)` — die Context-Option `userAgent` setzt UA **und** Client-Hint-Metadata.
+- [pi-webaio clone][weaio]: `bin/launch.mjs` (flags, `getChromeVersion`, mode file, relaunch), `src/google-ai.ts` from line 2247 (`shouldUseHeadless`, `ensureChrome`), `extractors/stealth-script.mjs` (stealth inventory), `bin/google-cdp-broker.mjs` from line 544 + CHANGELOG Issue #111 (`/sorry/` fail-fast), `CHANGELOG.md` (always-headless default, stealth port from #62), `docs/architecture.md`/`docs/usage.md` (headless behavior).
+- Own measurements 2026-12-13: `test-artifacts/headless-probe.ts` → `probe-headless.json`/`probe-headed.json` (§2).
+- Playwright 1.66.0 `coreBundle.js`: `userAgentMetadata: calculateUserAgentMetadata(options)` — the context option `userAgent` sets UA **and** client-hint metadata.
 
 [weaio]: ../test-artifacts/pi-webaio/
 [weaio-changelog]: ../test-artifacts/pi-webaio/CHANGELOG.md
@@ -308,63 +306,64 @@ unser `captcha.ts`/`assertNoCaptchaUrl` deckt URL-Erkennung schon, webaio's
 [scrapfly-detector]: https://scrapfly.io/web-scraping-tools/automation-detector
 ---
 
-## 7. Entscheidung + Nachzug (H2–H4)
+## 7. Decision + follow-up (H2–H4)
 
-Stand: 2026-12-13, Branch `feat/headless-option` (H1 `09d25fe` → H2
-`d6d0ba5` → H3 `f4290e3` → H4 Doku). Diese Sektion ist der Nachzug auf
-§4/§5 nach Umsetzung und Validierung.
+Status: 2026-12-13, branch `feat/headless-option` (H1 `09d25fe` → H2
+`d6d0ba5` → H3 `f4290e3` → H4 docs). This section is the follow-up on
+§4/§5 after implementation and validation.
 
-### 7.1 H2 — Härtung umgesetzt (Commit `d6d0ba5`)
+### 7.1 H2 — hardening implemented (commit `d6d0ba5`)
 
-Arbeitsliste aus §4 vollständig abgearbeitet:
+Work list from §4 fully worked through:
 
-| Punkt | Umsetzung |
+| Item | Implementation |
 |---|---|
-| **P0 UA-Override** | Playwright-**Context-Option** `userAgent` (nicht rohes Flag), nur im Headless-Zweig — `sec-ch-ua` zieht per `userAgentMetadata` automatisch nach. Major via `getChromeMajor()` (Port aus webaio's `getChromeVersion()`: versioniertes Subverzeichnis im Chrome-Application-Ordner, memoisiert; Fallback `chrome --version` auf macOS/Linux, letzte Reserve `136`). Plattform-Token per `process.platform` abgeleitet (Windows-Host → Windows-UA ≙ `Win32`). |
-| **P1 DevToolsPrivacyUI** | `--disable-features=DevToolsPrivacyUI` in `stealthLaunchArgs` (beide Modi). |
-| **P1/P3 srgb** | `--force-color-profile=srgb` explizit in `stealthLaunchArgs` (Playwright 1.66 fährt es eh schon mit; explizit wie webaio für den Chromium-Fallback-Pfad). |
-| **P2 window-size** | `--window-size=1920,1080` **nur headless** (webaio-Bauart; headed liefert der Window-Manager ohnehin — Messung #7 war plausibel, headed unverändert). |
-| **P3 WebGL/SwiftShader** | **Nicht gespoofet** (H1: echtes AMD-Rendering auch headless). Betriebs-Notiz für GPU-lose Server bleibt (§4). |
-| **Broker** | `tools/broker.ts`: `--headless`-Flag setzt `GOOGLESEARCH_HEADLESS=1` in der Daemon-Env (`sharedLaunchOptions()` liest sie); Log-Zeile nennt `Modus headless=new`/`headed`. Port-File/Daemon-Verhalten unverändert. Local-Launch-Fallback läuft automatisch über `sharedLaunchOptions()`. |
+| **P0 UA override** | Playwright **context option** `userAgent` (not the raw flag), headless branch only — `sec-ch-ua` follows automatically via `userAgentMetadata`. Major via `getChromeMajor()` (port of webaio's `getChromeVersion()`: versioned subdirectory in the Chrome application folder, memoized; fallback `chrome --version` on macOS/Linux, last resort `136`). Platform token derived via `process.platform` (Windows host → Windows UA ≙ `Win32`). |
+| **P1 DevToolsPrivacyUI** | `--disable-features=DevToolsPrivacyUI` in `stealthLaunchArgs` (both modes). |
+| **P1/P3 srgb** | `--force-color-profile=srgb` explicit in `stealthLaunchArgs` (Playwright 1.66 already passes it anyway; explicit like webaio for the Chromium fallback path). |
+| **P2 window-size** | `--window-size=1920,1080` **headless only** (webaio style; headed is provided by the window manager anyway — measurement #7 was plausible, headed unchanged). |
+| **P3 WebGL/SwiftShader** | **Not spoofed** (H1: real AMD rendering even headless). Operations note for GPU-less servers remains (§4). |
+| **Broker** | `tools/broker.ts`: the `--headless` flag sets `GOOGLESEARCH_HEADLESS=1` in the daemon env (`sharedLaunchOptions()` reads it); log line names `Modus headless=new`/`headed`. Port file/daemon behavior unchanged. Local-launch fallback runs through `sharedLaunchOptions()` automatically. |
 
-Tests: 4 neue Fälle in `test/stealth.test.ts` (headless-UA + window-size,
-headed bleibt UA-frei, Common-Flags in beiden Modi, Major-Plausibilität).
-Fingerprint-Smoke headless (google.com, vorher → nachher): UA/HTTP-UA
-`HeadlessChrome/159` → `Chrome/159` ✓, `sec-ch-ua`-Widerspruch → konsistent ✓,
-webdriver/plugins unverändert ✓, Geometrie plausibel ✓, WebGL echtes
+Tests: 4 new cases in `test/stealth.test.ts` (headless UA + window-size,
+headed stays UA-free, common flags in both modes, major plausibility).
+Fingerprint smoke headless (google.com, before → after): UA/HTTP-UA
+`HeadlessChrome/159` → `Chrome/159` ✓, `sec-ch-ua` contradiction → consistent ✓,
+webdriver/plugins unchanged ✓, geometry plausible ✓, WebGL real
 AMD/D3D11 ✓.
 
-### 7.2 H3 — Validierung headed vs. headless (Commit `f4290e3`)
+### 7.2 H3 — validation headed vs. headless (commit `f4290e3`)
 
-Vergleich gegen die L7/L9-Baselines (Bericht:
+Comparison against the L7/L9 baselines (report:
 `test-artifacts/headless-h3-bericht.md`):
 
-| Metrik | headed (L7/L9) | headless (H3) |
+| Metric | headed (L7/L9) | headless (H3) |
 |---|---|---|
-| Bench warm p50 | 4,2 s | **7,0 s** (+2,8 s — allein scroll-Phase, Lazy-Load-Timing unter headless=new-Rasterizing) |
-| Bench warm p95 / min | 9,3 s / 3,5 s | **8,8 s / 3,4 s** (gleichwertig) |
-| Validator Wall / ok | 32,2 s / 18/18 | **31,9 / 32,3 s / 36/36** (×2 Läufe) |
-| sorry/captcha-Zähler | 0 | **0** (grep über alle Logs; 55 headless-Suchen der H3-Sitzung ohne einen einzigen Treffer) |
-| Mischbetrieb (6 Query-Paare) | Ø 5,3 s | Ø 5,4 s — identische Status-Notes pro Paar |
-| Fingerprint (H1-Matrix) | — | jeder Vektor headless ≙ headed (§3 des H3-Berichts) |
+| Bench warm p50 | 4.2 s | **7.0 s** (+2.8 s — scroll phase alone, lazy-load timing under headless=new rasterizing) |
+| Bench warm p95 / min | 9.3 s / 3.5 s | **8.8 s / 3.4 s** (equivalent) |
+| Validator wall / ok | 32.2 s / 18/18 | **31.9 / 32.3 s / 36/36** (×2 runs) |
+| sorry/captcha counter | 0 | **0** (grep over all logs; 55 headless searches of the H3 session without a single hit) |
+| Mixed operation (6 query pairs) | avg 5.3 s | avg 5.4 s — identical status notes per pair |
+| Fingerprint (H1 matrix) | — | every vector headless ≙ headed (§3 of the H3 report) |
 
-### 7.3 Judgment + Default-Empfehlung
+### 7.3 Judgment + default recommendation
 
-**Judgment (H3 §6): HEADLESS PRODUKTIVREIF.** Zuverlässigkeit bewiesen
-(36/36, Wall identisch, 0 sorry/captcha), Fingerprint headless ≙ headed,
-einzige Messdifferenz ist ein Timing-Charakter-Unterschied (scroll-p50).
-Streitbar-Ehrlichkeit trägt der Bericht selbst: die Block-Rate ist mit
-n = 2×18 + 19 Einzelsuchen belegt, nicht erschöpfend (pi-webaio fährt
-headless beharrlich produktiv — externer Beleg).
+**Judgment (H3 §6): HEADLESS PRODUCTION-READY.** Reliability proven
+(36/36, wall identical, 0 sorry/captcha), fingerprint headless ≙ headed,
+the only measurement difference is a timing character difference (scroll-p50).
+The honesty about disputability is carried by the report itself: the block rate
+is backed by n = 2×18 + 19 individual searches, not exhaustively (pi-webaio runs
+headless stubbornly in production — external evidence).
 
-**Empfehlung (H3 §7, folgt dem H3-Judgment): Option, nicht Default.**
-`GOOGLESEARCH_HEADLESS=1` bleibt Opt-in; headed ist auf diesem Host der
-konservativere, „menschlichere" Default (sichtbares Fenster, bewährter
-Warm-Profil-Pfad). Headless ist der Wechsel für Fenster-lieblose/
-server-seitige Betriebe. (pi-webaio invertiert die Default-Entscheidung
-aus Focus-Diebstahl/CI-Gründen — dort gilt der Argumentsumkehr-Halbsatz;
-Betriebs-Notiz GPU-lose Server: §4.)
+**Recommendation (H3 §7, follows the H3 judgment): option, not default.**
+`GOOGLESEARCH_HEADLESS=1` stays opt-in; headed is the more conservative,
+„more human" default on this host (visible window, proven warm-profile
+path). Headless is the switch for window-averse/server-side operations.
+(pi-webaio inverts the default decision for focus-steal/CI reasons —
+there the argument-reversal half-sentence applies; operations note
+GPU-less servers: §4.)
 
-**Offen bleibt (H4/next.md):** Headless-Default-Umschaltung (nur bei
-Bedarf — webaio-Semantik mit invertiertem Notausgang `GOOGLESEARCH_HEADLESS=0`),
-CI mit Headless-Lane, WebGL-Spoof-Regel für GPU-lose Server.
+**Still open (H4/next.md):** flipping the headless default (only on
+demand — webaio semantics with inverted emergency exit
+`GOOGLESEARCH_HEADLESS=0`), CI with a headless lane, WebGL spoof rule
+for GPU-less servers.
