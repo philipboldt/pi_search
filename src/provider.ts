@@ -156,7 +156,7 @@ export function planProviders(
  * „0 Treffer extrahiert…", „…Selector-Drift…". Nutzt
  * classifyFallback() UND outcomeFailureReason() (eine Quelle).
  */
-const ZERO_HIT_DRIFT_RE = /0 Treffer|Selector-Drift/i;
+const ZERO_HIT_DRIFT_RE = /(?<!\d)0 Treffer|Selector-Drift/i;
 
 /**
  * Failure-Grund eines fulfilten Outcomes (null = Success):

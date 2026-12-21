@@ -242,6 +242,18 @@ test("classifyFallback: degraded mit 0-Treffer-/Drift-Note → Trigger; ok/defer
 	});
 	assert.deepEqual(deadlineOnly, { trigger: false });
 
+	// Zifferngrenze: dropped-Note „10 Treffer ohne auflösbare URL verworfen"
+	// enthält den Teilstring „0 Treffer" — darf NICHT triggeren (Issue s6-1).
+	const droppedTen = classifyFallback({
+		section: {
+			results: [result("T", "https://x/1")],
+			status: { level: "degraded", notes: ["10 Treffer ohne auflösbare URL verworfen"] },
+			phaseTimings: [],
+			wallTimeMs: 100,
+		},
+	});
+	assert.deepEqual(droppedTen, { trigger: false });
+
 	// Deferred-only → kein Trigger (Q2-Info-Note), Level "ok":
 	const deferredOnly = classifyFallback({
 		section: {
