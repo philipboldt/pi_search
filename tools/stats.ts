@@ -16,8 +16,14 @@
  * Scans .cache/stats/stats-*.jsonl (monthly rotation, statsFileFor in
  * src/stats.ts). Robust against a missing directory (report: "no stats")
  * and against malformed lines (skipped + counted, never aborts).
+ *
+ * Testability (test/stats-reader.test.ts): the pure parts — statsFiles,
+ * readAll/parseText, isEntry, aggregate, mean/median/percentile/topN —
+ * are exported; the CLI main runs only when invoked directly (isMain
+ * guard), so the module can be imported without printing a report.
  */
 import * as fs from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { STATS_DIR } from "../src/stats.js";
 import type { EngineId, SearchStatsEntry } from "../src/types.js";
 
@@ -56,7 +62,7 @@ function parseSince(raw: string): string | undefined {
 // ── Entry reading ─────────────────────────────────────────────────────
 
 /** All stats files present in STATS_DIR (sorted by name = chronological). */
-async function statsFiles(): Promise<string[]> {
+export async function statsFiles(): Promise<string[]> {
 	try {
 		const names = await fs.readdir(STATS_DIR);
 		return names.filter((n) => /^stats-\d{4}-\d{2}\.jsonl$/.test(n)).sort();
@@ -66,14 +72,14 @@ async function statsFiles(): Promise<string[]> {
 }
 
 /** Read result of all files: valid entries + skipped malformed lines. */
-interface ReadResult {
+export interface ReadResult {
 	entries: SearchStatsEntry[];
 	/** Lines that failed JSON parsing or shape validation. */
 	malformed: number;
 }
 
 /** Read + validate every line of every file (malformed lines skipped). */
-async function readAll(files: string[]): Promise<ReadResult> {
+export async function readAll(files: string[]): Promise<ReadResult> {
 	const entries: SearchStatsEntry[] = [];
 	let malformed = 0;
 	for (const name of files) {
@@ -83,24 +89,34 @@ async function readAll(files: string[]): Promise<ReadResult> {
 		} catch {
 			continue; // Vanished mid-scan — treat like no data.
 		}
-		for (const line of text.split("\n")) {
-			if (line.trim() === "") continue; // Trailing newline etc.
-			let parsed: unknown;
-			try {
-				parsed = JSON.parse(line);
-			} catch {
-				malformed++;
-				continue;
-			}
-			if (isEntry(parsed)) entries.push(parsed);
-			else malformed++;
+		const part = parseText(text);
+		entries.push(...part.entries);
+		malformed += part.malformed;
+	}
+	return { entries, malformed };
+}
+
+/** File text → entries + malformed count (pure; blank lines ignored). */
+export function parseText(text: string): ReadResult {
+	const entries: SearchStatsEntry[] = [];
+	let malformed = 0;
+	for (const line of text.split("\n")) {
+		if (line.trim() === "") continue; // Trailing newline etc.
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(line);
+		} catch {
+			malformed++;
+			continue;
 		}
+		if (isEntry(parsed)) entries.push(parsed);
+		else malformed++;
 	}
 	return { entries, malformed };
 }
 
 /** Shape guard: good enough for hand-corrupted/hand-truncated lines. */
-function isEntry(value: unknown): value is SearchStatsEntry {
+export function isEntry(value: unknown): value is SearchStatsEntry {
 	if (typeof value !== "object" || value === null) return false;
 	const e = value as Record<string, unknown>;
 	return (
@@ -118,7 +134,7 @@ function isEntry(value: unknown): value is SearchStatsEntry {
 // ── Aggregation ───────────────────────────────────────────────────────
 
 /** Per-engine accumulator of the report. */
-interface EngineAgg {
+export interface EngineAgg {
 	runs: number;
 	ok: number;
 	resultCounts: number[];
@@ -130,7 +146,7 @@ interface EngineAgg {
 }
 
 /** The whole aggregated report (--json prints exactly this). */
-interface StatsReport {
+export interface StatsReport {
 	/** Stats files scanned (basename) + the since filter in force. */
 	files: string[];
 	since: string | undefined;
@@ -147,11 +163,11 @@ interface StatsReport {
 	topQueries: [string, number][];
 }
 
-/** Entries + malformed count → the report object. */
-function aggregate(entries: SearchStatsEntry[], malformed: number, files: string[]): StatsReport {
+/** Entries + malformed count → the report object (since: the filter in force). */
+export function aggregate(entries: SearchStatsEntry[], malformed: number, files: string[], since: string | undefined): StatsReport {
 	const report: StatsReport = {
 		files,
-		since: sinceIso,
+		since,
 		total: entries.length,
 		cacheHits: 0,
 		failed: 0,
@@ -193,7 +209,7 @@ function aggregate(entries: SearchStatsEntry[], malformed: number, files: string
 }
 
 /** Map → [key, count][] sorted by count desc, key asc as tie-break. */
-function topN(m: Map<string, number>, n: number): [string, number][] {
+export function topN(m: Map<string, number>, n: number): [string, number][] {
 	return [...m.entries()]
 		.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
 		.slice(0, n);
@@ -267,13 +283,13 @@ function render(r: StatsReport): string {
 // ── Stats helpers ─────────────────────────────────────────────────────
 
 /** Arithmetic mean (0 on empty). */
-function mean(values: number[]): number {
+export function mean(values: number[]): number {
 	if (values.length === 0) return 0;
 	return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
 /** Median: middle value (odd) / mean of the two middles (even); 0 on empty. */
-function median(values: number[]): number {
+export function median(values: number[]): number {
 	if (values.length === 0) return 0;
 	const sorted = [...values].sort((a, b) => a - b);
 	const mid = Math.floor(sorted.length / 2);
@@ -281,7 +297,7 @@ function median(values: number[]): number {
 }
 
 /** Nearest-rank percentile on a (unsorted) values array; 0 on empty. */
-function percentile(values: number[], q: number): number {
+export function percentile(values: number[], q: number): number {
 	if (values.length === 0) return 0;
 	const sorted = [...values].sort((a, b) => a - b);
 	const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1));
@@ -300,15 +316,19 @@ function pct(part: number, whole: number): string {
 	return `${((part / whole) * 100).toFixed(1).replace(".", ",")} %`;
 }
 
-// ── Main ──────────────────────────────────────────────────────────────
-const files = (await statsFiles()).map((n) => n);
-const { entries, malformed } = await readAll(files);
+// ── Main (only when invoked directly — the import guard keeps the
+// module quiet for test/stats-reader.test.ts) ─────────────────────────
+const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+	const files = await statsFiles();
+	const { entries, malformed } = await readAll(files);
 
-const filtered = sinceIso !== undefined ? entries.filter((e) => e.ts >= sinceIso) : entries;
-const report = aggregate(filtered, malformed, files);
+	const filtered = sinceIso !== undefined ? entries.filter((e) => e.ts >= sinceIso) : entries;
+	const report = aggregate(filtered, malformed, files, sinceIso);
 
-if (asJson) {
-	console.log(JSON.stringify(report, null, 2));
-} else {
-	console.log(render(report));
+	if (asJson) {
+		console.log(JSON.stringify(report, null, 2));
+	} else {
+		console.log(render(report));
+	}
 }
