@@ -21,27 +21,27 @@ const GOOGLE_HOME = "https://www.google.com/";
 const SEARCH_BOX = 'textarea[name="q"]';
 
 /**
- * Nur die Google-KI-Zusammenfassung (AI Overview) für einen Prompt abfragen.
- * Gibt den bereinigten Zusammenfassungstext zurück.
+ * Query only the Google AI summary (AI Overview) for a prompt.
+ * Returns the cleaned-up summary text.
  *
- * engine-Dispatch (B2, plan-bing-ddg-ai.md): pi_ai_search kann zusätzlich
- * DuckDuckGo fahren (`engine: "duckduckgo"`) — der Dispatch liegt bewusst
- * in der Extension-Schicht (.pi/extensions/pi-search.ts), damit dieses
- * Modul Google-rein bleibt; die DDG-Flanke (DuckAssist + Duck.ai-Chat-
- * Fallback) kommt aus src/ddgAi.ts (duckDuckGoAiSearch).
+ * engine dispatch (B2, plan-bing-ddg-ai.md): pi_ai_search can additionally
+ * run DuckDuckGo (`engine: "duckduckgo"`) — the dispatch deliberately
+ * lives in the extension layer (.pi/extensions/pi-search.ts), so this
+ * module stays Google-pure; the DDG flank (DuckAssist + Duck.ai chat
+ * fallback) comes from src/ddgAi.ts (duckDuckGoAiSearch).
  *
- * Gleiche Anti-Erkennungs-Strategie wie googleSearch: Warmup,
- * Startseite statt Direkt-URL, menschliches Tippen ins Suchfeld.
+ * Same anti-detection strategy as googleSearch: warmup,
+ * start page instead of direct URL, human typing into the search field.
  */
 export async function googleAiSearch(
 	prompt: string,
 	options: AiSearchOptions = {},
 ): Promise<string> {
-	// Seriell gegen parallele Tool-Calls (geteilter Browser-Context).
+	// Serial against parallel tool calls (shared browser context).
 	return withBrowserLock(() => googleAiSearchUnlocked(prompt, options));
 }
 
-/** Optionen der KI-Suche (spiegelt SearchOptions, ohne Treffer-Zahl). */
+/** Options of the AI search (mirrors SearchOptions, without result count). */
 interface AiSearchOptions {
 	language?: string;
 	signal?: AbortSignal;
@@ -56,12 +56,12 @@ async function googleAiSearchUnlocked(
 	if (!trimmed) throw new GoogleSearchError("Prompt darf nicht leer sein.");
 
 	const hl = options.language ?? "de";
-	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+	/** Report a step + check abort (S5/V5: step factory from runtime.ts). */
 	const step = makeStep({ onProgress: options.onProgress, signal: options.signal });
 
-	// Rate-Limit nur bei Cold-Start UND Frischprofil (S3/L9): wie in
-	// search.ts – Verbindung zuerst aufbauen, dann Profil-Gate,
-	// und throttleSearch() nur wenn das Profil wirklich frisch ist.
+	// Rate limit only on cold start AND fresh profile (S3/L9): as in
+	// search.ts – establish the connection first, then profile gate,
+	// and throttleSearch() only if the profile really is fresh.
 	await getBrowserContext();
 	if (brokerWasCold()) {
 		const fresh = !(await profileHasHistory());
@@ -79,7 +79,7 @@ async function googleAiSearchUnlocked(
 
 	const page = await newPage();
 	try {
-		// Startseite laden + Query eintippen (wie googleSearch.goToResultsPage).
+		// Load start page + type in the query (like googleSearch.goToResultsPage).
 		await page.goto(GOOGLE_HOME, { waitUntil: "domcontentloaded" });
 		await handleConsentPage(page);
 
@@ -98,15 +98,15 @@ async function googleAiSearchUnlocked(
 			await handleConsentPage(page);
 		}
 
-		// Captcha früh erkennen und menschlich lösen.
+		// Detect captcha early and solve it humanly.
 		if (await detectCaptchaPrompt(page)) {
 			await resolveCaptchaPrompt(page);
 			await page.waitForSelector("#search, #rso", { timeout: 15_000 }).catch(() => {});
 		}
 
 		await page.waitForSelector("#search, #rso", { timeout: 20_000 });
-		// AI Overview lädt verzögert; etwas Geduld und erneuter Versuch.
-		// Menschliche Lese-Phase: natürlich scrollen mit zufälligen Pausen.
+		// AI Overview loads with delay; some patience and another attempt.
+		// Human reading phase: scroll naturally with random pauses.
 		await humanScroll(page);
 		await humanPause();
 		await page.waitForTimeout(4_000);
@@ -121,7 +121,7 @@ async function googleAiSearchUnlocked(
 				"Keine KI-Zusammenfassung auf der Seite gefunden (nicht jede Query hat eine AI Overview).",
 			);
 		}
-		// Snapshot zur Offline-Analyse speichern (darf nie kippen).
+		// Save snapshot for offline analysis (must never flip).
 		void saveSnapshot(trimmed, await page.content());
 		return summary;
 	} finally {

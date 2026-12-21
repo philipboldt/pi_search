@@ -1,30 +1,30 @@
 /**
- * Menschliche Anmutung des Browsers.
+ * Human feel of the browser.
  *
- * Ziel: Der Chrome erscheint wie ein normaler, menschlicher Besucher –
- * kein aggressives Stealth-Spoofing, sondern:
- *  - zufällige, stabile Viewport-Größen im üblichen Desktop-Bereich
- *  - kurze, zufällige Lese-Pausen (keine starr-Fixzeiten)
- *  - natürliche Scroll-Animation (sanft, schrittweise, mit Pausen)
- *  - menschliche Maus-Approach vor Klicks (zufällige Steps, Pause, dann Klick)
- *  - natürliches Tippen Zeichen für Zeichen (mit Denk-Pausen)
+ * Goal: the Chrome appears like a normal, human visitor –
+ * no aggressive stealth spoofing, but rather:
+ *  - random, stable viewport sizes in the usual desktop range
+ *  - short, random reading pauses (no rigid fixed times)
+ *  - natural scroll animation (gentle, stepwise, with pauses)
+ *  - human mouse approach before clicks (random steps, pause, then click)
+ *  - natural typing character by character (with thinking pauses)
  */
 import { type Page } from "playwright";
 
 /**
- * Zufällige, menschliche Viewport-Größen im üblichen Desktop-Bereich
- * (1280–1920 Breite, 720–1080 Höhe).
+ * Random, human viewport sizes in the usual desktop range
+ * (1280–1920 width, 720–1080 height).
  */
 export function pickHumanViewport(): { width: number; height: number } {
-	const width = 1280 + Math.floor(Math.random() * 640); // 1280–1920
-	const height = 720 + Math.floor(Math.random() * 360); // 720–1080
+	const width = 1280 + Math.floor(Math.random() * 640);  // 1280–1920
+	const height = 720 + Math.floor(Math.random() * 360);  // 720–1080
 	return { width, height };
 }
 
 /**
- * Kurze, zufällige Pause – wie eine menschliche Lese-Phase.
- * @param minMs untere Grenze der Wartezeit
- * @param maxMs obere Grenze der Wartezeit
+ * Short, random pause – like a human reading phase.
+ * @param minMs lower bound of the wait time
+ * @param maxMs upper bound of the wait time
  */
 export async function humanPause(minMs = 300, maxMs = 900): Promise<void> {
 	const ms = minMs + Math.floor(Math.random() * (maxMs - minMs));
@@ -32,18 +32,18 @@ export async function humanPause(minMs = 300, maxMs = 900): Promise<void> {
 }
 
 /**
- * Natürliche Scroll-Animation mit Beschleunigung/Abbremsung:
- * große erste Schritte, dann feiner wird's, mit Pausen dazwischen.
- * (Der alte lineare Scroll war ein Bot-Muster.)
+ * Natural scroll animation with acceleration/deceleration:
+ * big first steps, then finer, with pauses in between.
+ * (The old linear scroll was a bot pattern.)
  */
 export async function humanScroll(page: Page): Promise<void> {
-	const steps = 3 + Math.floor(Math.random() * 4); // 3–6 Schritte
+	const steps = 3 + Math.floor(Math.random() * 4);  // 3–6 steps
 	for (let i = 0; i < steps; i++) {
-		// Erste Schritte größer, letzte kleiner – wie ein Mausrad-Rinnen.
+		// First steps bigger, last ones smaller – like a mouse-wheel groove.
 		const decay = 1 - i / (steps + 1);
 		const y = Math.round((250 + Math.random() * 550) * decay);
 		if (y > 0) {
-			// Kleines Ease: erst ein kleiner Overshoot, dann der Rest.
+			// Small ease: first a small overshoot, then the rest.
 			const first = Math.round(y * (0.6 + Math.random() * 0.3));
 			await page.evaluate((d) => window.scrollBy(0, d), first);
 			await humanPause(40, 120);
@@ -56,16 +56,16 @@ export async function humanScroll(page: Page): Promise<void> {
 }
 
 /**
- * Menschliches Tippen: Maus-Approach auf das Feld (RoH-Maus-Klick –
- * Overlays auf der Seite, z. B. Google-Promo-Divs, blockieren
- * Playwrights Actionability-Klick; ein Mensch klickt einfach drauf),
- * dann Zeichen für Zeichen mit zufälligen Tastgeschwindigkeiten
- * (60–220 ms) und gelegentlichen kurzen Denk-Pausen.
+ * Human typing: mouse approach onto the field (RoH mouse click –
+ * overlays on the page, e. g. Google promo divs, block
+ * Playwright's actionability click; a human just clicks on it),
+ * then character by character with random key speeds
+ * (60–220 ms) and occasional short thinking pauses.
  */
 export async function humanType(page: Page, selector: string, text: string): Promise<void> {
 	const locator = page.locator(selector).first();
 
-	// Fokus per RoH-Maus-Klick auf die Feld-Mitte (wie ein Mensch).
+	// Focus via RoH mouse click onto the field center (like a human).
 	const box = await locator.boundingBox().catch(() => null);
 	if (box) {
 		const steps = 8 + Math.floor(Math.random() * 6);
@@ -75,15 +75,15 @@ export async function humanType(page: Page, selector: string, text: string): Pro
 		await humanPause(40, 130);
 		await page.mouse.up();
 	} else {
-		// Kein Bounding-Box (z. B. overlay): focus + force-Klick als Fallback.
+		// No bounding box (e. g. overlay): focus + force click as fallback.
 		await locator.focus().catch(() => locator.click({ force: true }));
 	}
-	await humanPause(120, 400); // kurze Pause nach dem Fokus-Klick
+	await humanPause(120, 400);  // short pause after the focus click
 
 	for (const char of text) {
 		await page.keyboard.type(char);
-		let ms = 60 + Math.floor(Math.random() * 160); // 60–220 ms pro Zeichen
-		// Gelegentliche Denk-Pause (ca. 12 % der Zeichen, 150–500 ms).
+		let ms = 60 + Math.floor(Math.random() * 160);  // 60–220 ms per character
+		// Occasional thinking pause (ca. 12 % of the characters, 150–500 ms).
 		if (Math.random() < 0.12) {
 			ms += 150 + Math.floor(Math.random() * 350);
 		}
@@ -92,19 +92,19 @@ export async function humanType(page: Page, selector: string, text: string): Pro
 }
 
 /**
- * Menschliche Maus-Approach + Klick auf ein Element:
- * scrollIntoView, Maus mit zufälligen Steps + leichtem Jitter zum Ziel,
- * dann RoH-Maus-Klick (down/up an den Koordinaten – Overlays blockieren
- * sonst Playwrights Actionability-Check, ein Mensch klickt einfach).
+ * Human mouse approach + click on an element:
+ * scrollIntoView, mouse with random steps + slight jitter to the target,
+ * then RoH mouse click (down/up at the coordinates – overlays otherwise
+ * block Playwright's actionability check; a human just clicks).
  */
 export async function humanApproachAndClick(page: Page, selector: string): Promise<void> {
 	await humanPause();
 	const locator = page.locator(selector).first();
-	// Button kann im Modal unterhalb des Viewports liegen → erst reinscrollen.
+	// Button may lie in the modal below the viewport → scroll into it first.
 	await locator.scrollIntoViewIfNeeded().catch(() => {});
 	const box = await locator.boundingBox().catch(() => null);
 	if (box) {
-		// Zielpunkt mit kleinem Jitter (±2 px) – Menschen treffen nie exakt die Mitte.
+		// Target point with small jitter (±2 px) – humans never hit the center exactly.
 		const jitter = () => (Math.random() - 0.5) * 4;
 		const steps = 8 + Math.floor(Math.random() * 6);
 		await page.mouse.move(
@@ -118,6 +118,6 @@ export async function humanApproachAndClick(page: Page, selector: string): Promi
 		await page.mouse.up();
 		return;
 	}
-	// Kein Bounding-Box: force-Klick als Fallback.
+	// No bounding box: force click as fallback.
 	await locator.click({ force: true }).catch(() => {});
 }

@@ -9,78 +9,77 @@ import type {
 } from "./types.js";
 
 /**
- * Parallele Engine-Orchestrierung (Schritt D2, plan-ddg-parallel.md;
- * Bing verdrahtet: plan-bing-ddg-ai.md, A1).
+ * Parallel engine orchestration (step D2, plan-ddg-parallel.md;
+ * Bing wired: plan-bing-ddg-ai.md, A1).
  *
- * Zwei Bausteine, bewusst browser-/playwright-frei (testbar mit Stub-
- * Runnern, siehe test/engines.test.ts):
+ * Two building blocks, deliberately browser-/playwright-free (testable with
+ * stub runners, see test/engines.test.ts):
  *
- *  1. parseEngines(): SearchOptions.engines parsen — Default ["google"],
- *     Duplikate + unbekannte Werte filtern (Reihenfolge: erstes Vorkommen),
- *     komplett leer nach Filter → Fallback ["google"] + Status-Note.
+ *  1. parseEngines(): parse SearchOptions.engines — default ["google"],
+ *     filter duplicates + unknown values (order: first occurrence),
+ *     completely empty after filter → fallback ["google"] + status note.
  *
- *  2. orchestrateEngines(): Engine-Läufe parallel via Promise.allSettled
- *     und in EngineSearchSection-Sektionen + Referenz-Zuordnung mergen.
- *     Die Runner selbst (Google-Flow aus search.ts, DDG-Lauf aus
- *     duckduckgo.ts, Bing-Lauf aus bing.ts) liefert search.ts hinein —
- *     deshalb leben hier nur die Merge-Regeln, kein Browser-Code.
+ *  2. orchestrateEngines(): engine runs in parallel via Promise.allSettled
+ *     and merge into EngineSearchSection sections + reference assignment.
+ *     The runners themselves (Google flow from search.ts, DDG run from
+ *     duckduckgo.ts, Bing run from bing.ts) are handed in by search.ts —
+ *     so only the merge rules live here, no browser code.
  *
- * Zuordnungs-/Degrade-Regeln:
- *  - Referenz-Engine (referenceEngine()): google, wenn google konfiguriert
- *    lief; sonst das ERSTE Element der Engines-Liste (ddg-only →
- *    duckduckgo bleibt Verhalten; ["bing"] → bing; ["bing", "duckduckgo"]
- *    → bing). Die Referenz füllt top-level results/aiSummary/status; die
- *    Sektionen landen zusätzlich im `engines`-Record (auch google-only →
- *    Konsistenz).
- *  - Referenz wirft (Google-Ausfall bei google-Konfiguration = bisheriges
- *    Wurf-Verhalten; der Ausfall der Referenz bei bing-/ddg-only) →
- *    orchestrateEngines wirft weiter.
- *  - Nicht-Referenz fällt aus → die Referenz-Sektion steht allein weiter,
- *    sie bekommt die Status-Note "<engine>: <Grund>" und level "degraded"
- *    (Q2: via classifyStatus — eine deferred-only-Note allein degradiert
- *    nicht mehr).
- *  - aiSummary: liefert (zuerst) die Google-Engine — der Runner setzt
- *    das Feld (string | null), DDG-/Bing-Runner lassen es weg; die
- *    Sektion übernimmt das Feld nur, wenn der Runner es gesetzt hat.
+ * Assignment/degrade rules:
+ *  - Reference engine (referenceEngine()): google, if google was configured
+ *    and ran; otherwise the FIRST element of the engines list (ddg-only →
+ *    duckduckgo keeps behavior; ["bing"] → bing; ["bing", "duckduckgo"]
+ *    → bing). The reference fills top-level results/aiSummary/status; the
+ *    sections additionally land in the `engines` record (google-only too →
+ *    consistency).
+ *  - Reference throws (Google failure with google configured = previous
+ *    throw behavior; the reference failure in bing-/ddg-only) →
+ *    orchestrateEngines keeps throwing.
+ *  - Non-reference drops out → the reference section stands alone on,
+ *    it gets the status note "<engine>: <reason>" and level "degraded"
+ *    (Q2: via classifyStatus — a deferred-only note alone no longer degrades).
+ *  - aiSummary: delivered by (first) the Google engine — the runner sets
+ *    the field (string | null), DDG-/Bing runners omit it; the
+ *    section only takes over the field if the runner set it.
  */
 
-/** Ergebnis eines einzelnen Engine-Laufs (Runner-Contract, D2). */
+/** Result of a single engine run (runner contract, D2). */
 export interface EngineRunOutcome {
-	/** Treffer der Engine (positioniert, ab 1; DdgResult→SearchResult ist strukturell deckungsgleich). */
+	/** Results of the engine (positioned, from 1; DdgResult→SearchResult is structurally congruent). */
 	results: SearchResult[];
 	/**
-	 * KI-Zusammenfassung (AI Overview) — NUR der Google-Runner setzt das
-	 * Feld (string | null); DDG-/Bing-Runner lassen es weg
-	 * (exactOptionalPropertyTypes: weggelassen ≠ null, die Sektion
-	 * spiegelt das 1:1).
+	 * AI summary (AI Overview) — ONLY the Google runner sets the
+	 * field (string | null); DDG-/Bing runners omit it
+	 * (exactOptionalPropertyTypes: omitted ≠ null, the section
+	 * mirrors that 1:1).
 	 */
 	aiSummary?: string | null;
-	/** Diagnose-/Degrade-Notes dieser Engine (leer = level "ok"). */
+	/** Diagnostic/degrade notes of this engine (empty = level "ok"). */
 	notes: string[];
-	/** Phasen-Breakdown dieser Engine (Google: Top-Level-Tracker; DDG: eigener Tracker mit `ddg-`-Präfix; Bing: `bing-`-Präfix). */
+	/** Phase breakdown of this engine (Google: top-level tracker; DDG: own tracker with `ddg-` prefix; Bing: `bing-` prefix). */
 	phaseTimings: PhaseTiming[];
-	/** Wall-Time dieses Laufs in Millisekunden. */
+	/** Wall-time of this run in milliseconds. */
 	wallTimeMs: number;
 }
 
-/** Ein Engine-Runner: erzeugt das Lauf-Ergebnis (oder wirft). */
+/** An engine runner: produces the run result (or throws). */
 export type EngineRunner = () => Promise<EngineRunOutcome>;
 
-/** Ergebnis des engines-Option-Parsings (D2). */
+/** Result of the engines-option parsing (D2). */
 export interface ParsedEngines {
-	/** Gültige, deduplizerte Engine-Liste (Reihenfolge: erstes Vorkommen). */
+	/** Valid, deduplicated engine list (order: first occurrence). */
 	engines: EngineId[];
 	/**
-	 * Status-Note, wenn die Option gesetzt war aber KEINE gültige Engine
-	 * enthielt (Fallback google). Reine Duplikate/Unbekanntes werden nur
-	 * gefiltert, ohne Note.
+	 * Status note, if the option was set but contained NO valid engine
+	 * (fallback google). Pure duplicates/unknowns are only
+	 * filtered, without a note.
 	 */
 	fallbackNote?: string;
 }
 
 /**
- * engines-Option parsen: Default ["google"]; Duplikate und Unbekanntes
- * filtern; leer nach Filter → Fallback ["google"] + fallbackNote.
+ * Parse the engines option: default ["google"]; filter duplicates and
+ * unknowns; empty after filter → fallback ["google"] + fallbackNote.
  */
 export function parseEngines(engines?: EngineId[]): ParsedEngines {
 	if (engines === undefined || engines.length === 0) {
@@ -100,53 +99,53 @@ export function parseEngines(engines?: EngineId[]): ParsedEngines {
 	return { engines: [...seen] };
 }
 
-/** Merged-Resultat der Orchestrierung (D2). */
+/** Merged result of the orchestration (D2). */
 export interface EngineOrchestration {
-	/** Sektionen pro tatsachlich gefahrener Engine (Referenz immer enthalten). */
+	/** Sections per actually driven engine (reference always included). */
 	sections: Partial<Record<EngineId, EngineSearchSection>>;
-	/** Engine, die top-level füllt (google, wenn konfiguriert; sonst erstes Element der Liste). */
+	/** Engine that fills top level (google if configured; otherwise first element of the list). */
 	reference: EngineId;
 }
 
 /**
- * Referenz-Regel (generalisiert, plan-bing-ddg-ai.md A1): google, wenn
- * konfiguriert; sonst das ERSTE Element der Engines-Liste (ddg-only →
- * duckduckgo bleibt Verhalten; ["bing"] → bing; ["bing", "duckduckgo"]
- * → bing). Leer → "google" (Defensive; parseEngines() liefert nie leer).
+ * Reference rule (generalized, plan-bing-ddg-ai.md A1): google, if
+ * configured; otherwise the FIRST element of the engines list (ddg-only →
+ * duckduckgo keeps behavior; ["bing"] → bing; ["bing", "duckduckgo"]
+ * → bing). Empty → "google" (defensive; parseEngines() never returns empty).
  */
 export function referenceEngine(engines: EngineId[]): EngineId {
 	if (engines.includes("google")) return "google";
 	return engines[0] ?? "google";
 }
 
-/** Promise-reason → Error normalisieren (für Wurf + Status-Note). */
+/** Normalize promise reason → Error (for throw + status note). */
 function toError(reason: unknown): Error {
 	return reason instanceof Error ? reason : new Error(String(reason));
 }
 
 /**
- * Status-Semantik (Q2, plan-search-quality.md) lebt seit S1 in
- * src/status.ts (SSOT): classifyStatus() + das Deferred-Info-Note-Muster
- * GOTO_DEFERRED_NOTE_RE. Hier nur der Kompat-RE-EXPORT (test/* und
- * search.ts importieren von hier) — entfällt in einem späteren Schritt
- * (V2), sobald die Importstellen auf status.ts umgestellt sind.
+ * Status semantics (Q2, plan-search-quality.md) live since S1 in
+ * src/status.ts (SSOT): classifyStatus() + the deferred-info-note pattern
+ * GOTO_DEFERRED_NOTE_RE. Only the compat RE-EXPORT here (test/* and
+ * search.ts import from here) — drops out in a later step
+ * (V2), once the import sites are switched to status.ts.
  */
 export { classifyStatus, GOTO_DEFERRED_NOTE_RE };
 
 /**
- * EngineRunOutcome → EngineSearchSection (fulfilled-Zweig der
- * Orchestrierung). Seit R8 eigene Funktion, damit der Fallback-Flow
- * (provider.ts runFallbackChain) Sektionen aus Nachlauf-Outcomes
- * BAUUNGLEICH zu orchestrateEngines() aufbaut:
- *  - aiSummary-Feld nur spiegeln, wenn der Runner es gesetzt hat
- *    (Google: string | null; DDG/Bing: weggelassen),
- *  - Status-Level via classifyStatus(notes) (Q2: deferred-only bleibt "ok").
+ * EngineRunOutcome → EngineSearchSection (fulfilled branch of the
+ * orchestration). Own function since R8, so the fallback flow
+ * (provider.ts runFallbackChain) builds sections from follow-up outcomes
+ * STRUCTURALLY IDENTICALLY to orchestrateEngines():
+ *  - mirror the aiSummary field only if the runner set it
+ *    (Google: string | null; DDG/Bing: omitted),
+ *  - status level via classifyStatus(notes) (Q2: deferred-only stays "ok").
  */
 export function sectionFromOutcome(o: EngineRunOutcome): EngineSearchSection {
 	return {
 		results: o.results,
-		// aiSummary-Feld nur spiegeln, wenn der Runner es gesetzt hat
-		// (Google: string | null; DDG/Bing: weggelassen).
+		// Mirror the aiSummary field only if the runner set it
+		// (Google: string | null; DDG/Bing: omitted).
 		...(o.aiSummary !== undefined ? { aiSummary: o.aiSummary } : {}),
 		status: {
 			level: classifyStatus(o.notes),
@@ -158,15 +157,15 @@ export function sectionFromOutcome(o: EngineRunOutcome): EngineSearchSection {
 }
 
 /**
- * Engine-Läufe parallel fahren und mergen: Promise.allSettled über alle
- * konfigurierten Runner, dann Sektions-Aufbau + Referenz-Zuordnung +
- * Degrade-Notes (Regeln im Modul-Kopf). Die Referenz leitet
- * referenceEngine() intern aus derselben Regel ab (google, wenn
- * konfiguriert; sonst erstes Element).
+ * Drive engine runs in parallel and merge: Promise.allSettled over all
+ * configured runners, then section building + reference assignment +
+ * degrade notes (rules in the module header). The reference is derived
+ * by referenceEngine() internally from the same rule (google, if
+ * configured; otherwise first element).
  *
- * Wirft NUR, wenn die Referenz-Engine fällt (Google-Ausfall bei google-
- * Konfiguration = bisheriges Wurf-Verhalten; der Ausfall der Referenz
- * bei bing-/ddg-only).
+ * Throws ONLY if the reference engine drops (Google failure with google
+ * configured = previous throw behavior; the reference failure
+ * in bing-/ddg-only).
  */
 export async function orchestrateEngines(
 	engines: EngineId[],
@@ -185,7 +184,7 @@ export async function orchestrateEngines(
 	const failures = new Map<EngineId, unknown>();
 	for (const [i, id] of engines.entries()) {
 		const outcome = settled[i];
-		if (outcome === undefined) continue; // Should not happen (längen-gleich)
+		if (outcome === undefined) continue;  // should not happen (same length)
 		if (outcome.status === "fulfilled") {
 			sections[id] = sectionFromOutcome(outcome.value);
 		} else {
@@ -195,14 +194,14 @@ export async function orchestrateEngines(
 
 	const reference: EngineId = referenceEngine(engines);
 
-	// Referenz-Ausfall → weiterwerfen (Google = Referenz-Engine wirft wie
-	// bisher; bei bing-/ddg-only ist die erste konfigurierte Engine die
-	// Referenz).
+	// Reference failure → rethrow (Google = reference engine throws as
+	// before; in bing-/ddg-only the first configured engine is the
+	// reference).
 	const refFailure = failures.get(reference);
 	if (refFailure !== undefined) throw toError(refFailure);
 
-	// Teilausfall der NICHT-Referenz-Engine: Status-Note an der
-	// Referenz-Sektion ("duckduckgo: <Grund>"), Level degraded.
+	// Partial failure of the NON-REFERENCE engine: status note on the
+	// reference section ("duckduckgo: <Grund>"), level degraded.
 	const refSection = sections[reference];
 	for (const id of engines) {
 		if (id === reference || !failures.has(id) || refSection === undefined) continue;

@@ -7,103 +7,103 @@ import { combinedSignal, makeStep, raceAbort } from "./runtime.js";
 import type { DdgParseResult, DdgParseStats, DdgResult } from "./types.js";
 
 /**
- * DuckDuckGo-Websuche (Zusatz-Engine, Schritt D1 aus plan-ddg-parallel.md).
+ * DuckDuckGo web search (additional engine, step D1 from plan-ddg-parallel.md).
  *
- * Quelle: `https://html.duckduckgo.com/html/?q=<query>` — servergerendertes,
- * schlichtes HTML ohne JS-Pflicht und ohne API-Key (Markup-Befunde und
- * Redirect-Format im Kopf von src/ddgDom.ts dokumentiert; die Extraktion
- * selbst ist der page.evaluate-Kernel extractDdgSerp).
+ * Source: `https://html.duckduckgo.com/html/?q=<query>` — server-rendered,
+ * plain HTML without JS requirement and without API key (markup findings and
+ * redirect format documented in the header of src/ddgDom.ts; the extraction
+ * itself is the page.evaluate kernel extractDdgSerp).
  *
- * Lauf-Form (bewusst schlanker Bruder von googleSearch(), D1 ohne
- * Cache/Warmup/Goto-Phase — die Parallel-Orchestrierung kommt mit D2):
- *   eigene Page im (warmen) Broker-Context via newPage() → goto mit
- *   Timeout → waitForSelector("div.result", natürliches Cap 10 s) →
- *   page.evaluate(extractDdgSerp) → Mapping auf DdgResult[] →
- *   page.close() IMMER im finally.
+ * Run shape (deliberately leaner sibling of googleSearch(), D1 without
+ * cache/warmup/goto phase — the parallel orchestration comes with D2):
+ *   own page in the (warm) broker context via newPage() → goto with
+ *   timeout → waitForSelector("div.result", natural cap 10 s) →
+ *   page.evaluate(extractDdgSerp) → mapping onto DdgResult[] →
+ *   page.close() ALWAYS in the finally.
  *
- * Graceful Degrade statt Wurf: Die html.duckduckgo.com-Endpoint drosselt
- * IP-adressiert (nach wenigen Requests kommt ein HTTP 202 mit
- * anomaly.js-Challenge — bei der Live-Verifikation 12/2026 beobachtet).
- * Eine Challenge-Seite hat keine `.result`-Blöcke → der Kernel meldet
- * canary "drift" mit 0 Treffern als TEILERGEBNIS; erst ein leerer Query /
- * Signal-Abbruch wirft. D2 verdrahtet das in die Engine-Sektion
- * (degraded-Note bei canary=drift oder 0 Treffern).
+ * Graceful degrade instead of throw: the html.duckduckgo.com endpoint throttles
+ * per IP address (after a few requests comes an HTTP 202 with
+ * anomaly.js challenge — observed during the live verification 12/2026).
+ * A challenge page has no `.result` blocks → the kernel reports
+ * canary "drift" with 0 results as PARTIAL RESULT; only an empty query /
+ * signal abort throws. D2 wires this into the engine section
+ * (degraded note on canary=drift or 0 results).
  *
- * Signal-Abbruch (Muster aus search.ts): step() prüft das Signal an jeder
- * Phase; goto/warten laufen zusätzlich per raceAbort() gegen das Signal —
- * bei Abbruch fliegt die Page im finally trotzdem sauber zu.
+ * Signal abort (pattern from search.ts): step() checks the signal at every
+ * phase; goto/waiting additionally run via raceAbort() against the signal —
+ * on abort the page still flies cleanly shut in the finally.
  *
- * D2-Verdrahtung (plan-ddg-parallel.md, src/engines.ts):
- *  - `deadline`: geteilte DeadlineController-Instanz aus search.ts (gemeinsames
- *    Absolut-Budget, kein eigener Timer): goto/Selector-Caps klemmen aufs
- *    Rest-Budget; ein Rest-Budget-AbortSignal (per AbortSignal.any() mit dem
- *    User-Signal verkettet) bricht goto ab → TEILERGEBNIS (0 Treffer,
- *    canary drift) statt Wurf. notePhase() meldet überschnittene ddg-Phasen
- *    für die cutPhase-Note.
- *  - `tracker`: eigener PhaseTracker — Phasen ddg-navigate / ddg-wait /
- *    ddg-extract landen in der Engine-Sektion (phaseTimings), NICHT im
- *    Top-Level-Timing-Array (Rückwärtskompatibilität der Reports).
- *  - `html`: Roh-HTML der DDG-Seite (vor page.close()) — der Snapshot
- *    es speichert stattdessen, wenn DDG allein konfiguriert lief.
+ * D2 wiring (plan-ddg-parallel.md, src/engines.ts):
+ *  - `deadline`: shared DeadlineController instance from search.ts (common
+ *    absolute budget, no own timer): goto/selector caps clamp onto the
+ *    remaining budget; a remaining-budget AbortSignal (chained with the
+ *    user signal via AbortSignal.any()) aborts goto → PARTIAL RESULT (0 results,
+ *    canary drift) instead of throw. notePhase() reports cut-off ddg phases
+ *    for the cutPhase note.
+ *  - `tracker`: own PhaseTracker — phases ddg-navigate / ddg-wait /
+ *    ddg-extract land in the engine section (phaseTimings), NOT in the
+ *    top-level timing array (backwards compatibility of the reports).
+ *  - `html`: raw HTML of the DDG page (before page.close()) — the snapshot
+ *    stores it instead, if DDG ran alone as configured.
  */
 
-/** DDG-Endpoint (servergerendertes HTML-SERP; s. Modul-Doc + ddgDom.ts). */
+/** DDG endpoint (server-rendered HTML SERP; see module doc + ddgDom.ts). */
 const DDG_ENDPOINT = "https://html.duckduckgo.com/html/";
-/** Timeout der Navigation (domcontentloaded; die Seite ist schlicht). */
+/** Timeout of the navigation (domcontentloaded; the page is plain). */
 const GOTO_TIMEOUT_MS = 20_000;
 /**
- * Natürliches Cap für waitForSelector("div.result") (wie SERP_SELECTOR_CAP_MS
- * in search.ts, nur kleiner: DDG rendert serverseitig, es gibt kein
- * Lazy-Loading — 10 s sind mehr als genug; ein Timeout ist kein Fehler,
- * der Kernel meldet drift/leer).
+ * Natural cap for waitForSelector("div.result") (like SERP_SELECTOR_CAP_MS
+ * in search.ts, only smaller: DDG renders server-side, there is no
+ * lazy loading — 10 s are more than enough; a timeout is not an error,
+ * the kernel reports drift/empty).
  */
 const RESULT_SELECTOR_CAP_MS = 10_000;
 
 export interface DuckDuckGoSearchOptions {
-	/** Die Suchanfrage. */
+	/** The search query. */
 	query: string;
-	/** Maximale Anzahl Treffer (1–10, Standard 10; DDG liefert 10/Page). */
+	/** Maximum number of results (1–10, default 10; DDG delivers 10/page). */
 	numResults?: number;
-	/** Abbruch-Signal (z. B. Pi-Tool-Abbruch via Esc). */
+	/** Abort signal (e. g. Pi tool abort via Esc). */
 	signal?: AbortSignal;
-	/** Fortschritts-Callback für die Tool-UI. */
+	/** Progress callback for the tool UI. */
 	onProgress?: (message: string) => void;
 	/**
-	 * Hard Deadline (D2): geteilte DeadlineController-Instanz aus search.ts
-	 * (gemeinsames Absolut-Budget). goto/Selector-Caps klemmen aufs
-	 * Rest-Budget; läuft die Deadline in goto/warten über, kommt ein
-	 * TEILERGEBNIS (0 Treffer, canary drift) statt eines Wurfs — ein
-	 * User-Signal-Abbruch dagegen fliegt durch.
+	 * Hard deadline (D2): shared DeadlineController instance from search.ts
+	 * (common absolute budget). goto/selector caps clamp onto the
+	 * remaining budget; if the deadline runs over during goto/waiting, a
+	 * PARTIAL RESULT comes (0 results, canary drift) instead of a throw —
+	 * a user-signal abort on the other hand flies through.
 	 */
 	deadline?: DeadlineController;
 	/**
-	 * Phase-Tracker (D2): verzeichnet ddg-navigate / ddg-wait / ddg-extract in
-	 * der Engine-Sektion (phaseTimings). Fehlt → kein Profiling.
+	 * Phase tracker (D2): records ddg-navigate / ddg-wait / ddg-extract in
+	 * the engine section (phaseTimings). Missing → no profiling.
 	 */
 	tracker?: PhaseTracker;
 }
 
-/** Ergebnis einer DDG-Suche (D1-Form; D2 bettet sie in EngineSearchSection ein). */
+/** Result of a DDG search (D1 shape; D2 embeds it in EngineSearchSection). */
 export interface DuckDuckGoSearchResponse {
-	/** Treffer, positioniert und auf numResults gecappt. */
+	/** Results, positioned and capped at numResults. */
 	results: DdgResult[];
-	/** Selector-Canary der Extraktion ("ok" | "drift"; s. DdgParseStats). */
+	/** Selector canary of the extraction ("ok" | "drift"; see DdgParseStats). */
 	canary: DdgParseStats["canary"];
-	/** Diagnose-Zähler der DOM-Extraktion (entries/dropped/ads/canary). */
+	/** Diagnostic counters of the DOM extraction (entries/dropped/ads/canary). */
 	stats: DdgParseStats;
-	/** Wall-Time des Laufs in Millisekunden. */
+	/** Wall-time of the run in milliseconds. */
 	wallMs: number;
 	/**
-	 * Roh-HTML der DDG-Seite (vor page.close(); D2: der Snapshot speichert es,
-	 * wenn DDG allein konfiguriert lief). Leer beim Deadline-Teilergebnis
-	 * (Navigation wurde abgebrochen).
+	 * Raw HTML of the DDG page (before page.close(); D2: the snapshot stores it,
+	 * if DDG ran alone as configured). Empty on the deadline partial result
+	 * (navigation was aborted).
 	 */
 	html: string;
 }
 
 /**
- * DuckDuckGo-Suche: liefert die besten organischen Treffer als
- * positionierte Liste (Ads aussortiert) + Diagnose.
+ * DuckDuckGo search: delivers the best organic results as
+ * positioned list (ads filtered out) + diagnostics.
  */
 export async function duckDuckGoSearch(
 	opts: DuckDuckGoSearchOptions,
@@ -113,14 +113,14 @@ export async function duckDuckGoSearch(
 	const numResults = Math.min(Math.max(opts.numResults ?? 10, 1), 10);
 
 	const startedAt = Date.now();
-	/** Schritt melden + Abbruch prüfen (S5/V5: step-Factory aus runtime.ts). */
+	/** Report a step + check abort (S5/V5: step factory from runtime.ts). */
 	const step = makeStep({ onProgress: opts.onProgress, signal: opts.signal });
 
-	/** Wall-Time seit Lauf-Start (für alle Rückgabe-Pfade). */
+	/** Wall-time since run start (for all return paths). */
 	const wallMs = (): number => Date.now() - startedAt;
-	/** Zero-Stats für das Deadline-Teilergebnis (Navigation wurde abgebrochen). */
+	/** Zero stats for the deadline partial result (navigation was aborted). */
 	const zeroStats = (): DdgParseStats => ({ entries: 0, dropped: 0, ads: 0, canary: "drift" });
-	/** Phase beenden + an die Deadline melden (capped-Flag fürs Timing). */
+	/** End a phase + report it to the deadline (capped flag for the timing). */
 	const endPhase = (name: string, capped: boolean): void => {
 		opts.tracker?.end(name, capped);
 		opts.deadline?.notePhase(name);
@@ -130,12 +130,12 @@ export async function duckDuckGoSearch(
 	const page = await newPage();
 	try {
 		const url = `${DDG_ENDPOINT}?q=${encodeURIComponent(trimmed)}`;
-		// User-Signal + Rest-Budget-Deadline als EIN Signal verkettet (D2):
-		// raceAbort() bricht bei beidem; der Catch unten unterscheidet.
+		// User signal + remaining-budget deadline chained as ONE signal (D2):
+		// raceAbort() breaks on either; the catch below tells them apart.
 		const signal = combinedSignal(opts.signal, opts.deadline);
 
-		// Phase ddg-navigate: Cap aufs Rest-Budget; Deadline-Überschreitung
-		// → TEILERGEBNIS (die Seite kam gar nicht erst an), User-Abbruch fliegt.
+		// Phase ddg-navigate: cap onto the remaining budget; deadline overrun
+		// → PARTIAL RESULT (the page never even arrived), user abort flies.
 		opts.tracker?.start();
 		const gotoCap = opts.deadline ? opts.deadline.phaseCap(GOTO_TIMEOUT_MS) : GOTO_TIMEOUT_MS;
 		try {
@@ -156,9 +156,9 @@ export async function duckDuckGoSearch(
 		}
 		endPhase("ddg-navigate", gotoCap < GOTO_TIMEOUT_MS);
 
-		// Phase ddg-wait: Selector-Timeout ist kein Fehler (Anomaly-Challenge,
-		// leeres SERP, Deadline): der Kernel läuft trotzdem und meldet
-		// drift/leer. Ein Signal-Abbruch dagegen fliegt durch.
+		// Phase ddg-wait: selector timeout is not an error (anomaly challenge,
+		// empty SERP, deadline): the kernel runs anyway and reports
+		// drift/empty. A signal abort on the other hand flies through.
 		opts.tracker?.start();
 		step("DuckDuckGo: Treffer abwarten…");
 		const waitCap = opts.deadline ? opts.deadline.phaseCap(RESULT_SELECTOR_CAP_MS) : RESULT_SELECTOR_CAP_MS;
@@ -172,8 +172,8 @@ export async function duckDuckGoSearch(
 		}
 		endPhase("ddg-wait", waitCap < RESULT_SELECTOR_CAP_MS);
 
-		// Phase ddg-extract: der Kernel läuft auch nach Deadline-Abbruch
-		// WENDESTENS einmal (Teilergebnis schlägt Wurf, wie in search.ts).
+		// Phase ddg-extract: the kernel runs after a deadline abort
+		// AT LEAST once (partial result beats throw, as in search.ts).
 		opts.tracker?.start();
 		step("DuckDuckGo: Treffer extrahieren…");
 		const parsed: DdgParseResult = await page.evaluate(extractDdgSerp);
@@ -200,7 +200,7 @@ export async function duckDuckGoSearch(
 	}
 }
 
-// raceAbort() + step-Factory + combinedSignal() leben seit S5/V5 bzw.
-// A3 (plan-bing-ddg-ai.md) in src/runtime.ts — combinedSignal wurde dort
-// hergezogen, damit duckduckgo.ts und bing.ts dieselbe Signal-Verkettung
-// importieren (Signatur/Message unverändert).
+// raceAbort() + step factory + combinedSignal() live since S5/V5 resp.
+// A3 (plan-bing-ddg-ai.md) in src/runtime.ts — combinedSignal was pulled
+// in there, so duckduckgo.ts and bing.ts import the same signal chaining
+// (signature/message unchanged).

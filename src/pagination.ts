@@ -1,112 +1,112 @@
 /**
- * SERP-Pagination (R6, plan-r6-r8.md Teil 2): ?start=10-Multi-Page mit
- * URL-Dedupe über Seiten, Deadline-Budget-Regel und Page-2+-Degrade.
+ * SERP pagination (R6, plan-r6-r8.md part 2): ?start=10 multi-page with
+ * URL dedupe across pages, deadline budget rule and page-2+-degrade.
  *
- * Muster (pi-webaio bin/google-cdp-broker.mjs):
- *  - Stride 10: Seite n → `?start=` (n-1)*10 (Google-Pagination).
- *  - Budget-Regel: die nächste Seite wird NUR versucht, wenn das
- *    Rest-Budget der Hard-Deadline >= PAGE_BUDGET_FLOOR_MS ist —
- *    sonst Teilergebnis mit Status-Note (nächste Seite nur attempted,
- *    wenn Restbudget reicht).
- *  - Failure-Semantik: Page-1-Fehler propagiert wie bisher (Wurf);
- *    Page-2+-Fehler (Nav-Fehler, Wall, leere Seite) DEGRADIERT:
- *    gemergte Seite-1-Ergebnisse bleiben, Status-Note
- *    „pagination: Seite <n> fehlgeschlagen (<Grund>)", Level via
- *    classifyStatus() (status.ts — nicht-deferred-Note → degraded).
- *  - URL-Dedupe über Seiten via canonicalUrl() (src/urls.ts): gleiche
- *    URL (www-/Trailing-Slash-Varianten) wird nicht doppelt gelistet;
- *    URL-lose Treffer (url: "") bleiben immer erhalten.
+ * Pattern (pi-webaio bin/google-cdp-broker.mjs):
+ *  - Stride 10: page n → `?start=` (n-1)*10 (Google pagination).
+ *  - Budget rule: the next page is only attempted if the
+ *    remaining budget of the hard deadline >= PAGE_BUDGET_FLOOR_MS —
+ *    otherwise partial result with status note (next page only attempted
+ *    when remaining budget suffices).
+ *  - Failure semantics: page-1 error propagates as before (throw);
+ *    page-2+ errors (nav error, wall, empty page) DEGRADE:
+ *    merged page-1 results stay, status note
+ *    „pagination: Seite <n> fehlgeschlagen (<Grund>)", level via
+ *    classifyStatus() (status.ts — non-deferred note → degraded).
+ *  - URL dedupe across pages via canonicalUrl() (src/urls.ts): the same
+ *    URL (www-/trailing-slash variants) is not listed twice;
+ *    URL-less results (url: "") are always kept.
  *
- * Der Loop ist bewusst browserfrei: das Laden einer Seite kommt als
- * injectiertes loadPage()-Callback (echt in search.ts, Fake in den
- * Tests), Tracker/Deadline/step ebenfalls — damit sind Budget-Regel,
- * Dedupe, Degrade und Early-Stop ohne Browser unit-testbar
- * (test/pagination.test.ts). DDG/Bing bleiben Seite-1-only
- * (DDG-`s=`/Bing-`first=` sind explizit out of scope).
+ * The loop is deliberately browser-free: loading a page comes in as
+ * an injected loadPage() callback (real one in search.ts, fake in the
+ * tests), tracker/deadline/step likewise — so the budget rule,
+ * dedupe, degrade and early-stop are unit-testable without a browser
+ * (test/pagination.test.ts). DDG/Bing stay page-1-only
+ * (DDG `s=`/Bing `first=` are explicitly out of scope).
  */
 import { canonicalUrl } from "./urls.js";
 import type { ParsedSerp, ParseStats } from "./types.js";
 
-/** Google-Pagination-Stride: Seite n → `?start=` (n-1) * PAGE_STRIDE. */
+/** Google pagination stride: page n → `?start=` (n-1) * PAGE_STRIDE. */
 export const PAGE_STRIDE = 10;
 /**
- * Budget-Regel (webaio GOOGLE_PAGE_BUDGET_FLOOR_MS): nächste Seite nur
- * attempted, wenn Rest-Budget >= Floor — sonst Teilergebnis mit Note.
+ * Budget rule (webaio GOOGLE_PAGE_BUDGET_FLOOR_MS): next page only
+ * attempted if remaining budget >= floor — otherwise partial result with note.
  */
 export const PAGE_BUDGET_FLOOR_MS = 2_000;
 /**
- * Extract-Cap pro Folge-Seite (webaio GOOGLE_PAGE_EXTRACT_BUDGET_MS):
- * eine sparse/langsame Seite 2+ soll die Suche nicht verbrennen.
+ * Extract cap per follow-up page (webaio GOOGLE_PAGE_EXTRACT_BUDGET_MS):
+ * a sparse/slow page 2+ should not burn the search.
  */
 export const PAGE_EXTRACT_BUDGET_MS = 3_500;
-/** Obergrenze von options.pages (1–3; 1 = Opt-in-Default, kein Lauf). */
+/** Upper bound of options.pages (1–3; 1 = opt-in default, no run). */
 export const PAGES_MAX = 3;
 
 /**
- * options.pages clampen: 1–3 (floor); undefined/NaN/negative Werte → 1
- * (Opt-in-Default: ein Lauf, Rückwärtskompatibilität).
+ * Clamp options.pages: 1–3 (floor); undefined/NaN/negative values → 1
+ * (opt-in default: one run, backwards compatibility).
  */
 export function clampPages(pages: number | undefined): number {
 	if (pages === undefined || !Number.isFinite(pages)) return 1;
 	return Math.min(Math.max(Math.floor(pages), 1), PAGES_MAX);
 }
 
-/** Diagnose-Eintrag einer (Folge-)Seite im Pagination-Lauf. */
+/** Diagnostic entry of a (follow-up) page in the pagination run. */
 export interface SerpPageRecord {
-	/** 1-basierte Seiten-Nummer (2 = ?start=10, 3 = ?start=20). */
+	/** 1-based page number (2 = ?start=10, 3 = ?start=20). */
 	page: number;
-	/** `?start=`-Offset dieser Seite ((page-1) * PAGE_STRIDE). */
+	/** `?start=` offset of this page ((page-1) * PAGE_STRIDE). */
 	start: number;
-	/** Neu hinzugekommene (unique) Treffer nach URL-Dedupe. */
+	/** Newly added (unique) results after URL dedupe. */
 	added: number;
-	/** Fehlergrund (Page-2+-Degrade: Nav-Fehler/Wall/leere Seite). */
+	/** Error reason (page-2+ degrade: nav error/wall/empty page). */
 	error?: string;
 }
 
-/** Minimale Phase-Tracker-Oberfläche (PhaseTracker aus phases.ts passt). */
+/** Minimal phase tracker surface (PhaseTracker from phases.ts fits). */
 export interface PaginationTracker {
 	start(): void;
 	end(name: string, capped?: boolean): void;
 }
 
-/** Input des Pagination-Loops (alles Injectierbare → Fake-testbar). */
+/** Input of the pagination loop (everything injectable → fake-testable). */
 export interface PaginationInput {
-	/** Gewünschte Seiten (1–3; < 2 = kein Folge-Seiten-Lauf). */
+	/** Desired pages (1–3; < 2 = no follow-up-page run). */
 	pages: number;
-	/** numResults-Cap: bei >= unique Treffern wird nicht weitergepaggt. */
+	/** numResults cap: no further paging once >= unique results. */
 	numResults: number;
-	/** Seite 1: volles ParsedSerp (Ergebnisse + Stats; nicht neu geladen). */
+	/** Page 1: full ParsedSerp (results + stats; not reloaded). */
 	page1: ParsedSerp;
-	/** Rest-Budget der Hard-Deadline (Injected → Fake-Clock in Tests). */
+	/** Remaining budget of the hard deadline (injected → fake clock in tests). */
 	remainingMs: () => number;
-	/** Eine Folge-Seite laden + extrahieren (echt: search.ts loadSerpPage). */
+	/** Load + extract one follow-up page (real: search.ts loadSerpPage). */
 	loadPage: (start: number) => Promise<ParsedSerp>;
-	/** Schritt melden (Tool-UI) — optional. */
+	/** Report a step (tool UI) — optional. */
 	step?: (msg: string) => void;
-	/** Phase-Timings (paginate-2/paginate-3) — optional. */
+	/** Phase timings (paginate-2/paginate-3) — optional. */
 	tracker?: PaginationTracker;
-	/** Deadline-Phasen-Notiz (cutPhase) — optional. */
+	/** Deadline phase note (cutPhase) — optional. */
 	notePhase?: (name: string) => void;
 }
 
-/** Ergebnis des Pagination-Loops. */
+/** Result of the pagination loop. */
 export interface PaginationOutcome {
-	/** Gemergte Roh-Treffer: Seite 1 + unique Treffer der Folge-Seiten. */
+	/** Merged raw results: page 1 + unique results of the follow-up pages. */
 	results: ParsedSerp["results"];
-	/** Über alle Seiten gemergte Diagnose-Zähler. */
+	/** Diagnostic counters merged across all pages. */
 	stats: ParseStats;
-	/** Diagnose je GEFAHRENER Folge-Seite (Seite 1 ist implizit). */
+	/** Diagnostics per FAILED follow-up page (page 1 is implicit). */
 	records: SerpPageRecord[];
-	/** Status-Notes (Page-2+-Fehler/Budget-Skip; → classifyStatus). */
+	/** Status notes (page-2+ error/budget skip; → classifyStatus). */
 	notes: string[];
 }
 
-/** Page-2+-Degrade-Note: gemergte Ergebnisse bleiben, Seite fällt aus. */
+/** Page-2+ degrade note: merged results stay, the page drops out. */
 export function paginationFailureNote(page: number, reason: string): string {
 	return `pagination: Seite ${page} fehlgeschlagen (${reason})`;
 }
 
-/** Budget-Skip-Note: Restbudget unter dem Floor → Seite nur gemeldet. */
+/** Budget skip note: remaining budget below the floor → page only reported. */
 export function paginationBudgetNote(
 	page: number,
 	start: number,
@@ -119,30 +119,30 @@ export function paginationBudgetNote(
 }
 
 /**
- * Pagination-Loop: Seite 1 liegt schon vor (page1); ab Seite 2 wird
- * pro Start-Offset versucht:
- *  1. Early-Stop: genug unique Treffer (< numResults verletzt) → Stopp
- *     (kein Fehler, keine Note).
- *  2. Budget-Regel: remainingMs() < PAGE_BUDGET_FLOOR_MS → Skip-Note, Stopp.
- *  3. loadPage(start): Erfolg → URL-Dedupe gegen das Seiten-1-Set (+
- *     bisherige Folge-Seiten), added-Zählung; Wurf → Degrade-Note, Stopp
- *     (keine weitere Seite nach einem Seiten-Fehler).
- * Phase-Timings heißen `paginate-2`/`paginate-3` (capped, wenn das
- * Budget am Phasen-Ende schon weg ist).
+ * Pagination loop: page 1 is already there (page1); from page 2 on,
+ * tried per start offset:
+ *  1. Early-stop: enough unique results (< numResults violated) → stop
+ *     (no error, no note).
+ *  2. Budget rule: remainingMs() < PAGE_BUDGET_FLOOR_MS → skip note, stop.
+ *  3. loadPage(start): success → URL dedupe against the page-1 set (+
+ *     prior follow-up pages), added counting; throw → degrade note, stop
+ *     (no further page after a page error).
+ * Phase timings are named `paginate-2`/`paginate-3` (capped if the
+ * budget is already gone at the phase end).
  */
 export async function runPaginationPages(
 	input: PaginationInput,
 ): Promise<PaginationOutcome> {
 	const { page1 } = input;
 	const merged: ParsedSerp["results"] = [...page1.results];
-	/** Dedupe-Set: kanonische URLs aller bisher gehaltenen Treffer. */
+	/** Dedupe set: canonical URLs of all results held so far. */
 	const seen = new Set<string>();
 	for (const r of page1.results) {
 		const key = canonicalUrl(r.url);
 		if (key !== null) seen.add(key);
 	}
-	// Gemergte Stats: Summen über alle gefahrenen Seiten; canary drift,
-	// wenn IRGENDEINE Seite driftet.
+	// Merged stats: sums across all pages driven; canary drift
+	// if ANY page drifts.
 	let entries = page1.stats.entries;
 	let dropped = page1.stats.dropped;
 	let gotoPending = page1.stats.gotoPending;
@@ -151,7 +151,7 @@ export async function runPaginationPages(
 	const records: SerpPageRecord[] = [];
 	const notes: string[] = [];
 	const pages = clampPages(input.pages);
-	// Unique-Treffer-Zähler für den Early-Stop (Start: Seite 1).
+	// Unique-result counter for the early-stop (start: page 1).
 	let kept = page1.results.length;
 
 	for (
@@ -161,11 +161,11 @@ export async function runPaginationPages(
 	) {
 		const pageNo = start / PAGE_STRIDE + 1;
 		const phase = `paginate-${pageNo}`;
-		// Early-Stop: genug Treffer — weitere Seite kostet Budget ohne
-		// Mehrwert (stiller Break, keine Note).
+		// Early-stop: enough results — another page costs budget without
+		// added value (silent break, no note).
 		if (kept >= input.numResults) break;
-		// Budget-Regel (webaio): nächste Seite nur attempted, wenn das
-		// Rest-Budget den Floor trägt — sonst Teilergebnis mit Note.
+		// Budget rule (webaio): next page only attempted if the
+		// remaining budget carries the floor — otherwise partial result with note.
 		const remaining = input.remainingMs();
 		if (remaining < PAGE_BUDGET_FLOOR_MS) {
 			notes.push(paginationBudgetNote(pageNo, start, remaining));
@@ -179,12 +179,12 @@ export async function runPaginationPages(
 			for (const r of parsed.results) {
 				const key = canonicalUrl(r.url);
 				if (key !== null) {
-					// URL-Dedupe über Seiten: gleiche kanonische URL
-					// (www-/Trailing-Slash-Varianten) zählt nur einmal.
+					// URL dedupe across pages: the same canonical URL
+					// (www-/trailing-slash variants) counts only once.
 					if (seen.has(key)) continue;
 					seen.add(key);
 				}
-				// URL-lose Treffer (url: "") bleiben immer erhalten.
+				// URL-less results (url: "") are always kept.
 				merged.push(r);
 				added++;
 				kept++;
@@ -195,8 +195,8 @@ export async function runPaginationPages(
 			gotoPending += parsed.stats.gotoPending;
 			if (parsed.stats.canary === "drift") canary = "drift";
 		} catch (err) {
-			// Page-2+-Degrade (webaio): gemergte Ergebnisse bleiben,
-			// Fehler wird zur Status-Note — kein Wurf, keine weitere Seite.
+			// Page-2+ degrade (webaio): merged results stay,
+			// the error becomes a status note — no throw, no further page.
 			const reason = err instanceof Error ? err.message : String(err);
 			records.push({ page: pageNo, start, added: 0, error: reason });
 			notes.push(paginationFailureNote(pageNo, reason));

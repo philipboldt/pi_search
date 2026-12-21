@@ -1,37 +1,37 @@
 import type { EngineId, SearchResponse } from "./types.js";
 
 /**
- * Q2-Status-Semantik (plan-search-quality.md, Deferred-Honesty) — SSOT.
+ * Q2 status semantics (plan-search-quality.md, deferred honesty) — SSOT.
  *
- * STATUS-SEMANTIK (bis S1 dreifach kodiert in engines.ts, persist.ts und
- * search.ts; hierher gezogen als reine Code-Verschiebung):
+ * STATUS SEMANTICS (coded three times until S1 in engines.ts, persist.ts and
+ * search.ts; pulled here as a pure code move):
  *
- *  - Reine Deferred-Notes („X /goto-Token(s) deferred
- *    (Hintergrund-Job)“) sind INFO-Notes — die Tokens lösen im
- *    Hintergrund-Job ohnehin auf. Level "degraded" nur bei mind. EINER
- *    echten Teilausfall-Note (canary drift, 0 Treffer, Parse-/Deadline-
- *    Fehler, Engine-Ausfall, …). Notes-Array bleibt unangetastet
- *    (Info-Notes bleiben sichtbar).
- *  - Cache-Hit-Honesty: ein Snapshot trägt den Status vom Suchzeitpunkt;
- *    ein späteres upgradeSnapshot() kann ihn nur gegen „degraded"
- *    GEGENGEGLÄTTET haben — der Cache-Hit-Pfad glättet den Level mit
- *    derselben Regel (deferred-only → "ok"). KEIN Nachladen im Hotpath.
+ *  - Pure deferred notes („X /goto-Token(s) deferred
+ *    (Hintergrund-Job)") are INFO notes — the tokens resolve in the
+ *    background job anyway. Level "degraded" only with at least ONE
+ *    real partial-failure note (canary drift, 0 results, parse/deadline
+ *    error, engine failure, …). The notes array stays untouched
+ *    (info notes stay visible).
+ *  - Cache-hit honesty: a snapshot carries the status from the search time;
+ *    a later upgradeSnapshot() can only have SMOOTHED it toward "degraded"
+ *    — the cache-hit path smooths the level with
+ *    the same rule (deferred-only → "ok"). NO reloading in the hotpath.
  *
- * SSOT: engines.ts, persist.ts und search.ts importieren hierher und
- * re-exportieren für Kompatibilitäts-Importstellen (test/*, tools/*)
- * weiter, bis diese in einem späteren Schritt (V2) umgestellt werden.
- * Browser-/playwright-frei — unit-testbar (test/status.test.ts).
+ * SSOT: engines.ts, persist.ts and search.ts import from here and
+ * re-export for compat import sites (test/*, tools/*)
+ * until those are switched in a later step (V2).
+ * Browser-/playwright-free — unit-testable (test/status.test.ts).
  */
 
 /**
- * Das Deferred-Info-Note-Muster (genau EINE Quelle — engines.ts
- * GOTO_DEFERRED_NOTE_RE, persist.ts DEFERRED_INFO_NOTE_RE und search.ts
- * re-exportierten es bisher dreifach):
+ * The deferred-info-note pattern (exactly ONE source — engines.ts
+ * GOTO_DEFERRED_NOTE_RE, persist.ts DEFERRED_INFO_NOTE_RE and search.ts
+ * re-exported it three times so far):
  * „<n> /goto-Token deferred (Hintergrund-Job)" / „…Tokens…".
  */
 export const GOTO_DEFERRED_NOTE_RE = /^\d+ \/goto-Token(s)? deferred \(Hintergrund-Job\)$/;
 
-/** Notes → Status-Level (Q2: deferred-only bleibt "ok"). */
+/** Notes → status level (Q2: deferred-only stays "ok"). */
 export function classifyStatus(
 	notes: string[],
 ): "ok" | "degraded" {
@@ -39,9 +39,9 @@ export function classifyStatus(
 }
 
 /**
- * classifyStatus() in Response-Form (level+notes, Notes-Array kopiert):
- * die Response-Träger (SearchResponse.status / EngineSearchSection.status)
- * brauchen level UND notes — Level-Regel bleibt die von classifyStatus().
+ * classifyStatus() in response form (level+notes, notes array copied):
+ * the response carriers (SearchResponse.status / EngineSearchSection.status)
+ * need level AND notes — the level rule stays the one from classifyStatus().
  */
 export function classifyStatusResponse(
 	notes: string[],
@@ -53,12 +53,12 @@ export function classifyStatusResponse(
 }
 
 /**
- * Q2-Cache-Hit-Honesty für den Top-Level-Status (unit-testbar): der
- * Snapshot trägt den Status vom Suchzeitpunkt; ein späteres
- * upgradeSnapshot() kann ihn nur gegen „degraded" GEGENGEGLÄTTET haben.
- * Reine deferred-only-Notes → level "ok" (Notes bleiben als Info
- * erhalten). KEIN Nachladen im Hotpath.
- * undefined (alte Snapshots ohne status) → undefined.
+ * Q2 cache-hit honesty for the top-level status (unit-testable): the
+ * snapshot carries the status from the search time; a later
+ * upgradeSnapshot() can only have SMOOTHED it toward "degraded".
+ * Pure deferred-only notes → level "ok" (notes kept as info).
+ * NO reloading in the hotpath.
+ * undefined (old snapshots without status) → undefined.
  */
 export function smoothStatus(
 	status: SearchResponse["status"],
@@ -71,12 +71,12 @@ export function smoothStatus(
 }
 
 /**
- * Q2-Cache-Hit-Honesty für die engines-Sektionen (unit-testbar):
- * upgradeSnapshot() glättet nur den Top-Level-Status — die
- * engines.*-Sektionen tragen den Status vom Suchzeitpunkt weiter. Am
- * Cache-Hit wird jeder Sektions-Status mit derselben Regel geglättet
- * (deferred-only → "ok"); Sections/Notes bleiben sonst unangetastet.
- * undefined (alte Snapshots ohne engines) → undefined.
+ * Q2 cache-hit honesty for the engines sections (unit-testable):
+ * upgradeSnapshot() smooths only the top-level status — the
+ * engines.* sections keep carrying the status from the search time. On
+ * a cache hit every section status is smoothed with the same rule
+ * (deferred-only → "ok"); sections/notes otherwise stay untouched.
+ * undefined (old snapshots without engines) → undefined.
  */
 export function smoothEngines(
 	engines: SearchResponse["engines"],
@@ -94,102 +94,102 @@ export function smoothEngines(
 }
 
 // ---------------------------------------------------------------------------
-// Note-Builder: die verstreuten Status-Note-Templates als reine Funktionen.
-// Nur die Strings, die bereits existieren (keine neuen Notes) — die
-// Regex-Familie (GOTO_DEFERRED_NOTE_RE + classifyStatus) und ihre Erzeuger
-// sollen aus einer Quelle lesbar bleiben. Erzeuger in search.ts
-// (assembleResults), persist.ts (upgradeSnapshot) und engines.ts
-// (orchestrateEngines) rufen die Builder ab; die DDG-Notes in
-// ddgEngineRun (search.ts) bleiben vorläufig String-Templates (S2:
-// buildRunNotes-Rechnung).
+// Note builders: the scattered status-note templates as pure functions.
+// Only the strings that already exist (no new notes) — the
+// regex family (GOTO_DEFERRED_NOTE_RE + classifyStatus) and its producers
+// should stay readable from one source. Producers in search.ts
+// (assembleResults), persist.ts (upgradeSnapshot) and engines.ts
+// (orchestrateEngines) call the builders; the DDG notes in
+// ddgEngineRun (search.ts) stay string templates for now (S2:
+// buildRunNotes computation).
 // ---------------------------------------------------------------------------
 
-/** Deferred-Info-Note (Q2: degradieren den Level NICHT — see RE oben). */
+/** Deferred info note (Q2: does NOT degrade the level — see RE above). */
 export function deferredNote(count: number): string {
 	return `${count} /goto-Token deferred (Hintergrund-Job)`;
 }
 
-/** Echte Teilausfall-Note: /goto-Hrefs ohne Ziel-URL (cite-Fallback). */
+/** Real partial-failure note: /goto hrefs without target URL (cite fallback). */
 export function unresolvedGotoNote(count: number): string {
 	return `${count} /goto-URL(s) nicht auflösbar (cite-Fallback)`;
 }
 
-/** Echte Teilausfall-Note: Treffer ohne auflösbare URL wurden verworfen. */
+/** Real partial-failure note: results without a resolvable URL were discarded. */
 export function droppedNote(count: number): string {
 	return `${count} Treffer ohne auflösbare URL verworfen`;
 }
 
-/** Deadline-Note (L4): erste überschnittene Phase — Teilergebnis statt Wurf. */
+/** Deadline note (L4): first cut-off phase — partial result instead of throw. */
 export function deadlineCutNote(phase: string): string {
 	return `Deadline erreicht: ${phase} abgeschnitten`;
 }
 
 /**
- * Teilausfall-Note der NICHT-Referenz-Engine (engines.ts
- * orchestrateEngines): „duckduckgo: <Grund>" — macht den Level der
- * Referenz-Sektion zurück auf "degraded".
+ * Partial-failure note of the NON-REFERENCE engine (engines.ts
+ * orchestrateEngines): „duckduckgo: <Grund>" — pulls the level of the
+ * reference section back to "degraded".
  */
 export function engineFailureNote(engine: EngineId, reason: string): string {
 	return `${engine}: ${reason}`;
 }
 
 // ---------------------------------------------------------------------------
-// buildRunNotes: die Note-Rechnung des Google-Laufs (S2/V2, aus
-// search.ts assembleResults herausgezogen — reine Code-Verschiebung).
-// Fachlogik, kein Orchestrierungs-Flow: Input ist die reine Zahlen-/Ergebnis-
-// lage des Laufs, Output die Note-Liste in EXAKT bestehender Reihenfolge
+// buildRunNotes: the note computation of the Google run (S2/V2, pulled out
+// of search.ts assembleResults — pure code move).
+// Domain logic, not orchestration flow: input is the pure numbers/result
+// situation of the run, output the note list in EXACTLY existing order
 // (deadline → deferred → unresolved → dropped → canary-drift).
-// Browser-/playwright-frei — unit-testbar (test/status.test.ts).
-// Die 0-Treffer-Diagnose BLEIBT browserhaltig in search.ts
-// assembleResults (SERP-Präsenz-Check via page.locator → Wurf vs. Note):
-// assembleResults hängt die Zero-Hit-Note als letzte Note an, bzw. wirft.
+// Browser-/playwright-free — unit-testable (test/status.test.ts).
+// The 0-results diagnosis STAYS browser-bound in search.ts
+// assembleResults (SERP presence check via page.locator → throw vs. note):
+// assembleResults appends the zero-hit note as the last note, or throws.
 // ---------------------------------------------------------------------------
 
 /**
- * Input-Form der buildRunNotes-Rechnung (S2/V2): alles, was die
- * Note-Liste des Google-Laufs braucht — reine Zahlen, keine
- * Page-/resolveGoto-Objekte (kein Import-Zyklus).
+ * Input form of the buildRunNotes computation (S2/V2): everything the
+ * note list of the Google run needs — pure numbers, no
+ * page/resolveGoto objects (no import cycle).
  */
 export interface RunNotesInput {
 	/**
-	 * Erste vom Deadline-Budget überschnittene Phase
-	 * (DeadlineController.cutPhase: string | null — null = nichts
-	 * überschnitten; exactOptionalPropertyTypes: Feld fehlt ODER null).
+	 * First phase cut off by the deadline budget
+	 * (DeadlineController.cutPhase: string | null — null = nothing
+	 * cut off; exactOptionalPropertyTypes: field missing OR null).
 	 */
 	cutPhase?: string | null;
-	/** Alle im Lauf gefundenen /goto-Hrefs (Duplikate möglich — werden dedupliziert gerechnet). */
+	/** All /goto hrefs found in the run (duplicates possible — counted deduplicated). */
 	gotoHrefs: string[];
-	/** Phase-1-Auflösungen (goto.map.size): href → Ziel-URL, sofort-302er. */
+	/** Phase-1 resolutions (goto.map.size): href → target URL, instant 302s. */
 	gotoResolved: number;
-	/** Deferred-pending Tokens (Phase-1-held/aborted + Q2-Scope-Skips). */
+	/** Deferred-pending tokens (phase-1 held/aborted + Q2 scope skips). */
 	gotoPending: number;
-	/** Treffer ohne auflösbare URL, verworfen (parsed.stats.dropped). */
+	/** Results without a resolvable URL, discarded (parsed.stats.dropped). */
 	dropped: number;
-	/** Selector-Canary-Drift (parsed.stats.canary === "drift"). */
+	/** Selector canary drift (parsed.stats.canary === "drift"). */
 	canaryDrift: boolean;
 }
 
 /**
- * Note-Rechnung des Google-Laufs (reine Funktion, browserfrei):
- * Teilausfälle werden annotiert statt geworfen — die Notes wandern
- * in die Sektion und werden dort von classifyStatus() bewertet.
+ * Note computation of the Google run (pure function, browser-free):
+ * partial failures are annotated instead of thrown — the notes travel
+ * into the section and are rated there by classifyStatus().
  *
- * - Deadline-Note (L4): erste überschnittene Phase — Teilergebnis mit
- *   Status-Note statt Wurf.
- * - Deferred-/Unresolved-Rechnung (L6/Q2): dedupliziert über die
- *   Hrefs — "nicht auflösbar" = alles außer sofort-302 und Deferred
- *   (held/Timeout/Abbruch zählen als pending; die Q2-Scope-Skips sind
- *   per Definition pending und zählen NICHT als fehlgeschlagen).
- * - Canary-Drift: Pass-2-Fallback aktiv → Parser-Selectoren prüfen.
- * Reihenfolge = bisherige assembleResults-Reihenfolge (parity).
+ * - Deadline note (L4): first cut-off phase — partial result with
+ *   status note instead of throw.
+ * - Deferred/unresolved computation (L6/Q2): deduplicated over the
+ *   hrefs — "not resolvable" = everything except instant 302 and deferred
+ *   (held/timeout/abort count as pending; the Q2 scope skips are
+ *   pending by definition and do NOT count as failed).
+ * - Canary drift: pass-2 fallback active → check parser selectors.
+ * Order = previous assembleResults order (parity).
  */
 export function buildRunNotes(input: RunNotesInput): string[] {
 	const notes: string[] = [];
-	// Deadline-Note (L4): erste überschnittene Phase — Teilergebnis
-	// mit Status-Note statt Wurf (deferred-only-Notes degradieren nicht).
+	// Deadline note (L4): first cut-off phase — partial result
+	// with status note instead of throw (deferred-only notes do not degrade).
 	if (input.cutPhase) notes.push(deadlineCutNote(input.cutPhase));
-	// Dedupliziert rechnen: "nicht auflösbar" = alles außer sofort-302
-	// und Deferred (L6: held/Timeout/Abbruch zählen als pending).
+	// Count deduplicated: "not resolvable" = everything except instant 302
+	// and deferred (L6: held/timeout/abort count as pending).
 	const uniqueGoto = new Set(input.gotoHrefs);
 	const gotoFailed = uniqueGoto.size - input.gotoResolved - input.gotoPending;
 	if (input.gotoPending > 0) {

@@ -1,83 +1,83 @@
 /**
- * DOM-Extraktion für die DuckDuckGo-Suchergebnisseite.
+ * DOM extraction for the DuckDuckGo search results page.
  *
- * WICHTIG: Diese Datei ist bewusst „erasable TS“ — Typen, Interfaces und
- * Annotationen werden von tsx/esbuild nur weggestrippt (tsconfig:
- * `erasableSyntaxOnly`), die Laufzeitstruktur bleibt identisch zu Plain JS.
- * Nur so serialisiert sich der Kernel für `page.evaluate()` sauber in den
- * Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt NUR
- * die übergebene Funktion — Module-Scope-Werte überleben die
- * Serialisierung nicht. Deshalb:
- *  - keine Imports in KERNEL-RÜMPFEN (und damit auch keine Module-Scope-
- *    Referenzen aus dem Kernel); der einzige Import unten (scrubKernel)
- *    ist ein node-seitiger Top-Level-Aufruf beim Modul-Ladezeitpunkt und
- *    überlebt die Serialisierung, weil page.evaluate nur den
- *    Funktionsquelltext überträgt (Datenfluss-Doku: src/domKernel.ts).
- *  - DOM-Zugriffe strukturell typisiert (ElementLike unten — kein lib.dom,
- *    keine Node-Imports; gleiches Muster wie src/parserDom.ts).
+ * IMPORTANT: this file is deliberately „erasable TS" — types, interfaces and
+ * annotations are only stripped away by tsx/esbuild (tsconfig:
+ * `erasableSyntaxOnly`), the runtime structure stays identical to plain JS.
+ * Only this way the kernel serializes cleanly into the browser for
+ * `page.evaluate()`. page.evaluate takes `fn.toString()` literally and
+ * transfers ONLY the given function — module-scope values do not survive
+ * the serialization. Therefore:
+ *  - no imports in KERNEL BODIES (and thus no module-scope
+ *    references from the kernel either); the only import below (scrubKernel)
+ *    is a node-side top-level call at module load time and
+ *    survives the serialization, because page.evaluate only transfers
+ *    the function source text (data-flow docs: src/domKernel.ts).
+ *  - DOM accesses structurally typed (ElementLike below — no lib.dom,
+ *    no Node imports; same pattern as src/parserDom.ts).
  *
- * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts +
- * ddgDom.ts): erasable Syntax only, keine Module-Scope-Konstanten in
- * Kernel-Rümpfen, ein Kernel-Export pro Engine-Zweck, Scrub-Helpers nur
- * node-seitig — gemeinsamer Ort + Begründung: src/domKernel.ts.
+ * Convention contract for DOM-evaluate kernel files (parserDom.ts +
+ * ddgDom.ts): erasable syntax only, no module-scope constants in
+ * kernel bodies, one kernel export per engine purpose, scrub helpers only
+ * node-side — common place + rationale: src/domKernel.ts.
  *
- * ⚠ Transpiler-Warnung (geerbt aus R4, siehe parserDom.ts): tsx ≥ 4.21
- * minified seine Transform-Ausgabe (keepNames: true) und schiebt bei
- * TS-Dateien `__name(...)`-Helper-Aufrufe IN die Funktionsrümpfe.
- * page.evaluate serialisiert den Quelltext 1:1 in den Browser, wo
- * `__name` nicht existiert. Abhilfe: am Datei-Ende wird der Kernel über
- * scrubKernel() (geteilter Helper aus src/domKernel.ts) gescrubt und per
- * new Function wieder aufgebaut — der EXPORT ist deshalb ein eager
- * gebauter, bereinigter Kernel, nicht die Rohfunktion.
+ * ⚠ Transpiler warning (inherited from R4, see parserDom.ts): tsx ≥ 4.21
+ * minifies its transform output (keepNames: true) and pushes
+ * `__name(...)` helper calls INTO the function bodies for TS files.
+ * page.evaluate serializes the source text 1:1 into the browser, where
+ * `__name` does not exist. Remedy: at the end of the file the kernel is
+ * scrubbed via scrubKernel() (shared helper from src/domKernel.ts) and
+ * rebuilt with new Function — the EXPORT is therefore an eagerly
+ * built, cleaned kernel, not the raw function.
  *
  * ---------------------------------------------------------------------------
- * Live-Verifikation der Quelle (Dez 2026, curl + Playwright):
+ * Live verification of the source (Dec 2026, curl + Playwright):
  * ---------------------------------------------------------------------------
- * Gewählte Quelle: `https://html.duckduckgo.com/html/?q=<query>` —
- * servergerendertes, schlichtes HTML, keine JS-Pflicht, HTTP 200 mit
- * vollständigen `.result`-Blöcken. (`lite.duckduckgo.com/lite/` liefert
- * nur eine JS-challenge-artige Hülle bzw. ein einfacheres Markup und ist
- * damit der schlechtere Primärpfad; der html-Endpoint ist der Verlässliche.)
- * Anomalie-Fund bei der Verifikation: der Endpoint drosselt IP-adressiert
- * — nach ~2-3 Requests in kurzer Folge kommt ein HTTP 202 mit
- * „anomaly.js"-Challenge-Seite statt SERP. Ein echter Chrome (unser
- * Broker-Profil mit Stealth-Init-Script) wird diese Drossel deutlich
- * seltener treffen; der Canary („drift" bei 0 `.result`-Blöcken) meldet
- * sie ohnehin als Teilergebnis statt als Wurf.
+ * Chosen source: `https://html.duckduckgo.com/html/?q=<query>` —
+ * server-rendered, plain HTML, no JS requirement, HTTP 200 with
+ * full `.result` blocks. (`lite.duckduckgo.com/lite/` delivers
+ * only a JS-challenge-like shell or simpler markup and is thus
+ * the worse primary path; the html endpoint is the reliable one.)
+ * Anomaly found during verification: the endpoint throttles per IP address
+ * — after ~2-3 requests in quick succession comes an HTTP 202 with
+ * an „anomaly.js" challenge page instead of SERP. A real Chrome (our
+ * broker profile with stealth init script) will hit this throttle
+ * considerably more rarely; the canary („drift" at 0 `.result` blocks)
+ * reports it as partial result instead of throw anyway.
  *
- * Markup-Befund (live, Query „titanic cast", 10 Treffer):
- *  - Trefferblock: <div class="result results_links results_links_deep
- *    web-result "> (Ad-Blöcke zusätzlich mit `result--ad`).
- *  - Titel + Link: <h2 class="result__title"><a class="result__a"
- *    href="//duckduckgo.com/l/?uddg=<urlencoded>&rut=<hash>">Titel</a></h2>
+ * Markup finding (live, query „titanic cast", 10 results):
+ *  - Result block: <div class="result results_links results_links_deep
+ *    web-result "> (ad blocks additionally with `result--ad`).
+ *  - Title + link: <h2 class="result__title"><a class="result__a"
+ *    href="//duckduckgo.com/l/?uddg=<urlencoded>&rut=<hash>">Title</a></h2>
  *  - Snippet: <a class="result__snippet" href="…">…<b>Markierung</b>…</a>
- *  - Brotkrumen-URL: a.result__url (lesbar, aber schon im uddg-Href
- *    enthalten — wird nicht gebraucht).
- *  - Redirect-Format: JEGLICHER Treffer-Link (result__a, result__url,
- *    result__snippet, Icon) zeigt auf `//duckduckgo.com/l/?uddg=<enc>&rut=…`
- *    — der echte Ziel-URL steckt im URL-dekodierten `uddg`-Parameter
- *    (searchParams.get("uddg") dekodiert percent-encoding automatisch).
- *  - Ad-Marker: Klasse `result--ad` am Block plus Badge-Element
- *    (`result__badge` / Badge-Text „Ad"/„Anzeige"/„Sponsored"). In der
- *    Verifikation zeigten die Test-Queries keine Ads (Anzeigen schaltet
- *    DDG je nach Query/Region ein) — die Erkennung deckt beide Marker
- *    ab; der Fixture-Test nutzt ein nachgebauten Ad-Block-Markup.
+ *  - Breadcrumb URL: a.result__url (readable, but already contained in
+ *    the uddg href — not needed).
+ *  - Redirect format: ANY result link (result__a, result__url,
+ *    result__snippet, icon) points at `//duckduckgo.com/l/?uddg=<enc>&rut=…`
+ *    — the real target URL sits in the URL-decoded `uddg` parameter
+ *    (searchParams.get("uddg") decodes percent-encoding automatically).
+ *  - Ad marker: class `result--ad` on the block plus badge element
+ *    (`result__badge` / badge text „Ad"/„Anzeige"/„Sponsored"). In the
+ *    verification the test queries showed no ads (DDG switches ads
+ *    on per query/region) — the detection covers both markers;
+ *    the fixture test uses a rebuilt ad-block markup.
  *
- * Extraktions-Strategie (ein Kernel, `extractDdgSerp`):
- *  - alle div.result-Blöcke einsammeln (Canary-Anker: mind. einer?),
- *  - Ad-Blöcke (result--ad / Badge) AUSSORTIEREN + im Zähler mitzählen,
- *  - a.result__a[href] → uddg-Redirect dekodieren (sonst direkte externe
- *    URLs akzeptieren; DDG-interne Links ohne uddg verwerfen),
- *  - Titel = Text von a.result__a, Snippet = Text von .result__snippet,
- *  - URL-Dedupe, Diagnose-Zähler (entries/dropped/ads/canary).
+ * Extraction strategy (one kernel, `extractDdgSerp`):
+ *  - collect all div.result blocks (canary anchor: at least one?),
+ *  - filter ad blocks (result--ad / badge) OUT + count them,
+ *  - a.result__a[href] → decode uddg redirect (otherwise accept
+ *    direct external URLs; discard DDG-internal links without uddg),
+ *  - title = text of a.result__a, snippet = text of .result__snippet,
+ *  - URL dedupe, diagnostic counters (entries/dropped/ads/canary).
  */
 
 // ---------------------------------------------------------------------------
-// Schmale strukturelle DOM-Form (läuft im Browser, wird aber node-seitig
-// von tsc geprüft — daher eigene Minimalform statt lib.dom/@types/node).
+// Narrow structural DOM form (runs in the browser, but is checked
+// node-side by tsc — hence own minimal form instead of lib.dom/@types/node).
 // ---------------------------------------------------------------------------
 
-/** DOM-Element (strukturelle Minimalform; nur was der Kernel nutzt). */
+/** DOM element (structural minimal form; only what the kernel uses). */
 interface ElementLike {
 	querySelector(selector: string): ElementLike | null;
 	querySelectorAll(selector: string): ElementLike[];
@@ -86,24 +86,24 @@ interface ElementLike {
 }
 
 /**
- * Browser-Global des Kernels (document): strukturelles Deklarieren
- * (tsconfig hat kein lib.dom; zur Laufzeit stellt sie der Browser).
- * `location.href` wird NICHT mehr gebraucht (uddg-Hrefs sind immer
- * protokoll-relativ //duckduckgo.com/… und fallen so per Hostname-Muster
- * auf — der file://-Fixture-Pfad braucht keine location-Basis).
+ * Kernel's browser global (document): structural declaration
+ * (tsconfig has no lib.dom; at runtime the browser provides it).
+ * `location.href` is NO LONGER needed (uddg hrefs are always
+ * protocol-relative //duckduckgo.com/… and fall out via the hostname
+ * pattern — the file:// fixture path needs no location base).
  */
 declare const document: {
 	querySelectorAll(selector: string): ElementLike[];
 };
 
 // ---------------------------------------------------------------------------
-// Ergebnis-Typen (Spiegel der kanonischen Typen in src/types.ts; ddgDom.ts
-// bleibt serialisierungsfest OHNE Imports — wie parserDom.ts werden die
-// Typen hier lokal definiert; src/duckduckgo.ts typisiert gegen types.ts,
-// strukturell deckungsgleich).
+// Result types (mirror of the canonical types in src/types.ts; ddgDom.ts
+// stays serialization-proof WITHOUT imports — like parserDom.ts the types
+// are defined locally here; src/duckduckgo.ts types against types.ts,
+// structurally congruent).
 // ---------------------------------------------------------------------------
 
-/** Ein roher DDG-Suchtreffer, wie aus dem DOM extrahiert. */
+/** A raw DDG search result, as extracted from the DOM. */
 interface RawDdgResult {
 	title: string;
 	url: string;
@@ -111,47 +111,47 @@ interface RawDdgResult {
 }
 
 /**
- * Diagnose-Zähler der DDG-DOM-Extraktion (Grundlage für Graceful Degrade
- * und D2's Engine-Sektion):
+ * Diagnostic counters of the DDG DOM extraction (basis for Graceful Degrade
+ * and D2's engine section):
  */
 interface DdgParseStats {
-	/** `.result`-Blöcke im DOM (vor Ad-/URL-Verwerfung). */
+	/** `.result` blocks in the DOM (before ad/URL discarding). */
 	entries: number;
-	/** Einträge ohne auflösbare Ziel-URL (verworfen). */
+	/** Entries without a resolvable target URL (discarded). */
 	dropped: number;
-	/** Als Werbung erkannte und aussortierte Blöcke. */
+	/** Blocks recognized as advertising and filtered out. */
 	ads: number;
-	/** "ok" = .result-Anker da; "drift" = DDG hat das Layout geändert (oder
-	 * die Anomaly-Challenge ausgeliefert — beide Fälle: Parser-Selectoren
-	 * bzw. Quelle prüfen). */
+	/** "ok" = .result anchors there; "drift" = DDG changed the layout (or
+	 * delivered the anomaly challenge — both cases: check parser selectors
+	 * resp. source). */
 	canary: "ok" | "drift";
 }
 
-/** Roh-Ergebnis der DDG-DOM-Extraktion: Treffer + Diagnose-Zähler. */
+/** Raw result of the DDG DOM extraction: results + diagnostic counters. */
 interface RawDdgParseResult {
 	results: RawDdgResult[];
 	stats: DdgParseStats;
 }
 
 /**
- * Extrahiert Suchtreffer aus dem DDG-SERP-DOM (div.result-Blöcke).
- * Bewusst SYNCHRON (wie extractResultsFromDom): Reiner DOM-Lesepfad ohne
- * eigene Asynchronität — der page.evaluate-Contract bleibt Promise-förmig.
+ * Extracts search results from the DDG SERP DOM (div.result blocks).
+ * Deliberately SYNCHRONOUS (like extractDdgSerp): pure DOM read path without
+ * own asyncrony — the page.evaluate contract stays promise-shaped.
  */
 function extractDdgSerpImpl(): RawDdgParseResult {
-	/** Kollider-freie Text-Glättung (INNERHALB der Funktion: page.evaluate
-	 * serialisiert nur diese Funktion, keine Module-Scope-Helpers). */
+	/** Collision-free text smoothing (INSIDE the function: page.evaluate
+	 * serializes only this function, no module-scope helpers). */
 	function normText(text: string | null | undefined): string {
 		return (text || "").replace(/\s+/g, " ").trim();
 	}
 
 	/**
-	 * Echte Ziel-URL aus einem Treffer-Href:
-	 *  - DDG-Redirect `//duckduckgo.com/l/?uddg=<enc>&rut=…` → uddg
-	 *    dekodieren (searchParams.get() übernimmt das Percent-Decoding),
-	 *  - direktes externes href (falls DDG je ungeredirectet liefert) →
-	 *    zurückgeben,
-	 *  - alles andere (DDG-intern ohne uddg, leeres href) → null.
+	 * Real target URL from a result href:
+	 *  - DDG redirect `//duckduckgo.com/l/?uddg=<enc>&rut=…` → decode
+	 *    uddg (searchParams.get() takes over the percent-decoding),
+	 *  - direct external href (in case DDG ever delivers unredirected) →
+	 *    return it,
+	 *  - everything else (DDG-internal without uddg, empty href) → null.
 	 */
 	function resolveTargetUrl(rawHref: string | null): string | null {
 		const raw = rawHref || "";
@@ -164,7 +164,7 @@ function extractDdgSerpImpl(): RawDdgParseResult {
 		}
 		const isDdgHost = /(^|\.)duckduckgo\.com$/i.test(url.hostname);
 		if (isDdgHost) {
-			// Redirect-Pfad: uddg-Parameter ist die (encodete) Ziel-URL.
+			// Redirect path: the uddg parameter is the (encoded) target URL.
 			const target = url.searchParams.get("uddg");
 			if (!target || !/^https?:\/\//i.test(target)) return null;
 			try {
@@ -181,9 +181,9 @@ function extractDdgSerpImpl(): RawDdgParseResult {
 	}
 
 	/**
-	 * Ad-Warenerkennung: `result--ad`-Klasse am Block ODER Badge-Element
-	 * mit Ad-Schriftzug („Ad"/„Anzeige"/„Sponsored"). Beides sind die von
-	 * DDG eingesetzten Marker (result__badge / Badge-Text).
+	 * Ad detection: `result--ad` class on the block OR badge element
+	 * with ad lettering („Ad"/„Anzeige"/„Sponsored"). Both are the markers
+	 * DDG deploys (result__badge / badge text).
 	 */
 	function isAdBlock(block: ElementLike): boolean {
 		const cls = block.getAttribute("class") || "";
@@ -198,8 +198,8 @@ function extractDdgSerpImpl(): RawDdgParseResult {
 		entries: blocks.length,
 		dropped: 0,
 		ads: 0,
-		// Canary: Kommen .result-Blöcke überhaupt vor? Fehlen alle (leeres
-		// HTML, Anomaly-Challenge, Layout-Drift) → "drift".
+		// Canary: do .result blocks appear at all? All missing (empty
+		// HTML, anomaly challenge, layout drift) → "drift".
 		canary: blocks.length > 0 ? "ok" : "drift",
 	};
 
@@ -207,9 +207,9 @@ function extractDdgSerpImpl(): RawDdgParseResult {
 	const seenUrls = new Set<string>();
 	for (const block of blocks) {
 		const anchor = block.querySelector("a.result__a");
-		if (!anchor) continue; // Block ohne Treffer-Anker (sonstige Struktur)
-		// Ads FIRST aussortieren (Ad-Blocks haben oft keinen auflösbaren
-		// uddg-Href — sonst zählten sie fälschlich als dropped).
+		if (!anchor) continue;  // block without result anchor (other structure)
+		// Ads filtered out FIRST (ad blocks often have no resolvable
+		// uddg href — otherwise they would count wrongly as dropped).
 		if (isAdBlock(block)) {
 			stats.ads++;
 			continue;
@@ -234,20 +234,20 @@ function extractDdgSerpImpl(): RawDdgParseResult {
 }
 
 // ---------------------------------------------------------------------------
-// Export: gescrubter, typisierter Kernel (Muster aus src/parser.ts) —
-// tsx-__name-Scrub + new-Function-Rebuild, damit der Export direkt an
-// page.evaluate() gehen kann (selfenthaltender Browser-Quelltext).
+// Export: scrubbed, typed kernel (pattern from src/parser.ts) —
+// tsx-__name scrub + new-Function rebuild, so the export can go
+// directly to page.evaluate() (self-contained browser source text).
 // ---------------------------------------------------------------------------
 
-// Node-seitiger Import (top-level, nie im Kernel-Rumpf): gemeinsamer
-// __name-Scrub, SSOT src/domKernel.ts.
+// Node-side import (top-level, never in the kernel body): shared
+// __name scrub, SSOT src/domKernel.ts.
 import { scrubKernel } from "./domKernel.js";
 import type { DdgParseResult } from "./types.js";
 
 /**
- * DDG-SERP-Extraktions-Kernel: { results, stats } aus einem
- * page.evaluate-Rundlauf (src/duckduckgo.ts). Eager gebaut + bereinigt
- * (siehe Modul-Doc: __name-Falle, scrubKernel aus domKernel.ts).
+ * DDG SERP extraction kernel: { results, stats } from one
+ * page.evaluate round trip (src/duckduckgo.ts). Eagerly built + cleaned
+ * (see module doc: __name trap, scrubKernel from domKernel.ts).
  */
 export const extractDdgSerp: () => Promise<DdgParseResult> =
 	scrubKernel<() => Promise<DdgParseResult>>(extractDdgSerpImpl.toString());

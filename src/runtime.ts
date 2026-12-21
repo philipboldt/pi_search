@@ -2,27 +2,27 @@ import type { DeadlineController } from "./deadline.js";
 import { GoogleSearchError } from "./errors.js";
 
 /**
- * Browser-/playwright-freie Laufzeit-Helfer (S5/V5 aus plan-refactor-v2.md):
- * die dreifach existierenden Rand-Duplikate (broker.ts/resolveGoto.ts-
- * sleep(), duckduckgo.ts-raceAbort() + step/aborted-Muster in search.ts,
- * aiSearch.ts, duckduckgo.ts) laufen hier zusammen — reine Verschiebung +
- * Vereinheitlichung, keine Verhaltensänderung.
+ * Browser-/playwright-free runtime helpers (S5/V5 from plan-refactor-v2.md):
+ * the thrice-existing edge duplicates (broker.ts/resolveGoto.ts-
+ * sleep(), duckduckgo.ts-raceAbort() + step/aborted pattern in search.ts,
+ * aiSearch.ts, duckduckgo.ts) come together here — pure move +
+ * unification, no behavior change.
  *
- * Kein playwright, kein pi — reine Node-Primitiva (Timer, Promise,
- * AbortSignal), damit die Helpers auch unit-testbar sind (test/runtime.test.ts).
+ * No playwright, no pi — pure Node primitives (timer, Promise,
+ * AbortSignal), so the helpers are unit-testable too (test/runtime.test.ts).
  */
 
 /**
- * Signal-fähiger Sleep: löst nach ms auf ("done") ODER früh ab, wenn das
- * Signal abbricht ("aborted") statt der vollen Dauer zu warten.
+ * Signal-aware sleep: resolves after ms ("done") OR aborts early if the
+ * signal aborts ("aborted") instead of waiting the full duration.
  *
- * Semantik = die stärkste der bisherigen drei Varianten (resolveGoto.ts):
- * - resolveGoto.ts: Abbruch-Erkennung in den Deferred-Ketten (outcome ===
- *   "aborted" → Kette beenden) — unverändert.
- * - broker.ts: Poll-Schleifen rufen `sleep(ms)` ohne Signal auf und
- *   ignorieren die Rückgabe — `"done"` ohne Signal ist deckungsgleich.
+ * Semantics = the strongest of the three previous variants (resolveGoto.ts):
+ * - resolveGoto.ts: abort detection in the deferred chains (outcome ===
+ *   "aborted" → end the chain) — unchanged.
+ * - broker.ts: poll loops call `sleep(ms)` without signal and
+ *   ignore the return value — `"done"` without signal is congruent.
  *
- * Ein bereits abgebrochenes Signal liefert sofort `"aborted"` (kein Timer).
+ * An already-aborted signal returns `"aborted"` immediately (no timer).
  */
 export function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "aborted"> {
 	if (signal?.aborted) return Promise.resolve("aborted");
@@ -40,10 +40,10 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<"done" | "abort
 }
 
 /**
- * Playwright-Promise gegen ein AbortSignal racing (goto/waitForSelector
- * haben KEIN signal-Option): Abbruch → GoogleSearchError, die Page stirbt
- * im finally. Listener wird nach Lauf Ende wieder abgehängt.
- * 1:1 aus src/duckduckgo.ts (S5/V5: nur dorthin verschoben).
+ * Race a Playwright promise against an AbortSignal (goto/waitForSelector
+ * have NO signal option): abort → GoogleSearchError, the page dies
+ * in the finally. Listener is detached again after the run ends.
+ * 1:1 from src/duckduckgo.ts (S5/V5: only moved there).
  */
 export function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 	if (!signal) return promise;
@@ -58,14 +58,14 @@ export function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise
 }
 
 /**
- * User-Signal + Rest-Budget-Deadline zu EINEM Signal verkettet (D2):
- * AbortSignal.any() für raceAbort(); kein Deadline-Option → nur das
- * User-Signal (bzw. undefined). Ein bereits abgelaufenes Budget liefert
- * kein Timeout-Signal (der 1-ms-Cap in goto/waitForSelector fängt es ab).
+ * User signal + remaining-budget deadline chained into ONE signal (D2):
+ * AbortSignal.any() for raceAbort(); no deadline option → only the
+ * user signal (or undefined). An already-expired budget delivers
+ * no timeout signal (the 1-ms cap in goto/waitForSelector catches it).
  *
- * 1:1 aus src/duckduckgo.ts (A3 aus plan-bing-ddg-ai.md: dorthin gezogen,
- * damit duckduckgo.ts UND bing.ts dieselbe Verkettung importieren —
- * raceAbort() wohnt hier schon, sonst wäre es ein Duplikat).
+ * 1:1 from src/duckduckgo.ts (A3 from plan-bing-ddg-ai.md: pulled there,
+ * so duckduckgo.ts AND bing.ts import the same chaining —
+ * raceAbort() already lives here, otherwise it would be a duplicate).
  */
 export function combinedSignal(
 	user: AbortSignal | undefined,
@@ -83,25 +83,25 @@ export function combinedSignal(
 }
 
 /**
- * Optionen-Subset der step-Factory (SearchOptions subsetten das strukturell).
- * `| undefined` explizit: exactOptionalPropertyTypes — die Aufrufer
- * (search.ts/aiSearch.ts/duckduckgo.ts) reichen ihre optionalen
- * properties direkt durch.
+ * Options subset of the step factory (SearchOptions subset it structurally).
+ * `| undefined` explicitly: exactOptionalPropertyTypes — the callers
+ * (search.ts/aiSearch.ts/duckduckgo.ts) pass their optional
+ * properties straight through.
  */
 export interface StepOptions {
-	/** Fortschritts-Callback für die Tool-UI. */
+	/** Progress callback for the tool UI. */
 	onProgress?: ((message: string) => void) | undefined;
-	/** Abbruch-Signal (z. B. Pi-Tool-Abbruch via Esc). */
+	/** Abort signal (e. g. Pi tool abort via Esc). */
 	signal?: AbortSignal | undefined;
 }
 
 /**
- * step-Factory: Schritt melden + Abbruch prüfen — die in search.ts,
- * aiSearch.ts und duckduckgo.ts dreifach identische Closure
+ * step factory: report a step + check abort — the closure identically
+ * thrice in search.ts, aiSearch.ts and duckduckgo.ts
  * (onProgress?.(msg) + signal.aborted → throw GoogleSearchError).
  *
- * Fehler-Typ/Message bewusst IDENTISCH ("Abgebrochen (Signal).") — Tests
- * und Diagnosen greifen daran. Kein Signal → keine Abbruchprüfung.
+ * Error type/message deliberately IDENTICAL ("Abgebrochen (Signal).") — tests
+ * and diagnostics rely on it. No signal → no abort check.
  */
 export function makeStep(options: StepOptions): (msg: string) => void {
 	return (msg: string): void => {

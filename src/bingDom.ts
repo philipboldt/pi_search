@@ -1,86 +1,86 @@
 /**
- * DOM-Extraktion für die Bing-Suchergebnisseite.
+ * DOM extraction for the Bing search results page.
  *
- * WICHTIG: Diese Datei ist bewusst „erasable TS" — Typen, Interfaces und
- * Annotationen werden von tsx/esbuild nur weggestrippt (tsconfig:
- * `erasableSyntaxOnly`), die Laufzeitstruktur bleibt identisch zu Plain JS.
- * Nur so serialisiert sich der Kernel für `page.evaluate()` sauber in den
- * Browser. page.evaluate nimmt `fn.toString()` wörtlich und überträgt NUR
- * die übergebene Funktion — Module-Scope-Werte überleben die
- * Serialisierung nicht. Deshalb:
- *  - keine Imports in KERNEL-RÜMPFEN (und damit auch keine Module-Scope-
- *    Referenzen aus dem Kernel); der einzige Import unten (scrubKernel)
- *    ist ein node-seitiger Top-Level-Aufruf beim Modul-Ladezeitpunkt und
- *    überlebt die Serialisierung, weil page.evaluate nur den
- *    Funktionsquelltext überträgt (Datenfluss-Doku: src/domKernel.ts).
- *  - DOM-Zugriffe strukturell typisiert (ElementLike unten — kein lib.dom,
- *    keine Node-Imports; gleiches Muster wie src/ddgDom.ts).
- *  - Kernel-Rümpfe enthalten NUR Funktions-DEKLARATIONEN (keine
- *    Pfeilfunktionen): tsx ≥ 4.21 minifiziert Pfeilfunktionen zu
- *    `__name(sel => …, "q")`-AUSDRÜCKEN im Rumpf, und die scrubKernel-
- *    Regex erfasst verschachtelte Klammern nicht (A0-Befund §4,
- *    test-artifacts/probe-bing.md). Deklarations-Form `__name(q,"q");`
- *    wird dagegen sauber gscrubt.
+ * IMPORTANT: this file is deliberately „erasable TS" — types, interfaces and
+ * annotations are only stripped away by tsx/esbuild (tsconfig:
+ * `erasableSyntaxOnly`), the runtime structure stays identical to plain JS.
+ * Only this way the kernel serializes cleanly into the browser for
+ * `page.evaluate()`. page.evaluate takes `fn.toString()` literally and
+ * transfers ONLY the given function — module-scope values do not survive
+ * the serialization. Therefore:
+ *  - no imports in KERNEL BODIES (and thus no module-scope
+ *    references from the kernel either); the only import below (scrubKernel)
+ *    is a node-side top-level call at module load time and
+ *    survives the serialization, because page.evaluate only transfers
+ *    the function source text (data-flow docs: src/domKernel.ts).
+ *  - DOM accesses structurally typed (ElementLike below — no lib.dom,
+ *    no Node imports; same pattern as src/ddgDom.ts).
+ *  - Kernel bodies contain ONLY function DECLARATIONS (no
+ *    arrow functions): tsx ≥ 4.21 minifies arrow functions to
+ *    `__name(sel => …, "q")` EXPRESSIONS in the body, and the scrubKernel
+ *    regex does not catch nested parentheses (A0 finding §4,
+ *    test-artifacts/probe-bing.md). The declaration form `__name(q,"q");`
+ *    is scrubbed cleanly instead.
  *
- * Konventions-Vertrag für DOM-Evaluate-Kernel-Dateien (parserDom.ts,
- * ddgDom.ts, bingDom.ts): erasable Syntax only, keine Module-Scope-
- * Konstanten in Kernel-Rümpfen, ein Kernel-Export pro Engine-Zweck,
- * Scrub-Helpers nur node-seitig — gemeinsamer Ort + Begründung:
+ * Convention contract for DOM-evaluate kernel files (parserDom.ts,
+ * ddgDom.ts, bingDom.ts): erasable syntax only, no module-scope
+ * constants in kernel bodies, one kernel export per engine purpose,
+ * scrub helpers only node-side — common place + rationale:
  * src/domKernel.ts.
  *
  * ---------------------------------------------------------------------------
- * Live-Verifikation der Quelle (Dez 2026, Probe tools/probe-bing.ts):
+ * Live verification of the source (Dec 2026, probe tools/probe-bing.ts):
  * ---------------------------------------------------------------------------
- * Gewählte Quelle: `https://www.bing.com/search?q=<query>&count=30&mkt=…`
- * — DOM-SERP mit 10× `li.b_algo`-Blöcken pro Seite. Der `count=`-Param ist
- * KEIN Seitenlängen-Steuerung (stets 10 Treffer), sondern der
- * deterministische Cloudflare-Turnstile-Bypass (A0-Befund §5.2/§7) —
- * Navigationsteil, nicht Kernel-Thema, hier nur der Vollständigkeit halber.
+ * Chosen source: `https://www.bing.com/search?q=<query>&count=30&mkt=…`
+ * — DOM SERP with 10× `li.b_algo` blocks per page. The `count=` param is
+ * NOT a page-length control (always 10 results), but the
+ * deterministic Cloudflare-Turnstile bypass (A0 finding §5.2/§7) —
+ * navigation part, not kernel business, here only for completeness.
  *
- * Markup-Befund (live, Query „titanic cast", mkt=de-DE, 10 Treffer —
+ * Markup finding (live, query „titanic cast", mkt=de-DE, 10 results —
  * test-artifacts/probe-bing.md):
- *  - Trefferblock: <li class="b_algo" data-id="" iid="…" data-bm="…">.
- *  - Titel + Link: <h2><a href="…">…<strong>Markierung</strong>…</a></h2>
- *    (textContent lässt <strong> als reinen Text durchfließen).
+ *  - Result block: <li class="b_algo" data-id="" iid="…" data-bm="…">.
+ *  - Title + link: <h2><a href="…">…<strong>Markierung</strong>…</a></h2>
+ *    (textContent lets <strong> flow through as plain text).
  *  - Snippet: <div class="b_caption"><p class="b_lineclamp2">…</p></div>
- *    (kann ein `a.b_algoReadMore`-„Mehr lesen"-Anhängsel enthalten —
- *    textContent hängt dessen Text ohnehin sanft an, bleibt stehen).
- *  - Anzeige-URL: <cite> (bereinigte Pfad-Anzeige, z. B. „https://www.imdb.com
- *    › title › fullcredits") — NUR Anzeige, nicht die Ziel-URL.
- *  - Treffer-URLs sind Redirect-Wrapper (A0-Befund §2): JEGLICHER h2>a-href
- *    zeigt auf `https://www.bing.com/ck/a?!&&p=…&u=a1<base64url>&ntb=1` —
- *    die echte Ziel-URL steckt im Base64url-Decode des Werts nach `u=a1`.
- *    Der Plan (A2) ging zunächst von Direkt-URLs aus; der Probe-Befund
- *    widerlegt das → der Kernel dekodiert ck/a wie DDG dessen uddg-Parameter,
- *    akzeptiert sonst direkte externe URLs (defensiv, falls Bing je
- *    ungeredirectet liefert).
- *  - Ad-Marker (A0-Befund §3, DEFENSIV): in allen 5 beobachteten SERPs
- *    (inkl. 5 kommerzieller DE-Queries) lieferte Bing rein organisch aus —
- *    data-isalc/.b_adline/.c_sns/data-pup/li.b_ad traten 0× auf. Die
- *    Aussortierregel bleibt mitgeführt (Bing schaltet Ads je Query/Region
- *    ein); der Fixture-Test nutzt nachgebautes Ad-Markup.
- *  - Canary (A0-Befund §4): `li.b_algo`-Anzahl > 0 → "ok"; beim
- *    Turnstile-Wall („Noch ein letzter Schritt") bzw. Layout-Drift → "drift".
+ *    (may contain an `a.b_algoReadMore` „Mehr lesen"-appendix —
+ *    textContent hangs its text on gently anyway, it stays).
+ *  - Display URL: <cite> (cleaned path display, e. g. „https://www.imdb.com
+ *    › title › fullcredits") — DISPLAY ONLY, not the target URL.
+ *  - Result URLs are redirect wrappers (A0 finding §2): ANY h2>a-href
+ *    points at `https://www.bing.com/ck/a?!&&p=…&u=a1<base64url>&ntb=1` —
+ *    the real target URL sits in the base64url decode of the value after
+ *    `u=a1`. The plan (A2) initially assumed direct URLs; the probe
+ *    finding refutes that → the kernel decodes ck/a the way DDG decodes
+ *    its uddg parameter, otherwise accepts direct external URLs
+ *    (defensively, in case Bing ever delivers unredirected).
+ *  - Ad markers (A0 finding §3, DEFENSIVE): in all 5 observed SERPs
+ *    (incl. 5 commercial DE queries) Bing delivered purely organic —
+ *    data-isalc/.b_adline/.c_sns/data-pup/li.b_ad appeared 0×. The
+ *    filtering rule stays carried along (Bing switches ads on per
+ *    query/region); the fixture test uses rebuilt ad markup.
+ *  - Canary (A0 finding §4): `li.b_algo` count > 0 → "ok"; on the
+ *    Turnstile wall („Noch ein letzter Schritt") or layout drift → "drift".
  *
- * Extraktions-Strategie (ein Kernel, `extractBingSerp` — Spiegel von
+ * Extraction strategy (one kernel, `extractBingSerp` — mirror of
  * extractDdgSerp):
- *  - alle li.b_algo-Blöcke einsammeln (Canary-Anker: mind. einer?),
- *  - Ad-Blöcke (data-isalc/.b_adline/.c_sns/data-pup/b_ad/Badge-Text)
- *    AUSSORTIEREN + im Zähler mitzählen,
- *  - h2 > a → ck/a-Redirect: `u=a1`-Segment Base64url-dekodieren (sonst
- *    direkte externe URLs akzeptieren; Bing-interne Links ohne Decode
- *    verwerfen),
- *  - Titel = Text von h2 > a, Snippet = Text von .b_caption p,
- *  - URL-Dedupe, Diagnose-Zähler (entries/dropped/ads/canary).
+ *  - collect all li.b_algo blocks (canary anchor: at least one?),
+ *  - filter ad blocks (data-isalc/.b_adline/.c_sns/data-pup/b_ad/badge text)
+ *    OUT + count them,
+ *  - h2 > a → ck/a redirect: base64url-decode the `u=a1` segment
+ *    (otherwise accept direct external URLs; discard Bing-internal
+ *    links without decode),
+ *  - title = text of h2 > a, snippet = text of .b_caption p,
+ *  - URL dedupe, diagnostic counters (entries/dropped/ads/canary).
  */
 
 // ---------------------------------------------------------------------------
-// Schmale strukturelle DOM-Form (läuft im Browser, wird aber node-seitig
-// von tsc geprüft — daher eigene Minimalform statt lib.dom/@types/node;
-// Spiegel src/ddgDom.ts).
+// Narrow structural DOM form (runs in the browser, but is checked
+// node-side by tsc — hence own minimal form instead of lib.dom/@types/node;
+// mirror src/ddgDom.ts).
 // ---------------------------------------------------------------------------
 
-/** DOM-Element (strukturelle Minimalform; nur was der Kernel nutzt). */
+/** DOM element (structural minimal form; only what the kernel uses). */
 interface ElementLike {
 	querySelector(selector: string): ElementLike | null;
 	querySelectorAll(selector: string): ElementLike[];
@@ -89,16 +89,16 @@ interface ElementLike {
 }
 
 /**
- * Browser-Global des Kernels (document): strukturelles Deklarieren
- * (tsconfig hat kein lib.dom; zur Laufzeit stellt sie der Browser).
+ * Kernel's browser global (document): structural declaration
+ * (tsconfig has no lib.dom; at runtime the browser provides it).
  */
 declare const document: {
 	querySelectorAll(selector: string): ElementLike[];
 };
 
 /**
- * Browser-Global des Kernels (atob/TextDecoder): nur IM Browser aufgerufen
- * (page.evaluate-Kontext), strukturelles Deklarieren wie document.
+ * Kernel's browser globals (atob/TextDecoder): called ONLY in the browser
+ * (page.evaluate context), structural declaration like document.
  */
 declare const atob: (binary: string) => string;
 declare const TextDecoder: {
@@ -106,13 +106,13 @@ declare const TextDecoder: {
 };
 
 // ---------------------------------------------------------------------------
-// Ergebnis-Typen (Spiegel der kanonischen Typen in src/types.ts; bingDom.ts
-// bleibt serialisierungsfest OHNE Imports — wie ddgDom.ts werden die Typen
-// hier lokal definiert; src/bing.ts (A3) typisiert gegen types.ts,
-// strukturell deckungsgleich).
+// Result types (mirror of the canonical types in src/types.ts; bingDom.ts
+// stays serialization-proof WITHOUT imports — like ddgDom.ts the types are
+// defined locally here; src/bing.ts (A3) types against types.ts,
+// structurally congruent).
 // ---------------------------------------------------------------------------
 
-/** Ein roher Bing-Suchtreffer, wie aus dem DOM extrahiert. */
+/** A raw Bing search result, as extracted from the DOM. */
 interface RawBingResult {
 	title: string;
 	url: string;
@@ -120,46 +120,46 @@ interface RawBingResult {
 }
 
 /**
- * Diagnose-Zähler der Bing-DOM-Extraktion (Grundlage für Graceful Degrade
- * und die Engine-Sektion):
+ * Diagnostic counters of the Bing DOM extraction (basis for Graceful Degrade
+ * and the engine section):
  */
 interface BingParseStats {
-	/** `li.b_algo`-Blöcke im DOM (vor Ad-/URL-Verwerfung). */
+	/** `li.b_algo` blocks in the DOM (before ad/URL discarding). */
 	entries: number;
-	/** Einträge ohne auflösbare Ziel-URL (verworfen). */
+	/** Entries without a resolvable target URL (discarded). */
 	dropped: number;
-	/** Als Werbung erkannte und aussortierte Blöcke. */
+	/** Blocks recognized as advertising and filtered out. */
 	ads: number;
-	/** "ok" = li.b_algo-Anker da; "drift" = Bing hat das Layout geändert
-	 * (oder den Turnstile-Wall ausgeliefert — beide Fälle: Parser-Selectoren
-	 * bzw. Quelle prüfen). */
+	/** "ok" = li.b_algo anchors there; "drift" = Bing changed the layout
+	 * (or delivered the Turnstile wall — both cases: check parser selectors
+	 * resp. source). */
 	canary: "ok" | "drift";
 }
 
-/** Roh-Ergebnis der Bing-DOM-Extraktion: Treffer + Diagnose-Zähler. */
+/** Raw result of the Bing DOM extraction: results + diagnostic counters. */
 interface RawBingParseResult {
 	results: RawBingResult[];
 	stats: BingParseStats;
 }
 
 /**
- * Extrahiert Suchtreffer aus dem Bing-SERP-DOM (li.b_algo-Blöcke).
- * Bewusst SYNCHRON (wie extractDdgSerp): Reiner DOM-Lesepfad ohne eigene
- * Asynchronität — der page.evaluate-Contract bleibt Promise-förmig.
+ * Extracts search results from the Bing SERP DOM (li.b_algo blocks).
+ * Deliberately SYNCHRONOUS (like extractDdgSerp): pure DOM read path
+ * without own asyncrony — the page.evaluate contract stays promise-shaped.
  */
 function extractBingSerpImpl(): RawBingParseResult {
-	/** Kollider-freie Text-Glättung (INNERHALB der Funktion: page.evaluate
-	 * serialisiert nur diese Funktion, keine Module-Scope-Helpers). */
+	/** Collision-free text smoothing (INSIDE the function: page.evaluate
+	 * serializes only this function, no module-scope helpers). */
 	function normText(text: string | null | undefined): string {
 		return (text || "").replace(/\s+/g, " ").trim();
 	}
 
 	/**
-	 * Base64url-Decode einer ck/a-`u=a1`-Payload-Ziel-URL (A0-Befund §2):
-	 *  - Base64url → Base64 (Zeichensatz + Padding),
-	 *  - atob → Byte-String, TextDecoder → UTF-8-Klartext,
-	 *  - Validierung: http(s)-Schema, nicht Bing-intern, sonst null.
-	 * Nur Funktions-Deklarationen (tsx-__name-Falle, Modul-Doc oben).
+	 * Base64url decode of a ck/a `u=a1` payload target URL (A0 finding §2):
+	 *  - base64url → base64 (charset + padding),
+	 *  - atob → byte string, TextDecoder → UTF-8 plaintext,
+	 *  - validation: http(s) scheme, not Bing-internal, otherwise null.
+	 * Only function declarations (tsx-__name trap, module doc above).
 	 */
 	function decodeCkPayload(payload: string): string | null {
 		if (!payload) return null;
@@ -172,7 +172,7 @@ function extractBingSerpImpl(): RawBingParseResult {
 			for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 			target = new TextDecoder().decode(bytes);
 		} catch {
-			return null; // ungültiges Base64 → wie nicht auflösbar behandeln
+			return null;  // invalid base64 → treat like not resolvable
 		}
 		let url: URL;
 		try {
@@ -186,13 +186,13 @@ function extractBingSerpImpl(): RawBingParseResult {
 	}
 
 	/**
-	 * Echte Ziel-URL aus einem Treffer-Href (Spiegel von resolveTargetUrl
-	 * in ddgDom.ts, aber Base64url statt uddg):
-	 *  - Bing-Redirect `www.bing.com/ck/a?…&u=a1<base64url>&ntb=1` →
-	 *    `u`-Parameter ab „a1" Base64url-dekodieren,
-	 *  - direktes externes href (falls Bing je ungeredirectet liefert) →
-	 *    zurückgeben,
-	 *  - alles andere (Bing-intern ohne decodefähiges u, leeres href) → null.
+	 * Real target URL from a result href (mirror of resolveTargetUrl
+	 * in ddgDom.ts, but base64url instead of uddg):
+	 *  - Bing redirect `www.bing.com/ck/a?…&u=a1<base64url>&ntb=1` →
+	 *    base64url-decode the `u` parameter from „a1" on,
+	 *  - direct external href (in case Bing ever delivers unredirected) →
+	 *    return it,
+	 *  - everything else (Bing-internal without a decodable u, empty href) → null.
 	 */
 	function resolveTargetUrl(rawHref: string | null): string | null {
 		const raw = rawHref || "";
@@ -204,7 +204,7 @@ function extractBingSerpImpl(): RawBingParseResult {
 			return null;
 		}
 		if (/(^|\.)bing\.com$/i.test(url.hostname)) {
-			// Redirect-Pfad: u-Parameter beginnt mit "a1" + Base64url-Payload.
+			// Redirect path: the u parameter starts with "a1" + base64url payload.
 			const param = url.searchParams.get("u") || "";
 			if (!param.startsWith("a1")) return null;
 			return decodeCkPayload(param.slice(2));
@@ -214,10 +214,10 @@ function extractBingSerpImpl(): RawBingParseResult {
 	}
 
 	/**
-	 * Ad-Warenerkennung (A0-Befund §3, defensive Regel — in der beobachteten
-	 * Session lief Bing nie Ads aus): `data-isalc`-/`data-pup`-Attribut ODER
-	 * Ad-Badge-Element (`.b_adline`/`.c_sns`/`li.b_ad`) ODER Ad-Schriftzug
-	 * („Ad"/„Anzeige"/„Sponsored"/„Gesponsert") in den ersten 200 Zeichen.
+	 * Ad detection (A0 finding §3, defensive rule — in the observed
+	 * session Bing never served ads): `data-isalc`-/`data-pup` attribute OR
+	 * ad badge element (`.b_adline`/`.c_sns`/`li.b_ad`) OR ad lettering
+	 * („Ad"/„Anzeige"/„Sponsored"/„Gesponsert") in the first 200 characters.
 	 */
 	function isAdBlock(block: ElementLike): boolean {
 		if (block.getAttribute("data-isalc") !== null) return true;
@@ -235,8 +235,8 @@ function extractBingSerpImpl(): RawBingParseResult {
 		entries: blocks.length,
 		dropped: 0,
 		ads: 0,
-		// Canary: Kommen .b_algo-Blöcke überhaupt vor? Fehlen alle (leeres
-		// HTML, Turnstile-Wall, Layout-Drift) → "drift".
+		// Canary: do .b_algo blocks appear at all? All missing (empty
+		// HTML, Turnstile wall, layout drift) → "drift".
 		canary: blocks.length > 0 ? "ok" : "drift",
 	};
 
@@ -244,9 +244,9 @@ function extractBingSerpImpl(): RawBingParseResult {
 	const seenUrls = new Set<string>();
 	for (const block of blocks) {
 		const anchor = block.querySelector("h2 a");
-		if (!anchor) continue; // Block ohne Treffer-Anker (sonstige Struktur)
-		// Ads FIRST aussortieren (Ad-Blocks haben oft keinen decodefähigen
-		// ck/a-Href — sonst zählten sie fälschlich als dropped).
+		if (!anchor) continue;  // block without result anchor (other structure)
+		// Ads filtered out FIRST (ad blocks often have no decodable
+		// ck/a href — otherwise they would count wrongly as dropped).
 		if (isAdBlock(block)) {
 			stats.ads++;
 			continue;
@@ -271,20 +271,20 @@ function extractBingSerpImpl(): RawBingParseResult {
 }
 
 // ---------------------------------------------------------------------------
-// Export: gescrubter, typisierter Kernel (Muster aus src/ddgDom.ts) —
-// tsx-__name-Scrub + new-Function-Rebuild, damit der Export direkt an
-// page.evaluate() gehen kann (selfenthaltender Browser-Quelltext).
+// Export: scrubbed, typed kernel (pattern from src/ddgDom.ts) —
+// tsx-__name scrub + new-Function rebuild, so the export can go
+// directly to page.evaluate() (self-contained browser source text).
 // ---------------------------------------------------------------------------
 
-// Node-seitiger Import (top-level, nie im Kernel-Rumpf): gemeinsamer
-// __name-Scrub, SSOT src/domKernel.ts.
+// Node-side import (top-level, never in the kernel body): shared
+// __name scrub, SSOT src/domKernel.ts.
 import { scrubKernel } from "./domKernel.js";
 import type { BingParseResult } from "./types.js";
 
 /**
- * Bing-SERP-Extraktions-Kernel: { results, stats } aus einem
- * page.evaluate-Rundlauf (src/bing.ts, A3). Eager gebaut + bereinigt
- * (siehe Modul-Doc: __name-Falle, scrubKernel aus domKernel.ts).
+ * Bing SERP extraction kernel: { results, stats } from one
+ * page.evaluate round trip (src/bing.ts, A3). Eagerly built + cleaned
+ * (see module doc: __name trap, scrubKernel from domKernel.ts).
  */
 export const extractBingSerp: () => Promise<BingParseResult> =
 	scrubKernel<() => Promise<BingParseResult>>(extractBingSerpImpl.toString());

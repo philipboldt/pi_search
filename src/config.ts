@@ -1,73 +1,73 @@
 import * as path from "node:path";
 
 /**
- * Typisierte, validierte Konfiguration (Schritt R2).
+ * Typed, validated configuration (step R2).
  *
- * Bündelt ALLEN `process.env`-Zugriff von src/ (GOOGLESEARCH_*):
+ * Bundles ALL `process.env` access from src/ (GOOGLESEARCH_*):
  *  - GOOGLESEARCH_HOME       → packageRoot
  *  - GOOGLESEARCH_PROFILE    → profileDir
  *  - GOOGLESEARCH_CDP_PORT   → cdpPort
  *  - GOOGLESEARCH_HEADLESS   → headless
  *
- * Parsing-Regeln:
- *  - Werte werden getrimmt; leere Strings (nach Trim) zählen wie „unset".
- *  - Port: Integer 1–65535, sonst Default 9333. Gültigkeit wird STILL
- *    validiert (kein searchLog-Warn: config.ts lädt beim Modul-Load, und
- *    log.ts → paths.ts → config.ts wäre ein Import-Zyklus; ein
- *    Miss-Tipp sichtbarer Port reicht nicht für einen harten Fehler).
- *  - Headless ist OPT-OUT wie bisher: "0"/"false" (case-insensitiv) →
- *    false, sonst (inkl. unset/Müll) → true.
+ * Parsing rules:
+ *  - Values are trimmed; empty strings (after trim) count like „unset".
+ *  - Port: integer 1–65535, otherwise default 9333. Validity is validated
+ *    SILENTLY (no searchLog warning: config.ts loads at module load, and
+ *    log.ts → paths.ts → config.ts would be an import cycle; a
+ *    mistyped visible port does not suffice for a hard error).
+ *  - Headless is OPT-OUT as before: "0"/"false" (case-insensitive) →
+ *    false, otherwise (incl. unset/junk) → true.
  *
- * Testbarkeit: `parseConfig(env)` ist eine reine Funktion – Tests füttern
- * sie direkt mit einem Env-Objekt. Das exportierte `config` wird zusätzlich
- * per Cache-Buster-Dynamic-Import (`../src/config.js?t=…`) neu geladen
+ * Testability: `parseConfig(env)` is a pure function – tests feed
+ * it directly with an env object. The exported `config` is additionally
+ * reloaded via cache-buster dynamic import (`../src/config.js?t=…`)
  * (see test/config.test.ts).
  */
 
-/** Default-Port des CDP-Brokers, wenn GOOGLESEARCH_CDP_PORT fehlt/ungültig. */
+/** Default port of the CDP broker, if GOOGLESEARCH_CDP_PORT is missing/invalid. */
 export const DEFAULT_CDP_PORT = 9333;
 
-/** Alle zur Laufzeit konfigurierbaren Werte + ihre Pfad-Ableitungen. */
+/** All values configurable at runtime + their path derivations. */
 interface GoogleSearchConfig {
 	/**
-	 * Paket-Root (Verzeichnis über src/), Anker für alle defaults.
-	 * Env `GOOGLESEARCH_HOME` (Pfad, wird resolved); Default: das
-	 * Installationsverzeichnis des Pakets.
+	 * Package root (directory above src/), anchor for all defaults.
+	 * Env `GOOGLESEARCH_HOME` (path, gets resolved); default: the
+	 * package's installation directory.
 	 */
 	packageRoot: string;
 	/**
-	 * Persistentes Chrome-Profil (Cookies, NID, Consent).
-	 * Env `GOOGLESEARCH_PROFILE` (Pfad, wird resolved); Default:
+	 * Persistent Chrome profile (cookies, NID, consent).
+	 * Env `GOOGLESEARCH_PROFILE` (path, gets resolved); default:
 	 * `<packageRoot>/.profile`.
 	 */
 	profileDir: string;
 	/**
-	 * SERP-Snapshots + Response-Cache (LRU 100). Kein Env-Override.
-	 * Ableitung: `<packageRoot>/.cache/google`.
+	 * SERP snapshots + response cache (LRU 100). No env override.
+	 * Derivation: `<packageRoot>/.cache/google`.
 	 */
 	cacheDir: string;
 	/**
-	 * Diagnose-Artefakte (Screenshot, URL, HTML bei Suchfehlern).
-	 * Kein Env-Override. Ableitung: `<packageRoot>/test-artifacts`.
+	 * Diagnostic artifacts (screenshot, URL, HTML on search failures).
+	 * No env override. Derivation: `<packageRoot>/test-artifacts`.
 	 */
 	artifactDir: string;
 	/**
-	 * Port des CDP-Brokers (remote-debugging-port).
-	 * Env `GOOGLESEARCH_CDP_PORT`: Integer 1–65535, sonst Default
+	 * Port of the CDP broker (remote-debugging-port).
+	 * Env `GOOGLESEARCH_CDP_PORT`: integer 1–65535, otherwise default
 	 * {@link DEFAULT_CDP_PORT} (9333).
 	 */
 	cdpPort: number;
 	/**
-	 * Chrome headless starten? Opt-out-Semantik: Env
-	 * `GOOGLESEARCH_HEADLESS` = "0"/"false" (case-insensitiv) → false,
-	 * sonst true (Default, inkl. unset/Müll).
+	 * Start Chrome headless? Opt-out semantics: env
+	 * `GOOGLESEARCH_HEADLESS` = "0"/"false" (case-insensitive) → false,
+	 * otherwise true (default, incl. unset/junk).
 	 */
 	headless: boolean;
 }
 
 /**
- * Env-Wert lesen: trimmen; fehlend UND leer (nach Trim) wie „unset"
- * behandeln → undefined.
+ * Read env value: trim; missing AND empty (after trim) treated like
+ * „unset" → undefined.
  */
 function readEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
 	const raw = env[name];
@@ -76,21 +76,21 @@ function readEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
 	return trimmed === "" ? undefined : trimmed;
 }
 
-/** Port parsen: Integer 1–65535, sonst Default (stiller Fallback, s. Kopf). */
+/** Parse port: integer 1–65535, otherwise default (silent fallback, see header). */
 export function parseCdpPort(raw: string | undefined): number {
 	if (raw === undefined) return DEFAULT_CDP_PORT;
 	const port = Number(raw);
 	return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : DEFAULT_CDP_PORT;
 }
 
-/** Headless parsen: "0"/"false" (case-insensitiv) → false, sonst true. */
+/** Parse headless: "0"/"false" (case-insensitive) → false, otherwise true. */
 export function parseHeadless(raw: string | undefined): boolean {
 	return !["0", "false"].includes((raw ?? "1").toLowerCase());
 }
 
 /**
- * Config aus einem Env-Objekt parsen (reine Funktion, für Tests direkt
- * aufrufbar – kein process.env, kein Modul-Reload nötig).
+ * Parse config from an env object (pure function, directly callable
+ * for tests – no process.env, no module reload needed).
  */
 export function parseConfig(env: NodeJS.ProcessEnv): GoogleSearchConfig {
 	const home = readEnv(env, "GOOGLESEARCH_HOME");
@@ -107,8 +107,8 @@ export function parseConfig(env: NodeJS.ProcessEnv): GoogleSearchConfig {
 }
 
 /**
- * Die Laufzeit-Config: einmalig beim Modul-Load aus process.env geparst
- * und gefroren (das Objekt ist FLACH – alle Werte sind primitive Strings/
- * Numbers –, daher genügt Object.freeze() als Deep-Freeze).
+ * The runtime config: parsed once from process.env at module load
+ * and frozen (the object is FLAT – all values are primitive strings/
+ * numbers – hence Object.freeze() suffices as a deep freeze).
  */
 export const config: GoogleSearchConfig = Object.freeze(parseConfig(process.env));

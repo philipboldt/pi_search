@@ -5,108 +5,108 @@ import { CACHE_DIR } from "./paths.js";
 import type { EngineId } from "./types.js";
 
 /**
- * Engine-Health-Cooldowns (R8, plan-r6-r8.md Teil 1.2; webaio-Muster
- * pi-webaio src/search.ts Z. 25–156).
+ * Engine health cooldowns (R8, plan-r6-r8.md part 1.2; webaio pattern
+ * pi-webaio src/search.ts L. 25–156).
  *
- * Zwei Bausteine, bewusst browser-/playwright-frei (testbar mit Fake-
- * Clock + echter .cache-Ablage, siehe test/health.test.ts):
+ * Two building blocks, deliberately browser-/playwright-free (testable with a
+ * fake clock + real .cache layout, see test/health.test.ts):
  *
- *  1. EngineHealthRecord + EngineHealthStore: Failure-Zählung pro
- *     Provider. Erreicht consecutiveFailures den Threshold, setzt der
- *     Provider einen Cooldown (coolDownUntil). planProviders()
- *     (src/provider.ts) überspringt Provider im Cooldown; search.ts
- *     hängt die Status-Note „engine-health: <id> im Cooldown
- *     übersprungen" an die Referenz-Sektion.
+ *  1. EngineHealthRecord + EngineHealthStore: failure counting per
+ *     provider. When consecutiveFailures reaches the threshold, the
+ *     provider sets a cooldown (coolDownUntil). planProviders()
+ *     (src/provider.ts) skips providers in cooldown; search.ts
+ *     appends the status note „engine-health: <id> im Cooldown
+ *     übersprungen" to the reference section.
  *
- *  2. Persistenz: `.cache/engine-health.json` (Record<EngineId,
- *     EngineHealthRecord>), Lazy-Load beim ersten Zugriff +
- *     Schreib-through bei Mutation (fire-and-forget, Fehler
- *     geschluckt — wie saveSnapshot). Begründung: Pi-Sessions starten/
- *     enden häufig; ein In-Memory-only-Store würde Cooldowns bei jedem
- *     Neustart verlieren.
+ *  2. Persistence: `.cache/engine-health.json` (Record<EngineId,
+ *     EngineHealthRecord>), lazy-load on first access +
+ *     write-through on mutation (fire-and-forget, errors
+ *     swallowed — like saveSnapshot). Rationale: Pi sessions start/
+ *     end often; an in-memory-only store would lose cooldowns on every
+ *     restart.
  *
- * Was zählt als Failure (Semantik, entscheidet der Aufrufer via
- * provider.ts outcomeFailureReason()): Runner wirft (CaptchaError/
- * GoogleSearchError) ODER Teilergebnis mit 0 Treffern / Selector-Drift.
- * Reine Deferred-Notes zählen NICHT (Q2-Semantik). Success (≥1 Treffer,
- * kein Wurf) setzt consecutiveFailures = 0 + coolDownUntil = undefined.
+ * What counts as a failure (semantics, decided by the caller via
+ * provider.ts outcomeFailureReason()): runner throws (CaptchaError/
+ * GoogleSearchError) OR partial result with 0 results / selector drift.
+ * Pure deferred notes do NOT count (Q2 semantics). Success (≥1 result,
+ * no throw) sets consecutiveFailures = 0 + coolDownUntil = undefined.
  *
- * Thresholds (Tuning-Konstanten, Orchestrator-Entscheidung 2026-12-21):
- *  - generisch: FAILURE_THRESHOLD = 2 → COOLDOWN_MS = 10 min,
+ * Thresholds (tuning constants, orchestrator decision 2026-12-21):
+ *  - generic: FAILURE_THRESHOLD = 2 → COOLDOWN_MS = 10 min,
  *  - google:   GOOGLE_FAILURE_THRESHOLD = 6 („life-depends leniency",
- *    webaio fährt dort 1 min — unser Google-Lauf ist teuer; gleicher
- *    10-min-Cooldown bei höherer Threshold).
+ *    webaio runs 1 min there — our Google run is expensive; same
+ *    10-min cooldown with a higher threshold).
  *
- * I/O-Stil: Lazy-Load liest SYNCHRON (readFileSync — die Store-API ist
- * synchron, ein Async-Load würde jede Abfrage komplizieren); der
- * Schreib-through läuft ASYNCHRON fire-and-forget (writeFile +
- * .catch, wie saveSnapshot). Beide dürfen nie kippen: fehlende/kaputte
- * Datei ⇒ leerer Store.
+ * I/O style: lazy-load reads SYNCHRONOUSLY (readFileSync — the store API is
+ * synchronous, an async load would complicate every query); the
+ * write-through runs ASYNCHRONOUSLY fire-and-forget (writeFile +
+ * .catch, like saveSnapshot). Neither may ever flip: missing/broken
+ * file ⇒ empty store.
  */
 
-/** Failure-Threshold generischer Engines (duckduckgo, bing) → Cooldown. */
+/** Failure threshold for generic engines (duckduckgo, bing) → cooldown. */
 export const FAILURE_THRESHOLD = 2;
-/** Failure-Threshold google — laxer (teurer Lauf, erfahrungsmäßige Walls). */
+/** Failure threshold google — more lenient (expensive run, walls from experience). */
 export const GOOGLE_FAILURE_THRESHOLD = 6;
-/** Cooldown-Dauer nach Threshold-Erreichung (alle Engines). */
+/** Cooldown duration after the threshold is reached (all engines). */
 export const COOLDOWN_MS = 10 * 60_000;
-/** Persistenz-Dateiname (im Elternverzeichnis von CACHE_DIR: `.cache/`). */
+/** Persistence file name (in the parent directory of CACHE_DIR: `.cache/`). */
 const PERSIST_FILE = "engine-health.json";
 
-/** Standard-Persistenzpfad: `.cache/engine-health.json`. */
+/** Default persistence path: `.cache/engine-health.json`. */
 function defaultPersistPath(): string {
 	return path.join(path.dirname(CACHE_DIR), PERSIST_FILE);
 }
 
 /**
- * Status-Note für eine Engine, die im Cooldown übersprungen wurde
- * (search.ts hängt sie an die Referenz-Sektion).
+ * Status note for an engine that was skipped due to cooldown
+ * (search.ts appends it to the reference section).
  */
 export function engineHealthSkipNote(id: EngineId): string {
 	return `engine-health: ${id} im Cooldown übersprungen`;
 }
 
-/** Health-Buch eines einzelnen Providers (Persistenz-Schema). */
+/** Health book of a single provider (persistence schema). */
 export interface EngineHealthRecord {
-	/** Gesamterfolge seit Beginn der Aufzeichnung. */
+	/** Total successes since recording began. */
 	successes: number;
-	/** Laufend ununterbrochene Failures (Success setzt sie zurück). */
+	/** Consecutive failures running (a success resets them). */
 	consecutiveFailures: number;
-	/** Epoch-ms bis dahin im Cooldown (feHLT = verfügbar). */
+	/** Epoch-ms until which in cooldown (undefined = available). */
 	coolDownUntil?: number;
-	/** Epoch-ms des letzten Failure (Diagnostik). */
+	/** Epoch-ms of the last failure (diagnostics). */
 	lastFailureAt?: number;
-	/** Grund des letzten Failure (Diagnostik). */
+	/** Reason of the last failure (diagnostics). */
 	lastFailureReason?: string;
-	/** Epoch-ms des letzten Success (Diagnostik). */
+	/** Epoch-ms of the last success (diagnostics). */
 	lastSuccessAt?: number;
-	/** Wall-Time des letzten Success in ms (Diagnostik). */
+	/** Wall-time of the last success in ms (diagnostics). */
 	lastLatencyMs?: number;
 }
 
-/** Engine-Health-Store (State-Machine + Persistenz, see Modul-TSDoc). */
+/** Engine health store (state machine + persistence, see module TSDoc). */
 export interface EngineHealthStore {
-	/** Aktuellen Record (undefined = Engine bisher nie gelaufen). */
+	/** Current record (undefined = engine never run so far). */
 	get(id: EngineId): EngineHealthRecord | undefined;
 	/**
-	 * true = laufen lassen. Ein abgelaufener Cooldown wird hier zuruck-
-	 * gesetzt (coolDownUntil = undefined) und zählt als verfügbar.
+	 * true = let it run. An expired cooldown is reset here
+	 * (coolDownUntil = undefined) and counts as available.
 	 */
 	isAvailable(id: EngineId, now?: number): boolean;
-	/** Success: Zähler auf 0, Cooldown gelöst. */
+	/** Success: counter to 0, cooldown cleared. */
 	recordSuccess(id: EngineId, latencyMs: number): void;
-	/** Failure: consecutiveFailures++; Threshold erreicht → Cooldown. */
+	/** Failure: consecutiveFailures++; threshold reached → cooldown. */
 	recordFailure(id: EngineId, reason: string): void;
-	/** Nur Tests: In-Memory-Store leeren + Persistenz-Datei löschen. */
+	/** Tests only: empty the in-memory store + delete the persistence file. */
 	reset(): void;
 }
 
-/** Threshold je Engine (google ist die Ausnahme). */
+/** Threshold per engine (google is the exception). */
 export function failureThreshold(id: EngineId): number {
 	return id === "google" ? GOOGLE_FAILURE_THRESHOLD : FAILURE_THRESHOLD;
 }
 
-/** Persistenz-Record-Schema validieren (Kaputt-Teile werden verworfen). */
+/** Validate the persistence record schema (broken parts are discarded). */
 function isRecord(value: unknown): value is EngineHealthRecord {
 	if (typeof value !== "object" || value === null) return false;
 	const r = value as Record<string, unknown>;
@@ -117,12 +117,12 @@ function isRecord(value: unknown): value is EngineHealthRecord {
 }
 
 /**
- * Engine-Health-Store erstellen.
+ * Create an engine health store.
  *
- * @param opts.now         injizierbare Uhr (Fake-Clock für Tests);
- *                         Default: Date.now.
- * @param opts.persistPath Abweichender Persistenzpfad (Tests);
- *                         Default: `.cache/engine-health.json`.
+ * @param opts.now         injectable clock (fake clock for tests);
+ *                         default: Date.now.
+ * @param opts.persistPath diverging persistence path (tests);
+ *                         default: `.cache/engine-health.json`.
  */
 export function createEngineHealthStore(
 	opts: { now?: () => number; persistPath?: string } = {},
@@ -130,15 +130,15 @@ export function createEngineHealthStore(
 	const now = opts.now ?? Date.now;
 	const persistPath = opts.persistPath ?? defaultPersistPath();
 
-	/** Lazy-Load-Flag + Inhalt (null = noch nicht geladen). */
+	/** Lazy-load flag + content (null = not loaded yet). */
 	let records: Map<EngineId, EngineHealthRecord> | null = null;
 
 	/**
-	 * Schreib-Queue (Serialisierung): fire-and-forget-Writes würden
-	 * sonst i.d.R. OUT OF ORDER fertig — ein älteres Snapshot-Write
-	 * könnte ein neueres überschreiben (Datei = Zwischenstand). Die
-	 * Kette garantiert: das ZULETZT gerufene persist() schreibt auch
-	 * ZULETZT.
+	 * Write queue (serialization): fire-and-forget writes would
+	 * otherwise usually finish OUT OF ORDER — an older snapshot write
+	 * could overwrite a newer one (file = intermediate state). The
+	 * chain guarantees: the persist() called LAST also writes
+	 * LAST.
 	 */
 	let writeChain: Promise<void> = Promise.resolve();
 
@@ -153,13 +153,13 @@ export function createEngineHealthStore(
 				}
 			}
 		} catch {
-			// fehlend/kaputt → leerer Store (darf nie kippen)
+			// missing/broken → empty store (must never flip)
 		}
 		records = loaded;
 		return loaded;
 	}
 
-	/** Schreib-through (fire-and-forget, serialisiert; Fehler geschluckt). */
+	/** Write-through (fire-and-forget, serialized; errors swallowed). */
 	function persist(): void {
 		const snapshot = Object.fromEntries(records ?? []);
 		writeChain = writeChain
@@ -186,12 +186,12 @@ export function createEngineHealthStore(
 
 		isAvailable(id, nowArg) {
 			const rec = ensureLoaded().get(id);
-			if (rec === undefined) return true; // unbekannt → laufen lassen
+			if (rec === undefined) return true;  // unknown → let it run
 			const until = rec.coolDownUntil;
 			if (until === undefined) return true;
 			const t = nowArg ?? now();
-			if (t < until) return false; // noch im Cooldown
-			// Cooldown abgelaufen → Reset (verfügbar ab jetzt).
+			if (t < until) return false;  // still in cooldown
+			// cooldown expired → reset (available from now on).
 			delete rec.coolDownUntil;
 			persist();
 			return true;
@@ -225,7 +225,7 @@ export function createEngineHealthStore(
 			try {
 				fs.rmSync(persistPath, { force: true });
 			} catch {
-				// Löschen darf nie kippen
+				// deleting must never flip
 			}
 		},
 	};

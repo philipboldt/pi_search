@@ -1,7 +1,7 @@
 /**
- * Navigation zur Ergebnis-Seite (L3, aus search.ts herausgezogen):
- * Stealth-Modi, Direkt-URL vs. Human-Pfad (Startseite + Tippen),
- * Direkt-Navigation als Fallback und der Captcha-Recovery-Ladder.
+ * Navigation to the results page (L3, pulled out of search.ts):
+ * stealth modes, direct URL vs. human path (start page + typing),
+ * direct navigation as fallback and the captcha recovery ladder.
  */
 import { handleConsentPage } from "./browser.js";
 import { detectCaptchaPrompt, resolveCaptchaPrompt } from "./captcha.js";
@@ -15,22 +15,22 @@ const GOOGLE_HOME = "https://www.google.com/";
 const SEARCH_BOX = 'textarea[name="q"]';
 
 // ---------------------------------------------------------------------------
-// Q3-Query-Filter: timeRange → tbs, Region → gl (plan-search-quality.md).
-// Reine Funktionen (browserfrei) → unit-testbar in test/query-filters.test.ts.
+// Q3 query filter: timeRange → tbs, region → gl (plan-search-quality.md).
+// Pure functions (browser-free) → unit-testable in test/query-filters.test.ts.
 // ---------------------------------------------------------------------------
 
 /**
- * Filter-Parameter, die der Navigations-Layer auf beiden Pfaden
- * (Direkt-URL UND Home-Pfad-Weiterleitung) an die SERP-URL trägt.
+ * Filter parameters that the navigation layer carries onto the SERP URL
+ * on both paths (direct URL AND home-path redirect).
  */
 export interface SearchFilters {
-	/** Zeitfilter → Google `tbs`-Parameter (qdr:d|w|m|y). */
+	/** Time filter → Google `tbs` parameter (qdr:d|w|m|y). */
 	timeRange?: TimeRange;
-	/** Regions-Parameter `gl`; Default: aus hl abgeleitet (de→DE). */
+	/** Region parameter `gl`; default: derived from hl (de→DE). */
 	gl?: string;
 }
 
-/** timeRange → Google-`tbs`-Wert (Q3). Unbekannte Werte → undefined. */
+/** timeRange → Google `tbs` value (Q3). Unknown values → undefined. */
 const TBS_BY_TIME_RANGE: Record<TimeRange, string> = {
 	day: "qdr:d",
 	week: "qdr:w",
@@ -39,9 +39,9 @@ const TBS_BY_TIME_RANGE: Record<TimeRange, string> = {
 };
 
 /**
- * Mapping Zeitfilter → `tbs`-Parameter. Lookup über Record: ein
- * Laufzeit-Unbekanntes (z. B. "fortnight" aus roheinput) ergibt
- * undefined → der Aufrufer hängt KEINEN tbs-Parameter an.
+ * Mapping time filter → `tbs` parameter. Lookup via Record: a
+ * runtime unknown (e. g. "fortnight" from raw input) yields
+ * undefined → the caller attaches NO tbs parameter.
  */
 export function timeRangeToTbs(timeRange: TimeRange | undefined): string | undefined {
 	if (timeRange === undefined) return undefined;
@@ -49,10 +49,10 @@ export function timeRangeToTbs(timeRange: TimeRange | undefined): string | undef
 }
 
 /**
- * hl → gl-Default (Q3): hl trägt die Region meist schon mit
- * ("pt-BR" → BR, "zh-TW" → TW); sonst ist der Sprachcode selbst der
- * Regionen-Code in Großbuchstaben ("de" → DE, laut Plan-Mapping).
- * Unbekannte gl-Werte ignoriert Google kulant — kein Abbruchpfad.
+ * hl → gl default (Q3): hl usually already carries the region
+ * ("pt-BR" → BR, "zh-TW" → TW); otherwise the language code itself is
+ * the region code in uppercase ("de" → DE, per the plan mapping).
+ * Unknown gl values are tolerated by Google — no abort path.
  */
 export function glFromHl(hl: string): string {
 	const parts = hl.split("-");
@@ -62,14 +62,14 @@ export function glFromHl(hl: string): string {
 }
 
 /**
- * SERP-Direkt-URL bauen (Q3): q/hl/num wie bisher, zusätzlich `gl`
- * (Default aus hl abgeleitet) und optional `tbs` aus timeRange.
- * Bewusst google.com + Parameter statt Domain-Umbau auf google.de
- * (Consent-/Redirect-Risiko) — Begründung am SearchOptions.gl.
+ * Build the SERP direct URL (Q3): q/hl/num as before, plus `gl`
+ * (default derived from hl) and optionally `tbs` from timeRange.
+ * Deliberately google.com + parameters instead of a domain switch to
+ * google.de (consent/redirect risk) — rationale at SearchOptions.gl.
  *
- * R6-Pagination: `start > 0` trägt den Google-`?start=`-Parameter
- * (Stride 10: start ∈ {10, 20} — src/pagination.ts PAGE_STRIDE).
- * start 0/fehlend = Seite 1 (Default-Verhalten unverändert).
+ * R6 pagination: `start > 0` carries the Google `?start=` parameter
+ * (stride 10: start ∈ {10, 20} — src/pagination.ts PAGE_STRIDE).
+ * start 0/missing = page 1 (default behavior unchanged).
  */
 export function buildSearchUrl(
 	query: string,
@@ -90,12 +90,12 @@ export function buildSearchUrl(
 }
 
 /**
- * Ankunft auf der Ergebnis-Seite (L3): je nach Stealth-Modus
- *  - balanced (Default): Direkt-URL als ERSTEN Versuch; der Human-Pfad
- *    ist nur Fallback, wenn die Direkt-URL nichts Renderbares geliefert hat.
- *  - human: exakt alter Pfad (Startseite + Tippen).
- * Q3: filters (tbs/gl) werden auf BEIDEN Pfaden getragen — Direkt-URL
- * per Bau, Home-Pfad per Prüfen/Anhängen nach dem Enter-Redirect.
+ * Arrival on the results page (L3): depending on the stealth mode
+ *  - balanced (default): direct URL as the FIRST attempt; the human path
+ *    is only fallback if the direct URL delivered nothing renderable.
+ *  - human: exactly the old path (start page + typing).
+ * Q3: filters (tbs/gl) are carried on BOTH paths — direct URL
+ * via building, home path via checking/appending after the Enter redirect.
  */
 export async function goToResultsPage(
 	page: Page,
@@ -105,22 +105,22 @@ export async function goToResultsPage(
 	filters: SearchFilters = {},
 ): Promise<void> {
 	if (stealth === "balanced") {
-		// Primärpfad: Direkt-URL (goToResultsViaUrl behandelt Consent schon
-		// auf der SERP-Seite). Renderbar? Dann fertig — sonst Fallback unten.
+		// Primary path: direct URL (goToResultsViaUrl handles consent already
+		// on the SERP page). Renderable? Then done — otherwise fallback below.
 		await goToResultsViaUrl(page, query, hl, filters);
 		if (await serpRendered(page)) return;
-		// Direkt-URL hat nichts Renderbares geliefert (Consent-/Interstitial-
-		// Seite ohne SERP): wie ein Mensch auf der Startseite suchen.
+		// Direct URL delivered nothing renderable (consent/interstitial
+		// page without SERP): search like a human on the start page.
 	}
 	await goToResultsViaHome(page, query, hl, filters);
 }
 
 /**
- * Human-Pfad (alter Codepfad): Startseite laden, Consent bestätigen,
- * Suchfeld finden und Query menschlich eintippen + Enter. Fallback auf
- * Direkt-URL, falls kein Suchfeld / seltsame Weiterleitung. Q3: nach
- * dem Enter-Redirect tragen die Filter-Parameter tbs/gl ggf. noch nicht
- * in der URL → prüfen/anhängen (ensureFilterParams).
+ * Human path (old code path): load start page, accept consent,
+ * find the search field and type the query in humanly + Enter. Fallback
+ * to direct URL if no search field / strange redirect. Q3: after
+ * the Enter redirect the filter parameters tbs/gl may not yet be
+ * in the URL → check/append (ensureFilterParams).
  */
 async function goToResultsViaHome(
 	page: Page,
@@ -135,18 +135,18 @@ async function goToResultsViaHome(
 	const boxVisible = await box.isVisible({ timeout: 8_000 }).catch(() => false);
 
 	if (boxVisible) {
-		// Kurze „Landephähe"-Pause, dann wie ein Mensch: Maus-Approach + Tippen.
+		// Short „landing proximity" pause, then like a human: mouse approach + typing.
 		await humanPause(400, 1_200);
 		await humanType(page, SEARCH_BOX, query);
-		await humanPause(200, 600); // kurze Pause vor Enter
+		await humanPause(200, 600);  // short pause before Enter
 		await page.keyboard.press("Enter");
 		await page.waitForURL(/\/search\?/, { timeout: 15_000 }).catch(() => {});
-		// Falls Google trotzdem auf der Startseite geblieben ist: Fallback.
+		// In case Google stayed on the start page anyway: fallback.
 		if (!page.url().includes("/search")) {
 			await goToResultsViaUrl(page, query, hl, filters);
 		} else {
-			// Q3: tbs/gl in der Redirect-URL prüfen/anhängen (nur wenn
-			// etwas fehlt — sonst keine zweite Navigation).
+			// Q3: check/append tbs/gl in the redirect URL (only if
+			// something is missing — otherwise no second navigation).
 			await ensureFilterParams(page, hl, filters);
 		}
 	} else {
@@ -154,7 +154,7 @@ async function goToResultsViaHome(
 	}
 }
 
-/** Fallback/neben Primary: Direkt-Navigation auf die Ergebnis-Seite. */
+/** Fallback/secondary: direct navigation to the results page. */
 async function goToResultsViaUrl(
 	page: Page,
 	query: string,
@@ -167,11 +167,11 @@ async function goToResultsViaUrl(
 }
 
 /**
- * Q3-Home-Pfad: Der Enter-Redirect trägt q (und Google-eigene Parameter),
- * aber i. A. nicht unsere Filter tbs/gl. Fehlende Parameter werden
- * angehängt; war alles schon vorhanden, entfällt die zweite Navigation
- * (Stealth: der Human-Pfad bleibt unberührt, solange Google selbst
- * nichts umgestellt hat).
+ * Q3 home path: the Enter redirect carries q (and Google's own parameters),
+ * but usually not our filters tbs/gl. Missing parameters are
+ * appended; if everything was already there, the second navigation
+ * is omitted (stealth: the human path stays untouched as long as Google
+ * itself changed nothing).
  */
 async function ensureFilterParams(
 	page: Page,
@@ -196,27 +196,27 @@ async function ensureFilterParams(
 }
 
 /**
- * Captcha-Erkennung + Recovery-Ladder:
- *  1. Früh prüfen (URL ODER reCAPTCHA-Frame auf der Seite)
- *  2. Menschliche Checkbox-Lösung versuchen (captcha.ts)
- *  3. Ein Neustart der Suche auf frischer Seite (Q3: trägt die
- *     Filter tbs/gl der ursprünglichen Suche mit wieder zurück)
- *  4. Erst dann CaptchaError
+ * Captcha detection + recovery ladder:
+ *  1. Check early (URL OR reCAPTCHA frame on the page)
+ *  2. Try a human checkbox solution (captcha.ts)
+ *  3. One restart of the search on a fresh page (Q3: carries the
+ *     filters tbs/gl of the original search back along)
+ *  4. Only then CaptchaError
  */
 export async function assertNoCaptchaPage(page: Page, filters: SearchFilters = {}): Promise<void> {
 	if (!(await detectCaptchaPrompt(page))) return;
 
-	// Versuch 1: menschliche Lösung auf dieser Seite.
+	// Attempt 1: human solution on this page.
 	try {
 		await resolveCaptchaPrompt(page);
 		await page.waitForSelector("#search, #rso", { timeout: 15_000 }).catch(() => {});
 		if (!(await detectCaptchaPrompt(page))) return;
 	} catch {
-		// CaptchaError von resolveCaptchaPrompt -> Neustart-Versuch unten
+		// CaptchaError from resolveCaptchaPrompt -> restart attempt below
 	}
 
-	// Versuch 2: Seite neu aufmachen und die Suche wiederholen (einmalig).
-	await humanPause(2_000, 4_000); // wie ein Mensch, der kurz nachdenkt
+	// Attempt 2: open the page again and repeat the search (once).
+	await humanPause(2_000, 4_000);  // like a human thinking for a moment
 	const query = new URL(page.url()).searchParams.get("q");
 	if (query) {
 		await goToResultsViaUrl(page, query, "de", filters);
@@ -224,7 +224,7 @@ export async function assertNoCaptchaPage(page: Page, filters: SearchFilters = {
 			try {
 				await resolveCaptchaPrompt(page);
 			} catch {
-				// durchgereicht unten
+				// passed through below
 			}
 		}
 	}
