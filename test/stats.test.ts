@@ -46,6 +46,13 @@ function res(position: number, url: string, foundIn?: EngineId[]): SearchResult 
 	};
 }
 
+/** Result mit ride-along publishedAgo (Bing-News-Form; optionales Feld). */
+function resAgo(position: number, url: string, ago?: string): SearchResult {
+	const r = res(position, url);
+	if (ago !== undefined) (r as SearchResult & { publishedAgo?: string }).publishedAgo = ago;
+	return r;
+}
+
 /** Engine section with overridable outcome fields. */
 function section(over: Partial<EngineSearchSection> & Pick<EngineSearchSection, "results">): EngineSearchSection {
 	return {
@@ -235,6 +242,84 @@ test("topResults: Cap 10, URL-lose Filter, Domain-Ableitung, foundIn nur wenn vo
 	assert.equal(entry.topResults[2]?.domain, "", "unparsebare URL → leere Domain (nicht gefiltert)");
 	assert.deepEqual(entry.topResults[0]?.foundIn, ["google", "bing"]);
 	assert.equal(entry.topResults[3]?.foundIn, undefined, "ohne foundIn wird's nicht geschrieben");
+});
+
+// ---------------------------------------------------------------------------
+// Quality-Telemetry (R12): topicPages pro Engine + freshnessParsed
+// ---------------------------------------------------------------------------
+
+test("Erfolg: quality — topicPages pro Engine, freshnessParsed nur bei timeRange", async () => {
+	await resetFile();
+	// Google: 4 Treffer, 2 davon Thema-Seiten. Bing: 3 Treffer, alles
+	// Thema-Seiten (VW-Abend-Form). DDG: 0 Treffer → kein topicPages-Eintrag.
+	const googleResults = [
+		res(1, "https://www.spiegel.de/thema/vw"),
+		res(2, "https://www.handelsblatt.com/themen/vw"),
+		res(3, "https://www.welt.de/wirtschaft/artikel-12345.html"),
+		res(4, ""), // URL-lose Rettung → zählt in results, nie als Topic.
+	];
+	const bingResults = [
+		resAgo(1, "https://example.com/vw", "Vor 5 Stunden"),
+		resAgo(2, "https://example.com/volkswagen"), // Feld absent → zählt nicht
+		resAgo(3, "https://example.com/thema/vw", ""), // blank → zählt nicht
+	];
+	const resp = response({
+		results: googleResults,
+		engines: {
+			google: section({ results: googleResults }),
+			bing: section({ results: bingResults }),
+			duckduckgo: section({ results: [] }),
+		},
+	});
+	// Lauf OHNE timeRange → kein freshnessParsed.
+	await recordSearch(input({
+		response: resp, engines: ["google", "bing", "duckduckgo"],
+	}));
+	// Lauf MIT timeRange (timeRange: "day") → freshnessParsed über ALLE
+	// Engine-Resultate: 1 geparst von 7 → 1/7.
+	await recordSearch(input({
+		options: { timeRange: "day" },
+		response: resp, engines: ["google", "bing", "duckduckgo"],
+	}));
+
+	const entries = await readEntries();
+	assert.equal(entries.length, 2);
+	const plain = entries[0];
+	const fresh = entries[1];
+	assert.ok(plain);
+	assert.ok(fresh);
+	assert.deepEqual(plain.quality?.topicPages, {
+		google: { topic: 2, results: 4 },
+		bing: { topic: 3, results: 3 },
+	}, "DDG mit 0 Treffern trägt keinen Eintrag");
+	assert.equal(plain.quality?.freshnessParsed, undefined, "ohne timeRange kein freshnessParsed");
+	assert.ok(fresh.quality);
+	assert.equal(fresh.quality.freshnessParsed, 1 / 7, "1/7 Treffer mit publishedAgo über alle Engines");
+});
+
+test("Erfolg: quality weggelassen ohne Ergebnis (0 Treffer / Cache-Hit)", async () => {
+	await resetFile();
+	// 0 Treffer überall → kein quality-Objekt (exakte Optional-Property).
+	await recordSearch(input({
+		options: { timeRange: "week" },
+		response: response({
+			results: [],
+			engines: { google: section({ results: [] }), bing: section({ results: [] }) },
+		}),
+	}));
+	// Cache-Hit mit Results → perEngine leer → auch quality leer.
+	const cached = response({
+		results: [res(1, "https://www.spiegel.de/thema/vw")],
+		engines: { google: section({ results: [res(1, "https://www.spiegel.de/thema/vw")] }) },
+	});
+	await recordSearch(input({ response: cached, cacheHit: true }));
+
+	const entries = await readEntries();
+	assert.equal(entries.length, 2);
+	assert.equal(entries[0]?.quality, undefined, "0-Treffer-Lauf → kein quality-Feld");
+	assert.equal(Object.hasOwn(entries[0] ?? {}, "quality"), false);
+	assert.equal(entries[1]?.quality, undefined, "Cache-Hit: quality wie perEngine leer");
+	assert.equal(entries[1]?.cacheHit, true);
 });
 
 // ---------------------------------------------------------------------------

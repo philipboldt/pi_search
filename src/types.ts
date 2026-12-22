@@ -765,4 +765,26 @@ export interface SearchStatsEntry {
 	wallTimeMs: number;
 	/** True when the search ended on an error path (throw instead of partial result). */
 	failed?: boolean;
+	/**
+	  * Quality telemetry (R12, backlog C2-Quality; src/quality.ts):
+	  * the L3 signal above the L1 plumbing (ok/captcha/resultCount) —
+	  * the VW evening 2026-12-21 delivered 10/10 „ok" Bing results that
+	  * were all topic/hub pages, invisible here before. Optional so old
+	  * entries and cache snapshots stay valid; absent on cache hits and
+	  * runs without any engine result. Both sub-fields are independent.
+	  */
+	quality?: {
+		/**
+		  * Topic/hub-page share per engine (URL heuristic isTopicPage(),
+		  * src/quality.ts) — only engines that delivered ≥1 result carry
+		  * an entry: { topic, results } (topic pages / results of the run).
+		  */
+		topicPages?: Partial<Record<EngineId, { topic: number; results: number }>>;
+		/**
+		  * Freshness coverage: share of results with a parseable
+		  * `publishedAgo` (0–1) — written ONLY when the search carried a
+		  * timeRange (freshness is the point of a time-filtered search).
+		  */
+		freshnessParsed?: number;
+	};
 }

@@ -7,8 +7,9 @@
  * Options:
  *   (keine)        human-readable report: totals, cache-hit rate,
  *                  per-engine outcomes (ok rate, result counts, AI-summary
- *                  rate, captcha count, p50/p95 wall time), top domains,
- *                  top queries
+ *                  rate, captcha count, p50/p95 wall time), Qualität
+ *                  (topic-page ratio per engine + freshness coverage,
+ *                  R12), top domains, top queries
  *   --json         the raw aggregated object (JSON, machine-readable)
  *   --since <date> only entries with ts >= date (e.g. 2026-12-01);
  *                  files are scanned regardless, entries filtered by ts
@@ -26,7 +27,6 @@ import * as fs from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { STATS_DIR } from "../src/stats.js";
 import type { EngineId, SearchStatsEntry } from "../src/types.js";
-
 // ── CLI arguments ─────────────────────────────────────────────────────
 let asJson = false;
 let sinceIso: string | undefined;
@@ -145,6 +145,21 @@ export interface EngineAgg {
 	wallTimes: number[];
 }
 
+/**
+ * Quality section of the report (R12, backlog C2-Quality): the L3
+ * signal from the entry quality field (src/stats.ts qualityOf) —
+ * topic-page ratios aggregated PER ENGINE over all entries + the mean
+ * freshness coverage over the timeRange searches that carried one.
+ */
+export interface QualityAgg {
+	/** Topic pages summed per engine (only engines that carried results). */
+	topicPages: Record<string, { topic: number; results: number }>;
+	/** Mean freshnessParsed (0–1) over the samples; undefined when none. */
+	freshnessParsed: number | undefined;
+	/** Number of entries that contributed to freshnessParsed. */
+	freshnessSamples: number;
+}
+
 /** The whole aggregated report (--json prints exactly this). */
 export interface StatsReport {
 	/** Stats files scanned (basename) + the since filter in force. */
@@ -157,6 +172,8 @@ export interface StatsReport {
 	failed: number;
 	malformedLines: number;
 	engines: Record<string, EngineAgg>;
+	/** Quality telemetry (R12): topic-page ratios + freshness coverage. */
+	quality: QualityAgg;
 	/** [domain, count] pairs, sorted by count desc. */
 	topDomains: [string, number][];
 	/** [query, count] pairs, sorted by count desc. */
@@ -173,6 +190,7 @@ export function aggregate(entries: SearchStatsEntry[], malformed: number, files:
 		failed: 0,
 		malformedLines: malformed,
 		engines: {},
+		quality: { topicPages: {}, freshnessParsed: undefined, freshnessSamples: 0 },
 		topDomains: [],
 		topQueries: [],
 	};
@@ -180,6 +198,8 @@ export function aggregate(entries: SearchStatsEntry[], malformed: number, files:
 	// Domains/queries tallies.
 	const domains = new Map<string, number>();
 	const queries = new Map<string, number>();
+	// Freshness coverage samples (timeRange searches that carried one).
+	const freshnessValues: number[] = [];
 
 	for (const entry of entries) {
 		if (entry.cacheHit) report.cacheHits++;
@@ -201,7 +221,25 @@ export function aggregate(entries: SearchStatsEntry[], malformed: number, files:
 			if (eng.captcha) agg.captcha++;
 			if (eng.wallTimeMs > 0) agg.wallTimes.push(eng.wallTimeMs);
 		}
+
+		// Quality telemetry (R12): topic pages summed per engine,
+		// freshnessParsed collected as samples for the mean.
+		const q = entry.quality;
+		if (q !== undefined) {
+			if (q.topicPages !== undefined) {
+				for (const [id, t] of Object.entries(q.topicPages)) {
+					if (t === undefined) continue;
+					const acc = (report.quality.topicPages[id] ??= { topic: 0, results: 0 });
+					acc.topic += t.topic;
+					acc.results += t.results;
+				}
+			}
+			if (q.freshnessParsed !== undefined) freshnessValues.push(q.freshnessParsed);
+		}
 	}
+
+	report.quality.freshnessParsed = freshnessValues.length > 0 ? mean(freshnessValues) : undefined;
+	report.quality.freshnessSamples = freshnessValues.length;
 
 	report.topDomains = topN(domains, 10);
 	report.topQueries = topN(queries, 5);
@@ -268,6 +306,28 @@ function render(r: StatsReport): string {
 		r.topDomains.forEach(([domain, count], i) => {
 			out.push(`  ${String(i + 1).padStart(2)}. ${domain.padEnd(40)} ${String(count).padStart(4)}×`);
 		});
+	}
+
+	// Quality section (R12): only when any entry carried quality data.
+	const q = r.quality;
+	const topicIds = Object.keys(q.topicPages).sort();
+	if (topicIds.length > 0 || q.freshnessSamples > 0) {
+		out.push("", "Qualität:");
+		for (const id of topicIds) {
+			const t = q.topicPages[id]!; // id came from Object.keys.
+			out.push(
+				`  Topic-Page-Ratio  ${id.padEnd(11)} ${pct(t.topic, t.results).padStart(6)}  ` +
+					`(${t.topic}/${t.results} Treffer)`,
+			);
+		}
+		if (q.freshnessSamples > 0) {
+			const cover = q.freshnessParsed ?? 0;
+			// pct() takes part/whole — the coverage IS a 0–1 share.
+			out.push(
+				`  Freshness-Coverage (timeRange-Suchen): ${pct(cover, 1)}  ` +
+					`(Ø aus ${q.freshnessSamples} Suchen)`,
+			);
+		}
 	}
 
 	if (r.topQueries.length > 0) {

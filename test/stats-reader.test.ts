@@ -82,6 +82,35 @@ const E_FAILED = entry({
 	},
 });
 
+// Quality-Telemetry-Entries (R12): zwei timeRange-Läufe mit quality-Feld
+// (google/bing-Topic-Pages + Freshness), einer ohne quality (Alt-Entry).
+const E_QUALITY_A = entry({
+	id: "dddddddd",
+	ts: "2026-12-20T18:00:00.000Z",
+	params: { numResults: 10, engines: ["google", "bing"], ranking: "reference", stealth: "balanced", timeRange: "day" },
+	perEngine: {
+		google: eng({ resultCount: 10 }),
+		bing: eng({ resultCount: 10 }),
+	},
+	quality: {
+		topicPages: { google: { topic: 1, results: 10 }, bing: { topic: 9, results: 10 } },
+		freshnessParsed: 0.5,
+	},
+});
+const E_QUALITY_B = entry({
+	id: "eeeeeeee",
+	ts: "2026-12-21T18:00:00.000Z",
+	params: { numResults: 10, engines: ["google", "bing"], ranking: "reference", stealth: "balanced", timeRange: "day" },
+	perEngine: {
+		google: eng({ resultCount: 10 }),
+		bing: eng({ resultCount: 10 }),
+	},
+	quality: {
+		topicPages: { google: { topic: 3, results: 10 }, bing: { topic: 10, results: 10 } },
+		freshnessParsed: 1,
+	},
+});
+
 // ---------------------------------------------------------------------------
 // Aggregation math
 // ---------------------------------------------------------------------------
@@ -129,6 +158,31 @@ test("aggregate: topDomains/topQueries sortiert (count desc, Key asc)", () => {
 		["bundesliga tabelle", 3],
 		["dfl supercup", 2],
 	]);
+});
+
+// ---------------------------------------------------------------------------
+// Quality-Sektion (R12): Topic-Page-Aggregation + Freshness-Ø
+// ---------------------------------------------------------------------------
+
+test("aggregate: quality-Sektion (Topic-Page-Ratio pro Engine, Freshness-Ø über Samples)", () => {
+	const r = aggregate([E_SUCCESS, E_QUALITY_A, E_QUALITY_B, E_CACHE, E_FAILED], 0, [], undefined);
+	// Topic-Pages werden über alle Entries PER ENGINE aufsummiert.
+	assert.deepEqual(r.quality.topicPages, {
+		google: { topic: 4, results: 20 },
+		bing: { topic: 19, results: 20 },
+	});
+	// Freshness: Ø nur über die Samples, die den Wert tragen (0,5 + 1 → 0,75).
+	assert.equal(r.quality.freshnessSamples, 2);
+	assert.equal(r.quality.freshnessParsed, 0.75);
+	// Entries ohne quality (Alt-Form, Cache-Hit, Error-Pfad) stören nichts.
+	assert.equal(r.total, 5);
+});
+
+test("aggregate: quality leer, wenn kein Entry eines trägt (Alt-Bestand)", () => {
+	const r = aggregate([E_SUCCESS, E_CACHE, E_FAILED], 0, [], undefined);
+	assert.deepEqual(r.quality.topicPages, {});
+	assert.equal(r.quality.freshnessSamples, 0);
+	assert.equal(r.quality.freshnessParsed, undefined);
 });
 
 test("topN: Cap + Tie-break (key asc bei gleicher Zahl)", () => {

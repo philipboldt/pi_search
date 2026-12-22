@@ -3,8 +3,9 @@ import * as fs from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { searchLog } from "./log.js";
 import { PACKAGE_ROOT } from "./paths.js";
+import { freshnessParsed, isTopicPage } from "./quality.js";
 import type {
-	EngineId, EngineSearchSection, PhaseTiming, SearchOptions, SearchResponse, SearchStatsEntry,
+	EngineId, EngineSearchSection, PhaseTiming, SearchResult, SearchOptions, SearchResponse, SearchStatsEntry,
 } from "./types.js";
 
 /**
@@ -107,6 +108,7 @@ export function statsFileFor(ts: string): string {
 function buildEntry(input: RecordSearchInput): SearchStatsEntry {
 	const { options } = input;
 	const ts = new Date(input.startedAtMs).toISOString();
+	const quality = qualityOf(input);
 	return {
 		ts,
 		id: randomBytes(4).toString("hex"),
@@ -125,7 +127,48 @@ function buildEntry(input: RecordSearchInput): SearchStatsEntry {
 		topResults: topResultsOf(input.response),
 		wallTimeMs: input.response?.wallTimeMs ?? Date.now() - input.startedAtMs,
 		...(input.failure !== undefined ? { failed: true } : {}),
+		...(quality !== undefined ? { quality } : {}),
 	};
+}
+
+/**
+ * Quality telemetry (R12): the engine sections are the SAME source as
+ * perEngineOf() (success/cache path resp. the sections known at throw
+ * time). Cache hit: no quality (hotpath stays cheap, like perEngine).
+ *
+ *  - topicPages: per engine with ≥1 result — { topic, results } via the
+ *    URL heuristic isTopicPage() (src/quality.ts); URL-less rescues
+ *    (url = "") count in `results` but never as topic page,
+ *  - freshnessParsed: share of ALL engine results with a parseable
+ *    publishedAgo — ONLY when the search carried a timeRange (without
+ *    a time filter the share says nothing; undefined → field omitted).
+ *
+ * The quality object is written only when at least one sub-field has a
+ * value (0-result runs stay quality-less).
+ */
+function qualityOf(input: RecordSearchInput): SearchStatsEntry["quality"] {
+	if (input.cacheHit === true) return undefined;
+
+	const sections = input.failure?.sections ?? input.response?.engines ?? {};
+	const topicPages: NonNullable<SearchStatsEntry["quality"]>["topicPages"] = {};
+	const allResults: SearchResult[] = [];
+	for (const [id, section] of Object.entries(sections)) {
+		if (section === undefined) continue;
+		allResults.push(...section.results);
+		if (section.results.length === 0) continue;
+		const topic = section.results.filter((r) => r.url !== "" && isTopicPage(r.url)).length;
+		topicPages[id as EngineId] = { topic, results: section.results.length };
+	}
+
+	// Freshness coverage: timeRange queries only (freshness is the point
+	// of a time-filtered search).
+	const freshness = input.options.timeRange !== undefined ? freshnessParsed(allResults) : undefined;
+
+	const quality: NonNullable<SearchStatsEntry["quality"]> = {};
+	if (Object.keys(topicPages).length > 0) quality.topicPages = topicPages;
+	// exactOptionalPropertyTypes: only write freshnessParsed when defined.
+	if (freshness !== undefined) quality.freshnessParsed = freshness;
+	return Object.keys(quality).length > 0 ? quality : undefined;
 }
 
 /**
