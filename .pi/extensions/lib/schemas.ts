@@ -99,7 +99,8 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
  *                            alone), no-op if another engine flag
  *                            ran before
  *  - "+day" / "+week" / "+month" / "+year" (Q3) → timeRange
- *    (Google tbs=qdr:d|w|m|y — fresh news without legacy dominance)
+ *    (Google tbs=qdr:d|w|m|y — fresh news without legacy dominance;
+ *    also switches Bing to the news vertical and adds df= to DDG)
  *  - "+page2" / "+page3" (R6) → pages 2 / 3 (follow-up pages via
  *    ?start=10/20; budget rule + URL dedupe in src/pagination.ts)
  *  - "+consensus" (R8) → ranking "consensus" (top-level results =
@@ -108,7 +109,8 @@ export const SEARCH_RESPONSE_SCHEMA = Type.Object({
  *    instead of the fallback auto-switch — comparison runs)
  * without a flag → engines omitted → googleSearch default
  * DEFAULT_ENGINES ["google", "duckduckgo", "bing"] (all three parallel);
- * without a time flag → timeRange omitted (no tbs parameter);
+ * without a time flag → timeRange omitted (no tbs parameter; Bing stays
+ * on the web vertical, DDG without df);
  * without pages/ranking/fallback flags → googleSearch defaults.
  * Exported for the extension parameter test (test/query-filters.test.ts,
  * test/psearch-args.test.ts).

@@ -50,8 +50,11 @@ import type { DdgParseResult, DdgParseStats, DdgResult, TimeRange } from "./type
  * html endpoint as `&df=d|w|m|y` (ddgSearchUrl() — pure, testable).
  * Probe finding (12/2026): the SERP effect of df= is WEAK on the
  * server-rendered html endpoint (the ranking barely moves), but the
- * semantics are correct and the param is accepted (200) — cheap and
- * honest freshness signal, mirrored from Google tbs / Bing filters.
+ * semantics are correct and the param rides along (verified on the wire
+ * via the browser runner; a bare curl probe gets a 202 anomaly
+ * challenge with AND without df — the browser profile is what counts) —
+ * cheap and honest freshness signal, mirrored from Google tbs / Bing
+ * filters.
  * Unknown/undefined at runtime → no param. Backlog (NOT wired): the DDG
  * news vertical (html.duckduckgo.com/news/ mangles the query; the
  * full-site vertical is JS-heavy).
