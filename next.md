@@ -34,7 +34,8 @@ earlier status updates of the living document:
 | B1-UA | **Broker default UA is headless** (`HeadlessChrome/…`): the s1 diagnosis showed that Bing `ERR_CONNECTION_CLOSED` drops were measurably rarer under headed operation. Check the broker's UA origin (pass the headed flag through or cover the UA in the broker start) | small | `docs/archive/plan-bing-repair.md` §1 |
 | B2-Phases | **Duplicate `bing-*` phase names on qs=ns retry**: `loadBingSerpAttempt()` reports `bing-navigate/bing-wait/bing-extract` per run → consumers (bench-latency, reports) sum each phase 2×. Name extension (`-retry`) or document on the consumer side | small | s4-Review-Issue 5 |
 | B3-Note | **Retry note on a deadline-cut second attempt** says „Retry gefahren", although the ratio comes from the first attempt — differentiate the wording ("(Zweitwurf deadline-abgeschnitten)") | tiny | s4-Review-Issue 6 |
+| C1-Fresh | **Consensus ranking ignores freshness** (observation 2026-12-22, „SpaceX News“): score = engine-position weight + proxy engineScore + multi-engine bonus, but `publishedAgo` never enters the formula — a 12-h google #1 outranks a 4-h single-engine article; news SERPs share ~0 URLs across engines → the ×1.5 bonus never fires. Proposal: freshness factor from `publishedAgo` in the score (e.g. ≤6 h ×1.5, ≤24 h ×1.25, ≤3 d ×1.1) incl. the multi-engine bonus, or at least a recency tiebreak; topic dedupe (same date + overlapping entities) as phase 2 — the overlap bonus stays valuable for doc/spec queries | small→medium | session 2026-12-22 (SpaceX/VW news tables), project.md §11 R11 |
 
 Further backlog candidates (R4 host fingerprint, R5 AI-Overview `sources[]`,
 P1 interstitial wall type + wall metrics): backlog table in
-[`project.md`](project.md) §11.
+[`project.md`](project.md) §11.
