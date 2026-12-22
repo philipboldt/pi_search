@@ -341,10 +341,8 @@ function render(r: StatsReport): string {
 		}
 	}
 
-	// Alarm-Sektion (R14): nur wenn Engines gelaufen sind (sonst leer).
-	if (r.alarms.length > 0) {
-		out.push(...renderAlarmSection(r.alarms));
-	}
+	// Alarm-Sektion (R14): renderAlarmSection deckt den Leer-Fall selbst ab.
+	out.push(...renderAlarmSection(r.alarms));
 
 	if (r.topQueries.length > 0) {
 		out.push("", "Top 5 Queries:");
@@ -491,13 +489,13 @@ export function buildAlarms(entries: SearchStatsEntry[]): EngineAlarm[] {
 		if (runs > 0 && okRate < ALARM_OK_RATE) {
 			findings.push({
 				rule: "ok-rate", kind: "alarm",
-				detail: `ok-Rate ${pct(ok, runs)} unter 90 % (${ok}/${runs})`,
+				detail: `ok-Rate ${pct(ok, runs)} unter ${pct(ALARM_OK_RATE, 1)} (${ok}/${runs})`,
 			});
 		}
 		if (captchaRate > ALARM_CAPTCHA_RATE) {
 			findings.push({
 				rule: "captcha", kind: "alarm",
-				detail: `Captcha-Rate ${pct(captcha, runs)} über 10 % (${captcha}/${runs})`,
+				detail: `Captcha-Rate ${pct(captcha, runs)} über ${pct(ALARM_CAPTCHA_RATE, 1)} (${captcha}/${runs})`,
 			});
 		}
 		if (runs > 0 && p50Results < ALARM_P50_RESULTS) {
@@ -515,7 +513,7 @@ export function buildAlarms(entries: SearchStatsEntry[]): EngineAlarm[] {
 		if (topicSamples > 0 && topicResults > 0 && topicPages / topicResults > ALARM_TOPIC_RATIO) {
 			findings.push({
 				rule: "topic-pages", kind: "alarm",
-				detail: `Topic-Page-Ratio ${pct(topicPages, topicResults)} über 50 % ` +
+				detail: `Topic-Page-Ratio ${pct(topicPages, topicResults)} über ${pct(ALARM_TOPIC_RATIO, 1)} ` +
 					`(timeRange-Suchen, ${String(topicSamples)} Samples)`,
 			});
 		}

@@ -325,11 +325,11 @@ test("renderAlarmSection: Alarm-Fall — ALARM-Label + ⚠/ℹ-Finding-Zeilen", 
 	const lines = renderAlarmSection(buildAlarms(alarmEntries()));
 	const text = lines.join("\n");
 	assert.match(lines[2]!, /→ {2}ALARM$/);
-	assert.ok(text.includes("⚠ ok-Rate 85,0 % unter 90 % (17/20)"));
-	assert.ok(text.includes("⚠ Captcha-Rate 20,0 % über 10 % (4/20)"));
+	assert.ok(text.includes("⚠ ok-Rate 85,0 % unter 90,0 % (17/20)"));
+	assert.ok(text.includes("⚠ Captcha-Rate 20,0 % über 10,0 % (4/20)"));
 	assert.ok(text.includes("⚠ Treffer-p50 5 unter 8"));
 	assert.ok(text.includes("ℹ Latenz p95 9.5 s über Bound 8.0 s"));
-	assert.ok(text.includes("⚠ Topic-Page-Ratio 70,0 % über 50 % (timeRange-Suchen, 3 Samples)"));
+	assert.ok(text.includes("⚠ Topic-Page-Ratio 70,0 % über 50,0 % (timeRange-Suchen, 3 Samples)"));
 	assert.match(lines[2]!, /Topic-Page 70,0 % \(3× timeRange\)/);
 	// Keine Ruhe-Zeile, wenn mindestens eine Engine geflaggt ist.
 	assert.ok(!text.includes("Keine Alarme"));
