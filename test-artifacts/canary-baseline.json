@@ -1,0 +1,170 @@
+{
+  "generatedAt": "2026-12-22T04:49:57.575Z",
+  "runs": {
+    "de-news|google": {
+      "queryId": "de-news",
+      "engine": "google",
+      "url": "https://www.google.com/search?q=Volkswagen+Nachrichten&hl=de&num=20&gl=DE",
+      "fingerprints": {
+        "div.g": 0,
+        "div.yuRUbf": 8,
+        "#rso": 1
+      },
+      "topUrls": [
+        "https://www.tagesschau.de/thema/volkswagen",
+        "https://www.zdfheute.de/Thema",
+        "https://www.volkswagen-group.com/medien-15771",
+        "https://www.zeit.de/DIE%20ZEIT/Mobilit%C3%A4t/Themen",
+        "https://www.t-online.de/Themen"
+      ],
+      "resultCount": 8,
+      "canary": "ok"
+    },
+    "de-news|duckduckgo": {
+      "queryId": "de-news",
+      "engine": "duckduckgo",
+      "url": "https://html.duckduckgo.com/html/?q=Volkswagen%20Nachrichten",
+      "fingerprints": {
+        ".result": 10,
+        ".result__body": 10,
+        "a.result__a": 10
+      },
+      "topUrls": [
+        "https://www.spiegel.de/thema/vw/",
+        "https://www.sueddeutsche.de/thema/VW",
+        "https://www.finanznachrichten.de/nachrichten-aktien/volkswagen-ag.htm",
+        "https://www.volkswagen-group.com/de/pressemitteilungen",
+        "https://www.finanzen.net/nachrichten/alle/volkswagen"
+      ],
+      "resultCount": 10,
+      "canary": "ok"
+    },
+    "de-news|bing-news": {
+      "queryId": "de-news",
+      "engine": "bing-news",
+      "url": "https://www.bing.com/news/search?q=Volkswagen%20Nachrichten&count=30&mkt=de-DE&setlang=de",
+      "fingerprints": {
+        "div.news-card": 31
+      },
+      "topUrls": [
+        "https://www.spiegel.de/wirtschaft/unternehmen/volkswagen-ig-metall-ruft-zu-warnstreiks-auf-a-c7fe6303-2a1d-4444-90e4-5a2c635a01fe",
+        "https://www.wiwo.de/themen/volkswagen",
+        "https://www.sueddeutsche.de/politik/news-vw-streik-afd-verbot-mers-china-li.3599852",
+        "https://www.handelsblatt.com/themen/volkswagen",
+        "https://www.n-tv.de/wirtschaft/VW-kassiert-Umsatzprognose-Mehr-Tempo-beim-Personalabbau-id31624870.html"
+      ],
+      "resultCount": 20,
+      "canary": "ok"
+    },
+    "en-docs|google": {
+      "queryId": "en-docs",
+      "engine": "google",
+      "url": "https://www.google.com/search?q=playwright+browser+automation&hl=en&num=20&gl=EN",
+      "fingerprints": {
+        "div.g": 0,
+        "div.yuRUbf": 8,
+        "#rso": 1
+      },
+      "topUrls": [
+        "https://playwright.dev/",
+        "https://github.com/microsoft/playwright",
+        "https://en.wikipedia.org/wiki/Playwright_(software)",
+        "https://www.w3schools.com/playwright_intro",
+        "https://dev.to/austinwdigital"
+      ],
+      "resultCount": 8,
+      "canary": "ok"
+    },
+    "en-docs|duckduckgo": {
+      "queryId": "en-docs",
+      "engine": "duckduckgo",
+      "url": "https://html.duckduckgo.com/html/?q=playwright%20browser%20automation",
+      "fingerprints": {
+        ".result": 10,
+        ".result__body": 10,
+        "a.result__a": 10
+      },
+      "topUrls": [
+        "https://www.toolsqa.com/playwright/introduction-to-the-playwright",
+        "https://www.sphinx-solution.com/blog/how-to-use-playwright-in-rpa/",
+        "https://nareshit.com/blogs/playwright-automation-tutorial-for-beginners",
+        "https://parallel.ai/articles/playwright-web-scraping",
+        "https://www.kimi.ai/resources/playwright-mcp"
+      ],
+      "resultCount": 10,
+      "canary": "ok"
+    },
+    "en-docs|bing": {
+      "queryId": "en-docs",
+      "engine": "bing",
+      "url": "https://www.bing.com/search?q=playwright%20browser%20automation&count=30&mkt=en-US&setlang=en",
+      "fingerprints": {
+        "li.b_algo": 10
+      },
+      "topUrls": [
+        "https://support.google.com/mail/answer/6374270?hl=fr",
+        "https://support.google.com/appsheet/answer/10106309?hl=en",
+        "https://www.postgresql-archive.org/how-to-investigate-GIN-fast-updates-and-cleanup-cycles-td5863756.html",
+        "https://www.postgresql-archive.org/Check-Pointer-td5757424.html",
+        "https://support.google.com/accounts/answer/27441?hl=ru-RU&co=GENIE.Platform%3DDesktop"
+      ],
+      "resultCount": 10,
+      "canary": "ok"
+    },
+    "de-lokal|google": {
+      "queryId": "de-lokal",
+      "engine": "google",
+      "url": "https://www.google.com/search?q=Wetter+Hamburg&hl=de&num=20&gl=DE",
+      "fingerprints": {
+        "div.g": 0,
+        "div.yuRUbf": 9,
+        "#rso": 1
+      },
+      "topUrls": [
+        "https://www.wetter.com",
+        "https://www.wetteronline.de/wetter/hamburg",
+        "https://www.wetter.net/Deutschland",
+        "https://www.wetter.de",
+        "https://kachelmannwetter.com/2911298-hamburg"
+      ],
+      "resultCount": 9,
+      "canary": "ok"
+    },
+    "de-lokal|duckduckgo": {
+      "queryId": "de-lokal",
+      "engine": "duckduckgo",
+      "url": "https://html.duckduckgo.com/html/?q=Wetter%20Hamburg",
+      "fingerprints": {
+        ".result": 10,
+        ".result__body": 10,
+        "a.result__a": 10
+      },
+      "topUrls": [
+        "https://www.wetter.com/deutschland/hamburg/DE0004130.html",
+        "https://www.wetteronline.de/wetter/hamburg",
+        "https://www.ndr.de/wetter/vorhersage/hamburg",
+        "https://www.wetterdienst.de/Deutschlandwetter/Hamburg/",
+        "https://www.wetter.com/deutschland/hamburg/hamburg-rahlstedt/DE0004130272.html"
+      ],
+      "resultCount": 10,
+      "canary": "ok"
+    },
+    "de-lokal|bing": {
+      "queryId": "de-lokal",
+      "engine": "bing",
+      "url": "https://www.bing.com/search?q=Wetter%20Hamburg&count=30&mkt=de-DE&setlang=de",
+      "fingerprints": {
+        "li.b_algo": 10
+      },
+      "topUrls": [
+        "https://www.wetter.com/deutschland/hamburg/DE0004130.html",
+        "https://www.wetteronline.de/wetter/hamburg",
+        "https://www.wetter.com/wetter_aktuell/wettervorhersage/16_tagesvorhersage/deutschland/hamburg/DE0004130.html",
+        "https://www.wetter.de/wetter/r/62782",
+        "https://www.ndr.de/wetter/vorhersage/hamburg"
+      ],
+      "resultCount": 10,
+      "canary": "ok"
+    }
+  }
+}

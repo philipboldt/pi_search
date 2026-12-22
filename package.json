@@ -22,6 +22,7 @@
     "test:ddg-parallel": "tsx tools/test-ddg-parallel.ts",
     "test:triple-parallel": "tsx tools/test-triple-parallel.ts",
     "probe:bing": "tsx tools/probe-bing.ts",
+    "canary": "tsx tools/canary.ts",
     "probe:ddg-ai": "tsx tools/probe-ddg-ai.ts",
     "probe:ddg-ai": "tsx tools/probe-ddg-ai.ts",
     "bench:latency": "tsx tools/bench-latency.ts",

@@ -1,6 +1,7 @@
 node_modules/
 .profile/
 .cache/
-test-artifacts/
+test-artifacts/*
+!test-artifacts/canary-baseline.json
 *.log
 nul
